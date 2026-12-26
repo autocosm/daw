@@ -9,6 +9,7 @@ namespace {
   constexpr double PLANNED = 1;           // seconds that the plan is ahead of the sound, for when the planner is busy
   constexpr uint32_t PATIENCE = 1500;     // milliseconds: how long to wait for the disk,
   constexpr double LINGER = 4;            // and seconds for echoes after the end
+  constexpr int64_t NEVER = std::numeric_limits<int64_t>::max(); // it needs nothing from the disk
   constexpr uint32_t KEEP = 2000;         // milliseconds that a piece stays after it was wanted
 }
 
@@ -49,7 +50,7 @@ void Player::setLoop (bool on) {
 
 double Player::planned() const {
   const auto* a = current.load();
-  return wish.play && a && a->jump == jump ? (double) (a->show.ready() - a->played) / rate : FOREVER;
+  return wish.play && a && a->jump == jump ? (double) (std::min (a->show.ready(), a->fetched.load()) - a->played) / rate : FOREVER;
 }
 bool Player::ready() const {
   const juce::ScopedLock sl (lock);
@@ -148,7 +149,7 @@ void Player::plan() {
   gone.clear();
   if (built != turn) if (auto x = build()) here.push_back (std::move (x));
   for (const auto& a : here) if (! a->left) while (a->show.ready() - a->show.made() < (int64_t) (PLANNED * rate) && ! planner.threadShouldExit()) a->show.plan();
-  if (pending && (pending->fetched || now - pending->made > PATIENCE)) {
+  if (pending && (pending->fetched > 0 || juce::Time::getMillisecondCounter() - pending->made > PATIENCE)) { // not `now`: it may have been made after that
     incoming.store (pending.get(), std::memory_order_release);
     const juce::ScopedLock sl (lock);
     pending = nullptr;
@@ -180,7 +181,7 @@ std::shared_ptr<Player::Act> Player::build() {
   try { x = std::make_shared<Act> (*p, s, rate, maxBlock, (double) from / rate, ShowOptions { FOREVER, FOREVER, loop }); }
   catch (const std::exception&) { built = now; return {}; } // a project that cannot be played. What was there before goes on
   x->turn = now; x->jump = jumps; x->follows = before; x->joins = joins; x->made = juce::Time::getMillisecondCounter();
-  x->fetched = x->show.graph.streams().empty();
+  if (x->show.graph.streams().empty()) x->fetched = NEVER;
   took = (juce::Time::getMillisecondCounterHiRes() - start) / 1000;
   const juce::ScopedLock sl (lock);
   built = now;
@@ -197,19 +198,20 @@ void Player::read() {
   const auto clock = juce::Time::getMillisecondCounter();
   const auto now = turn.load();
   const auto changed = [&] { return reader.threadShouldExit() || turn != now; };
-  for (const auto& x : here) {
-    auto& graph = x->show.graph;
-    if (graph.streams().empty()) continue;
-    const auto fetch = [&] (double from, double to) { graph.pieces (from, to, [&] (Sound& s, int i) { if (! changed()) s.need (i); used[{ &s, i }] = clock; }); };
-    /* What plays from now until a time, also where the loop begins again. */
-    const auto played = x->played.load();
-    const double t = played > 0 ? (double) x->show.song (played) / rate : x->from;
-    const auto [a, b] = x->show.loop();
-    const auto ahead = [&] (double from, double to) { fetch (from, std::min (to, b)); if (to > b) fetch (a, a + to - b); };
-    ahead (t - .2, t + FIRST);
-    if (! changed()) x->fetched = true;
-    ahead (t + FIRST, t + AHEAD);
-  }
+  const auto fetch = [&] (Act& x, double after, double until, bool must) { // seconds from where it is now, also where the loop begins again
+    auto& graph = x.show.graph;
+    const auto get = [&] (double from, double to) { graph.pieces (from, to, [&] (Sound& s, int i) { if (must || ! changed()) s.need (i); used[{ &s, i }] = clock; }); };
+    const auto played = x.played.load();
+    const double t = played > 0 ? (double) x.show.song (played) / rate : x.from, to = t + until;
+    const auto [a, b] = x.show.loop();
+    get (t + after, std::min (to, b));
+    if (to > b) get (a, a + to - b);
+    if (must || ! changed()) x.fetched = played + (int64_t) (until * rate);
+  };
+  /* What is due soon comes first, and is read even if there is a newer song meanwhile: somebody who turns a knob makes one after the other. */
+  std::erase_if (here, [] (const auto& x) { return x->show.graph.streams().empty(); });
+  for (const auto& x : here) fetch (*x, -.2, FIRST, true);
+  for (const auto& x : here) fetch (*x, FIRST, AHEAD, false);
 
   /* What was not wanted for a while goes, but not before the sound card's thread has surely let go of it. */
   std::set<Sound*> all;

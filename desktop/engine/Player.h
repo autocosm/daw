@@ -35,7 +35,7 @@ public:
   int helpers() const { return crew ? crew->helpers() : 0; }
   /* Whether Play would act at once. */
   bool ready() const;
-  /* How many seconds of the song are planned beyond what has been played, for a card that is faster than time. */
+  /* How many seconds beyond what has been played are planned and read from the disk, for a card that is faster than time. */
   double planned() const;
 
   /* For the sound card's thread. Fills both sides. */
@@ -52,7 +52,7 @@ private:
     const Act* follows = nullptr;  // the one that it goes on from, without a stop,
     int64_t joins = 0;             // and after how many samples of that
     std::atomic<int64_t> played { 0 };
-    std::atomic<bool> fetched { false }; // what comes first has been read from the disk
+    std::atomic<int64_t> fetched { 0 }; // up to where it has what it needs from the disk, in its own samples
     uint32_t made = 0;             // when, in milliseconds
     std::optional<std::pair<uint64_t, uint32_t>> left; // since when nobody has needed it, in blocks and milliseconds
   };
