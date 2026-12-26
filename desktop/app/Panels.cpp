@@ -71,9 +71,9 @@ namespace {
       if (auto* t = dm.getCurrentDeviceTypeObject()) put (output, t->getDeviceNames (false), dm.getAudioDeviceSetup().outputDeviceName);
       juce::StringArray rates, sizes;
       if (auto* d = dm.getCurrentAudioDevice()) {
-        for (double r : d->getAvailableSampleRates()) rates.add (String (r / 1000, 1) + " kHz");
+        for (double r : d->getAvailableSampleRates()) rates.add (String (r / 1000) + " kHz");
         for (int n : d->getAvailableBufferSizes()) sizes.add (String (n));
-        put (rate, rates, String (d->getCurrentSampleRate() / 1000, 1) + " kHz"); put (size, sizes, String (d->getCurrentBufferSizeSamples()));
+        put (rate, rates, String (d->getCurrentSampleRate() / 1000) + " kHz"); put (size, sizes, String (d->getCurrentBufferSizeSamples()));
       } else { put (rate, rates, {}); put (size, sizes, {}); }
       status.set (dm.getCurrentAudioDevice() ? late() + "." : String ("No sound card is open. Is one connected?"));
     }
@@ -224,7 +224,7 @@ namespace {
       add ({ &openInput, &go });
       openInput.onClick = [this] { all.audio.openInput ([safe = SafePointer (this)] (String wrong) { if (safe) { safe->status.set (wrong); safe->resized(); } }); };
       go.onClick = [this] {
-        all.audio.tone = false; all.audio.player.stop(); go.setEnabled (false); status.set ("Listening…");
+        all.audio.tone = false; all.audio.player.stop(); go.setEnabled (false); status.set ("Listening...");
         all.audio.measure ([safe = SafePointer (this)] (Audio::Delay d) { if (safe) safe->tell (d); });
       };
     }
@@ -260,7 +260,7 @@ namespace {
       title.set ("MIDI keyboard"); about.set ("Connect a keyboard or another controller, now or later, and play. Its notes, wheels and pedals show up below. The keys on the screen work with the mouse.");
       add ({ &keyboard, &hear, &list });
       keyboard.setAvailableRange (24, 96); keyboard.setOctaveForMiddleC (4); keyboard.setScrollButtonsVisible (false); keyboard.setWantsKeyboardFocus (false);
-      keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, look::paint (9)); keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, look::paint (9).withAlpha (.4f));
+      keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, look::lamp); keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, look::lamp.withAlpha (.3f));
       keyboard.setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colours::transparentBlack);
       hear.setToggleState (true, juce::dontSendNotification);
       hear.onClick = [this] { all.audio.hearKeys = ! all.audio.hearKeys; hear.setToggleState (all.audio.hearKeys, juce::dontSendNotification); };
@@ -303,12 +303,12 @@ namespace {
     void run (double seconds) {
       all.audio.player.stop();
       for (auto* c : std::initializer_list<Component*> { &tracks, &test, &card }) c->setEnabled (false);
-      status.set ("Drawing with the processor…");
+      status.set ("Drawing with the processor...");
       const bool before = card.getToggleState();
       view.useCard (false);
       view.run (seconds, [safe = SafePointer (this), seconds, before] (Timeline::Speed a) {
         if (! safe) return;
-        safe->status.set ("Drawing with the graphics card…");
+        safe->status.set ("Drawing with the graphics card...");
         safe->view.useCard (true);
         safe->view.run (seconds, [safe, a, before] (Timeline::Speed b) { if (safe) safe->finish (a, b, before); });
       });
@@ -319,7 +319,7 @@ namespace {
       const auto line = [] (const char* with, const Timeline::Speed& s) { return String (with) + String (juce::roundToInt (s.frames)) + " pictures a second, " + String (s.drawing, 1) + " ms to draw one, " + String (s.slowest, 1) + " ms for the slowest, longest wait " + String (juce::roundToInt (s.wait)) + " ms"; };
       const auto box = view.getScreenBounds();
       const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (box);
-      lines = { line ("Processor: ", a), line ("Graphics card: ", b), String (view.tracks()) + " tracks in " + String (box.getWidth()) + " x " + String (box.getHeight()) + " points, " + (d ? String (d->scale, 1) + " pixels to a point, screen at " + String (juce::roundToInt (a.screen)) + " Hz" : String()) };
+      lines = { line ("Processor: ", a), line ("Graphics card: ", b), String (view.tracks()) + " tracks in " + String (box.getWidth()) + " x " + String (box.getHeight()) + " points, " + (d ? String (d->scale, 1) + " pixels to a point" : String()) + (a.screen > 0 ? ", screen at " + String (juce::roundToInt (a.screen)) + " Hz" : String()) };
       status.set (lines[0] + ".\n" + lines[1] + ".");
       all.checks.set (Step::timeline, std::max (a.frames, b.frames) >= 40 ? Checks::good : Checks::bad, lines);
     }
@@ -393,7 +393,7 @@ ProjectPanel::~ProjectPanel() { worker.removeAllJobs (true, 20000); }
 
 void ProjectPanel::open (const juce::File& f, std::function<void()> then) {
   all.audio.player.stop(); all.audio.tone = false;
-  problem.clear(); saved.clear(); opened = "Opening " + f.getFileName() + "…"; current = nullptr; sounds.clear();
+  problem.clear(); saved.clear(); opened = "Opening " + f.getFileName() + "..."; current = nullptr; sounds.clear();
   played = loudest = mostLoad = 0; gaps = 0;
   tell();
   const double rate = all.audio.sampleRate();
@@ -404,7 +404,7 @@ void ProjectPanel::open (const juce::File& f, std::function<void()> then) {
     const SafePointer safe (this);
     try {
       got->first = std::make_shared<daw::ProjectFile> (f);
-      got->second = got->first->sounds (rate, false, [safe] (const std::string& s) { juce::MessageManager::callAsync ([safe, s] { if (safe) { safe->status.set (String::fromUTF8 (s.c_str()) + "…"); } }); });
+      got->second = got->first->sounds (rate, false, [safe] (const std::string& s) { juce::MessageManager::callAsync ([safe, s] { if (safe) { safe->status.set (String::fromUTF8 (s.c_str()) + "..."); } }); });
     } catch (const std::exception& e) { wrong = String::fromUTF8 (e.what()); }
     const double took = juce::Time::getMillisecondCounterHiRes() - begun;
     juce::MessageManager::callAsync ([safe, got, wrong, took, rate, then] {
@@ -490,10 +490,13 @@ void ProjectPanel::tick() {
 }
 void ProjectPanel::lay (juce::Rectangle<int> a) {
   a = row (a, 30, { { &openFolder, 120 }, { &openZip, 100 }, { &example, 140 }, { &save, 150 } });
-  below (a, status);
   const bool on = current != nullptr;
   for (auto* c : std::initializer_list<juce::Component*> { &loop, &start, &playStop, &stop, &time, &meter, overview.get() }) c->setVisible (on);
-  a = row (a, 34, { { &start, 40 }, { &playStop, 40 }, { &stop, 40 }, { &loop, 70 }, { nullptr, 4 }, { &time, 100 }, { &meter, 200 } });
-  time.setBounds (time.getBounds().translated (0, 4)); meter.setBounds (meter.getBounds().withSizeKeepingCentre (meter.getWidth(), 14));
+  if (on) {
+    a = row (a, 34, { { &start, 40 }, { &playStop, 40 }, { &stop, 40 }, { &loop, 70 }, { nullptr, 4 }, { &time, 100 }, { &meter, 200 } });
+    time.setBounds (time.getBounds().translated (0, 4)); meter.setBounds (meter.getBounds().withSizeKeepingCentre (meter.getWidth(), 14));
+  }
+  auto text = a; below (text, status);
+  a.removeFromTop (std::max (64, text.getY() - a.getY())); // room for three lines, so that nothing moves away from the mouse when one is added
   overview->setBounds (a);
 }

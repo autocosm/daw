@@ -49,7 +49,7 @@ namespace {
   public:
     explicit ResultsPanel (Shared& s) : Panel (s, 0) {
       setColour (look::on, look::black); setColour (juce::ResizableWindow::backgroundColourId, juce::Colour (0xffc3c6d1));
-      title.set ("Results"); about.set ("Everything that was found out. Copy it and paste it into the project's chat. It says nothing about your files but their names in this test.");
+      title.set ("Results"); about.set ("Everything that was found out. Copy it and paste it into the project's chat. Of your files, it only names those that you used here, and their folders.");
       add ({ &copy, &text });
       text.setMultiLine (true); text.setReadOnly (true); text.setFont (look::font (12.5f)); text.setCaretVisible (false);
       copy.onClick = [this] { juce::SystemClipboard::copyTextToClipboard (text.getText()); status.set ("Copied."); };
