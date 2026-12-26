@@ -70,6 +70,9 @@ if(NOT MSVC)
   target_compile_options(daw_engine PUBLIC -ffp-contract=off) # no a * b + c in one step, which rounds once and not twice, and only where the compiler sees fit
 endif()
 target_link_libraries(daw_engine PUBLIC daw_juce nlohmann_json::nlohmann_json PRIVATE daw_data daw_lame daw_warnings)
+if(WIN32)
+  target_link_libraries(daw_engine PRIVATE mfuuid ole32) # the names of what Media Foundation knows; the rest of it is looked for while the app runs
+endif()
 
 # ---------- a project as it is edited, without any window
 add_library(daw_edit STATIC edit/Bench.cpp edit/Blocks.cpp edit/Desk.cpp edit/Dial.cpp edit/Edits.cpp edit/Export.cpp edit/Fields.cpp edit/History.cpp edit/Import.cpp edit/Meter.cpp edit/MidiFile.cpp edit/Pool.cpp edit/Roll.cpp edit/Routes.cpp edit/Song.cpp edit/Steering.cpp edit/Store.cpp edit/Take.cpp edit/Touch.cpp)
@@ -86,7 +89,7 @@ endif()
 
 # ---------- tests. Those that compare with Chrome need `node reference/record.js engine` first
 enable_testing()
-add_executable(daw-tests tests/main.cpp tests/BenchTests.cpp tests/BlockTests.cpp tests/DeskTests.cpp tests/EditTests.cpp tests/EngineTests.cpp tests/ExportTests.cpp tests/KnobTests.cpp tests/MixTests.cpp tests/NoteTests.cpp tests/ReferenceTests.cpp)
+add_executable(daw-tests tests/main.cpp tests/BenchTests.cpp tests/BlockTests.cpp tests/DeskTests.cpp tests/EditTests.cpp tests/EngineTests.cpp tests/ExportTests.cpp tests/KnobTests.cpp tests/MixTests.cpp tests/NoteTests.cpp tests/ReferenceTests.cpp tests/SongTests.cpp)
 target_link_libraries(daw-tests PRIVATE daw_edit daw_warnings)
 target_compile_definitions(daw-tests PRIVATE DAW_REFERENCE="${CMAKE_CURRENT_SOURCE_DIR}/reference/out" DAW_TESTS="${CMAKE_CURRENT_SOURCE_DIR}/tests" DAW_SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/../shared/sounds")
 add_test(NAME edit COMMAND daw-tests edit)
