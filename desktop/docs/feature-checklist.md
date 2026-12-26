@@ -50,7 +50,7 @@ For each: the sound itself, all its presets, and automation of every setting. Co
 - [x] 3 · Cables and modules in both synths: envelopes, LFOs, step sequencers, macro knobs, wheels as sources
 - [x] 3 · Drum machine: five kits, patterns, rolls, swing, own samples, a drum's own bus
 - [x] 3 · Pitch bend with its range, mod wheel, sustain pedal
-- [ ] 4 · Save an own preset of a sound
+- [x] 4 · Save an own preset of a sound
 
 ## Effects
 
@@ -79,12 +79,12 @@ For each: the sound, all its presets, and automation. The order is that of the p
 ## The window
 
 - [x] 4 · Project name, clock with bar, beat and time, Load, master fader on its meter
-- [ ] 4 · Tracks above, Details or Mixer below, with a handle between them
+- [x] 4 · Tracks above, Details or Mixer below, with a handle between them
 - [x] 4 · Light and dark
 - [x] 4 · Knobs: drag, Shift for fine steps, double-click to put back, type a value
-- [ ] 4 · Right-click menus on tracks, blocks, notes, drums, effects and sends
+- [x] 4 · Right-click menus on tracks, blocks, notes, drums, effects and sends
 - [x] 4 · Undo and Redo
-- [ ] 4 · All keyboard shortcuts of the guide, shown with the keys of the computer in use
+- [x] 4 · All keyboard shortcuts of the guide, shown with the keys of the computer in use
 - [x] 4 · An example song to load
 
 ## Projects and files
@@ -102,7 +102,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [x] 4 · Mute, solo, all mutes and solos off
 - [x] 4 · Pan and volume on the track, level meter, lamp for effects
 - [x] 4 · Zoom in both directions, fit the song
-- [ ] 4 · Several tracks at once: consolidate, join as left and right, new bus, sends
+- [x] 4 · Several tracks at once: consolidate, join as left and right, new bus, sends
 - [x] 4 · Time signatures at any bar; tempo from 20 to 300
 - [x] 4 · Metronome, snap, loop range with guides and an exact readout, count-in
 
@@ -133,10 +133,10 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 ## Mixer
 
-- [ ] 4 · A strip for each track, bus and the master: effects, sends, output, pan, fader, meter, highest level, mute, solo, mono, stereo, split
-- [ ] 4 · Buses and effects buses: make, use, remove; sends before or after the fader
-- [ ] 4 · Effects dragged from slot to slot and strip to strip
-- [ ] 4 · Plain knobs for every setting of every effect and sound
+- [x] 4 · A strip for each track, bus and the master: effects, sends, output, pan, fader, meter, highest level, mute, solo, mono, stereo, split
+- [x] 4 · Buses and effects buses: make, use, remove; sends before or after the fader
+- [x] 4 · Effects dragged from slot to slot and strip to strip
+- [x] 4 · Plain knobs for every setting of every effect and sound
 
 ## Pictures to edit in
 
