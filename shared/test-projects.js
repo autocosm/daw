@@ -62,11 +62,23 @@ const evenly = (a, b) => { const place = p => [Math.cos((p + 1) * Math.PI / 4), 
 const flat = (id, linear) => ({id, type: 'eq', on: true, key: '', show: '', ...linear && {linear}, gain: 0, preset: 'Flat', bands: []});
 
 /* An effect with one of its presets, and settings of its own. */
-const catalog = require('./catalog.json').effects;
+const {effects: catalog, sources} = require('./catalog.json');
 const fx = (id, type, preset, {on = true, key = '', ...params} = {}) => {
   const {bands, presets} = catalog[type], p = presets.find(p => p.name === preset);
   if (!p) throw new Error(`${type} has no preset "${preset}"`);
   return type === 'eq' ? {...flat(id, params.linear), on, key, preset, bands: bands.flat.map((b, i) => ({...b, ...p.params[i], ...params[i]}))} : {id, type, on, key, preset, params: {...p.params, ...params}};
+};
+/* An instrument with one of its presets, and settings of its own. */
+const sounding = (type, preset, params = {}) => {
+  const {settings, presets} = sources[type], p = presets.find(p => p.name === preset);
+  if (!p) throw new Error(`${type} has no preset "${preset}"`);
+  return {params: {...Object.fromEntries(settings.map(x => [x.id, x.def])), ...p.params, ...params}, preset};
+};
+const kit = (name, turned = {}) => ({params: {level: 1, swing: 0}, preset: name, pads: sources.drums.kits[name].map((p, i) => ({...p, id: 'd' + i, ...turned[i]}))});
+/* A track with an instrument. A note is [start, seconds, key, velocity, {bend, vol, v}]. */
+const player = (id, type, source, notes, {block, ctl, clips, ...more} = {}) => {
+  const c = channel(id, [], more), content = {name: id, notes: notes.map(([t, d, note, vel = 96, also]) => ({t, d, note, vel, ...also})), ...ctl && {ctl}};
+  return {...c, type, sources: {[type]: source}, clips: clips ?? [{id: 'k' + ++count, kind: 'notes', start: 0, offset: 0, length: 4, ...content, ...block}]};
 };
 
 const tests = () => {
@@ -75,6 +87,7 @@ const tests = () => {
   const add = (name, about, sounds, project, renders = [{}]) => {
     const own = id => id && `${name}-${id}`, blocks = c => [...c.clips ?? [], ...c.frozen ?? []].filter(k => k.fileId);
     for (const k of project.channels.flatMap(blocks)) k.fileId = own(k.fileId);
+    for (const {sources: s} of project.channels) for (const x of [s.audio, ...(s.drums?.pads ?? []).map(p => p.file)]) if (x?.fileId) x.fileId = own(x.fileId);
     list.push({name, about, sounds: sounds.map(s => ({...s, id: own(s.id), ...s.pair && {pair: s.pair.map(own)}, ...s.back && {back: own(s.back)}})), project, renders: renders.map(r => ({as: 'mix', rate: RATE, from: 0, to: null, most: EXACT, ...r}))});
   };
 
@@ -201,7 +214,53 @@ const tests = () => {
     master: {effects: [fx('v11', 'multiband', 'Gentle master'), fx('v12', 'maximizer', 'Only catch peaks')], lanes: [{id: 'fx.v11.threshold2', points: [[0, -20], [2, -40]]}, {id: 'fx.v12.gain', points: [[1, 0], [3, 9]]}]}, volume: .7}),
     [effects, {...effects, as: 'part', from: 1.3}]);
 
+  /* Notes, and what moves them. */
+  const played = {effects: true, to: 4.5, most: 1e-3}, up = (n, step, first, each, long = each * .9, vel = 90) => Array.from({length: n}, (_, i) => [i * each, long, first + i * step, vel]);
+  add('notes', 'Notes in blocks that begin inside of a note, end before it, are quieter, fade or are muted, on tracks with every kind of instrument.', [sound('c', chord(1, [60, 67], {sides: 1}))],
+    project('notes', [
+      player('Waveform', 'waveform', sounding('waveform', 'Triangle'), up(8, 2, 60, .5), {block: {start: .3, offset: .7, length: 2.05}}),
+      player('Subtractive', 'synth', sounding('synth', 'Warm strings'), [[0, 3.5, 48], [.5, 3, 55], [1, 1, 64]], {block: {offset: .25, length: 2.5}, strip: {volume: -6}}),
+      player('Additive', 'additive', sounding('additive', 'Vibraphone'), up(6, 3, 65, .6, 2), {block: {gain: -8}}),
+      player('Muted', 'waveform', sounding('waveform', 'Square'), up(4, 1, 40, 1), {block: {mute: true}}),
+      player('Audio', 'audio', {...sounding('audio', 'Whole file', {mode: 'hold', pitch: true, root: 60, fadeOut: .1}), fileId: 'c'}, [[0, .4, 60], [.5, 1.2, 67, 60], [1, .1, 55], [2, 2, 72]]),
+      player('Midi', 'midi', {parts: [{id: 'a', ...sounding('midi', 'Acoustic grand piano')}, {id: 'b', ...sounding('midi', 'Drum kit', {level: .5})}], now: 'a'}, [[0, 1, 60, 90, {v: 'a'}], [0, .1, 36, 100, {v: 'b'}], [.5, .1, 38, 100, {v: 'b'}], [1, 1, 64], [1, .1, 42, 80, {v: 'b'}], [1.3, .1, 46, 80, {v: 'b'}], [1.5, .1, 44, 80, {v: 'b'}]]),
+      player('Drums', 'drums', kit('Mixed kit', {1: {mute: true}, 2: {volume: -10, tune: 3}}), up(16, 1, 36, .125, .05), {strip: {volume: -6}})],
+    {volume: .6}), [played, {...played, as: 'part', from: 1.15}, {...played, as: 'dry', effects: false}]);
+
+  const wheels = {bend: [[.2, 0], [.8, 2], [1.2, 2], [1.5, -3], [2.2, 0]], mod: [[.5, 0], [1.5, 1], [3, .2]], sustain: [[.4, 1], [1.4, 0], [1.6, 1], [3.2, 0]]};
+  add('steered', 'The sustain pedal, pitch bend, the mod wheel, and notes that have a bend and a volume of their own.', [sound('c', chord(1, [60, 67], {sides: 1}))],
+    project('steered', [
+      player('Waveform', 'waveform', sounding('waveform', 'Sine'), up(8, 2, 60, .4, .2), {ctl: wheels}),
+      player('Subtractive', 'synth', sounding('synth', 'Solo square'), up(6, 5, 45, .6, .4), {ctl: wheels}),
+      player('Cables', 'synth', sounding('synth', 'Dub siren', {c3From: 'wheel', c3To: 'cutoff', c3Amt: .7}), [[0, 1, 57], [1.5, 2, 60]], {ctl: wheels}),
+      player('Additive', 'additive', sounding('additive', 'Choir'), [[0, 2.5, 60], [.7, 1, 64]], {ctl: {...wheels, sustain: []}}),
+      player('Midi', 'midi', {parts: [{id: 'a', ...sounding('midi', 'Electric piano 1')}], now: 'a'}, up(5, 4, 52, .7, .3), {ctl: wheels}),
+      player('Audio', 'audio', {...sounding('audio', 'Whole file', {mode: 'hold', pitch: true, root: 60}), fileId: 'c'}, up(3, 7, 60, 1, .5), {ctl: wheels}),
+      player('Own', 'waveform', sounding('waveform', 'Sawtooth'), [[0, 1.5, 60, 90, {bend: [[0, 0], [.5, 2], [1, 0]], vol: [[0, 1], [.7, .2], [1.2, 1]]}], [2, 1, 67, 70, {bend: [[0, -1], [.3, 0]]}]], {ctl: {bend: [[0, 0], [1, 1]]}, strip: {volume: -9}})],
+    {volume: .5}), [played, {...played, as: 'part', from: 1.45}]);
+
+  add('turned', 'Settings of instruments that move through the song.', [sound('c', chord(1, [60, 67], {sides: 1}))],
+    project('turned', [
+      player('Waveform', 'waveform', sounding('waveform', 'Chip lead'), up(6, 3, 57, .6), {lanes: [{id: 'snd.waveform.width', points: [[0, .1], [3, .9]]}, {id: 'snd.waveform.level', points: [[0, 1], [1, .3], [2, 1.2]]}, {id: 'snd.waveform.release', points: [[0, .02], [2, .8]]}]}),
+      player('Subtractive', 'synth', sounding('synth', 'Rubber bass'), up(8, 2, 33, .45), {lanes: [{id: 'snd.synth.cutoff', points: [[0, 200], [2, 4000], [3.5, 300]]}, {id: 'snd.synth.resonance', points: [[0, 1], [2, 14]]}, {id: 'snd.synth.drive', points: [[1, 0], [3, .8]]}, {id: 'snd.synth.glide', points: [[0, 0], [2, .2]]}]}),
+      player('Pad', 'synth', sounding('synth', 'Warm strings'), [[0, 3.5, 57], [.3, 3, 64]], {strip: {volume: -6}, lanes: [{id: 'snd.synth.chorus', points: [[0, 0], [2, .8]]}, {id: 'snd.synth.reverb', points: [[.5, 0], [3, .6]]}, {id: 'snd.synth.lfoRate', points: [[0, .3], [3, 7]]}, {id: 'snd.synth.spread', points: [[1, 5], [2, 40]]}, {id: 'snd.synth.oscBLevel', points: [[0, 0], [2, 1]]}]}),
+      player('Additive', 'additive', sounding('additive', 'Slow morph'), [[0, 3.5, 50], [1, 1, 62]], {lanes: [{id: 'snd.additive.tilt', points: [[0, -9], [2, 3]]}, {id: 'snd.additive.morph', points: [[0, 0], [3, 1]]}, {id: 'snd.additive.delay', points: [[1, 0], [2, .5]]}]}),
+      player('Midi', 'midi', {parts: [{id: 'a', ...sounding('midi', 'Drawbar organ')}, {id: 'b', ...sounding('midi', 'Flute')}], now: 'a'}, [[0, 3, 60, 90, {v: 'a'}], [.5, 3, 67, 90, {v: 'b'}]], {lanes: [{id: 'snd.midi.a.level', points: [[0, 1], [2, .1]]}, {id: 'snd.midi.b.tune', points: [[1, 0], [2, 90]]}]}),
+      player('Audio', 'audio', {...sounding('audio', 'Whole file', {mode: 'hold', pitch: true, root: 60}), fileId: 'c'}, up(4, 4, 60, .8), {lanes: [{id: 'snd.audio.level', points: [[0, 1], [2, .2]]}, {id: 'snd.audio.start', points: [[0, 0], [3, .5]]}]})],
+    {volume: .5}), [played, {...played, as: 'part', from: 1.45}]);
+
+  const strikes = Array.from({length: 32}, (_, i) => [i * .125, .1, [36, 42, 38, 42, 36, 46, 38, 45][i % 8], i % 3 ? 100 : 60]);
+  add('own-ways', 'Drums that play into buses of their own or send to them, with volumes that move, beside the machine they belong to, and a track of drums that is frozen.', [sound('a', noise(4, 91)), sound('hit', chord(.4, [72, 79], {level: .8}))],
+    project('own-ways', [
+      player('Drums', 'drums', kit('Analog kit', {0: {out: 'low'}, 1: {sends: [{to: 'room', level: -3, pre: false}], pan: -.5}, 3: {out: 'none', sends: [{to: 'room', level: -6, pre: true}]}, 4: {out: 'low', sends: [{to: 'room', level: -9, pre: false}], volume: -4}, 5: {kind: 'file', file: {fileId: 'hit', name: 'hit', start: .1, end: .9}, tune: -3}}), strikes, {
+        strip: {volume: -5, pan: .3}, effects: [fx('o1', 'saturation', 'Tube glow')], sends: [{to: 'room', level: -20, pre: false}],
+        lanes: [{id: 'snd.drums.d1.volume', points: [[0, -20], [2, 3]]}, {id: 'snd.drums.d1.send.room', points: [[1, -30], [3, 0]]}, {id: 'snd.drums.d0.volume', points: [[1, 0], [2, -12]]}, {id: 'snd.drums.d0.decay', points: [[0, 4], [3, .1]]}, {id: 'snd.drums.d1.synth.cutoff', points: [[0, 300], [3, 9000]]}, {id: 'snd.drums.d2.tune', points: [[0, 0], [3, 12]]}, {id: 'snd.drums.d5.file.start', points: [[1, 0], [3, .5]]}]}),
+      player('Muted', 'drums', kit('Trap kit', {0: {out: 'low'}}), strikes, {strip: {mute: true}}),
+      {...player('Frozen', 'drums', kit('Studio kit', {0: {out: 'low'}}), strikes), frozen: [clip('a', 0, 4)], strip: {...STRIP, volume: -20}}],
+    {buses: [bus('low', {strip: {volume: -3}, effects: [fx('o2', 'compressor', 'Drum punch')]}), bus('room', {fx: true, effects: [fx('o3', 'reverb', 'Small room', {mix: 1})]})], volume: .6}),
+    [played, {...played, as: 'part', from: 1.45}, {...played, as: 'buses', buses: ['low', 'room', 'rest']}]);
+
   return list;
 };
 
-module.exports = {tests, random, noise, chord, after, wav, sound, clip, channel, bus, project, flat, fx, RATE, EXACT};
+module.exports = {tests, random, noise, chord, after, wav, sound, clip, channel, bus, project, flat, fx, sounding, kit, player, RATE, EXACT};

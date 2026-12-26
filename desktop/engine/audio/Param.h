@@ -38,7 +38,7 @@ void discard (Event*); // with everything behind it
 
 class Param {
 public:
-  Param (float standard, float min = -LIMIT, float max = LIMIT) : fallback (standard), least (min), most (max), now (standard) {}
+  Param (float standard, float min = -LIMIT, float max = LIMIT) : fallback (standard), least (min), most (max), now (standard), wanted (standard) {}
   ~Param();
   Param (const Param&) = delete;
   Param& operator= (const Param&) = delete;
@@ -82,7 +82,7 @@ private:
 
   const float fallback, least, most;
   float now;          // the intrinsic value, which only the sound's thread touches once the block plays
-  float wanted = 0;
+  float wanted;
   Node* owner = nullptr;
   Event *first = nullptr, *final_ = nullptr;
   int count = 0;

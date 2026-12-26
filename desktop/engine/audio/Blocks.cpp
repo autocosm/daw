@@ -723,9 +723,9 @@ void Tape::process() {
   double end = std::min ((double) size, grain ? (offset + length) * sample->rate : (double) size), turn = end;
   if (loop && (loopStart != 0 || loopEnd != 0) && loopStart >= 0 && loopEnd > 0 && loopStart < loopEnd) { end = std::min (loopEnd * sample->rate, end); turn = end - loopStart * sample->rate; }
   if (loop && at >= end) at = std::min (loopStart < 0 ? 0 : loopStart * sample->rate, (double) size - 1);
-  const double step = std::clamp (sample->rate / ctx.rate * rate.final() * std::pow (2, detune.final() / 1200), 0.0, 1024.0);
+  const double turned = rate.final() * std::pow (2, detune.final() / 1200), step = std::clamp (sample->rate / ctx.rate * turned, 0.0, 1024.0);
   if (step > turn) { o.zero(); return; }
-  if (! begun && step == 1) at = std::round (at); // from a whole sample, so that the sound stays as it is
+  if (! begun && turned == 1) at = std::round (at); // from a whole sample, so that the sound stays as it is
   begun = true;
   if (s.part < 0) at += std::abs (s.part * step);
   o.silent = false;
