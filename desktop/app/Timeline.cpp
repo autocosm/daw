@@ -2,6 +2,7 @@
 #include "Look.h"
 
 #include <cmath>
+#include <numbers>
 #include <numeric>
 
 Timeline::Timeline() : screen (this, [this] (double now) { frame (now); }) {

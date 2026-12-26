@@ -222,7 +222,7 @@ namespace {
     juce::BufferedInputStream in (file, 1 << 16);
     const int64_t end = in.getTotalLength();
     uint8_t d[512] {};
-    const auto look = [&] (int64_t at, int n) { std::fill_n (d, n, (uint8_t) 0); in.setPosition (at); in.read (d, (size_t) n); };
+    const auto look = [&] (int64_t at, int n) { std::fill_n (d, n, (uint8_t) 0); in.setPosition (at); in.read (d, n); };
     int64_t at = 0;
     for (look (0, 10); std::memcmp (d, "ID3", 3) == 0 && at < end; look (at, 10)) at += 10 + ((d[6] & 127) << 21 | (d[7] & 127) << 14 | (d[8] & 127) << 7 | (d[9] & 127)); // names and pictures
     look (at, sizeof d);

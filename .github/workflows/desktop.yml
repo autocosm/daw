@@ -65,7 +65,7 @@ jobs:
       - name: Configure
         run: cmake -S desktop -B build ${{ matrix.generator && format('-G {0}', matrix.generator) }} ${{ matrix.options }} -DCMAKE_BUILD_TYPE=Release
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release --parallel ${{ matrix.generator && '-- -k 0' }}
 
       - name: Collect
         run: |

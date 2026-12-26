@@ -32,7 +32,7 @@ public:
       if (crew.leaving) return;
       if (const int now = crew.groupChange; now != joined) { joined = now; const std::lock_guard lock (crew.groupLock); crew.group.join (token); }
       ++crew.inside; // first this, then a look at the job: see `run`
-      if (Job* job = crew.job) job->work();
+      if (Job* work = crew.job) work->work();
       --crew.inside;
     }
   }
