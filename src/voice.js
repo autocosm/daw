@@ -147,10 +147,10 @@
   /* ---------- oscillator B on the filter
      The browser's filter keeps its last two samples, and when its cutoff swings about twice as fast as it rings, each swing pushes them
      up a little more. The note then grows without end within milliseconds, and leaves nothing but NaN in every echo after it. How far a
-     cutoff or a resonance may swing without that follows from trying it out in numbers, for one note about a millisecond.
-     `settles` says whether the filter calms down by itself, `calm` how much of the swing is safe: 1 for nearly all sounds, which stay
-     as they are. */
-  const CALM = .3, SHAKES = new Map(), WAVE = 512, STEPS = 256; // at least this share of how fast it rings out when nothing moves it
+     cutoff or a resonance may swing without that follows from trying it out in numbers, for a new note a few milliseconds.
+     `settles` says whether the filter calms down by itself, `calm` how much of the swing is safe: 1 for most sounds, which stay as they
+     are. */
+  const CALM = .3, LOUD = 30, SHAKES = new Map(), WAVE = 512, STEPS = 256; // it has to calm down at least this share as fast as when nothing moves it, and may not make a noise this many times louder meanwhile
   /* One turn of a wave as the browser plays it, at a pitch of `share` of half the sample rate. It has a table for every third of an octave
      with the overtones that fit, goes over from one to the next, and scales down what swings over at the corners. */
   const TURN = Float32Array.from({length: WAVE}, (_, i) => Math.sin(2 * Math.PI * i / WAVE));
@@ -167,35 +167,49 @@
     }
     return SHAKES.get(key);
   };
-  function settles({rate, hz, shape, cutoff, cents, q, lift, band}, late = 0) {
+  const NOISE = Int8Array.from({length: 1024}, (seed => () => ((seed = Math.imul(seed, 48271) + 11 | 0) >> 16 & 1) * 2 - 1)(7));
+  function settles({rate, hz, shape, cutoff, cents, q, lift, type}) {
     const top = rate / 2, wave = shakes(shape, hz / top), turn = hz / rate * WAVE, once = rate / hz, first = Math.round(once * Math.max(1, Math.min(6, Math.round(1500 / once)))), n = Math.round(once * Math.max(4, Math.min(16, Math.round(4500 / once)), Math.ceil(600 / once)));
-    const poles = (f, q) => { const w = Math.PI * f, a = Math.sin(w) / (2 * (band ? Math.max(.001, q) : 10 ** (q / 20))); return [2 * Math.cos(w) / (1 + a), (a - 1) / (1 + a)]; };
-    const A = new Float64Array(STEPS + 2), B = new Float64Array(STEPS + 2);
-    for (let i = 0; i <= STEPS + 1; i++) { const x = i / STEPS * 2 - 1, f = cutoff * 2 ** (cents * x / 1200) / top; if (f < 1) [A[i], B[i]] = poles(f, q + lift * x); } // above that, everything passes
-    const still = cutoff < top ? Math.log(-poles(cutoff / top, q)[1]) / 2 : -9;
-    let y = 1, z = 0, sum = 0, at = late * turn;
-    for (let i = 1; i <= first + n; i++) {
-      const s = at | 0, k = Math.max(0, Math.min(STEPS, (wave[s] + (wave[s + 1] - wave[s]) * (at - s) + 1) * STEPS / 2)), j = k | 0, part = k - j;
-      const x = (A[j] + (A[j + 1] - A[j]) * part) * y + (B[j] + (B[j + 1] - B[j]) * part) * z;
-      if ((at += turn) >= WAVE) at -= WAVE;
-      z = y; y = x;
-      if (i % 16 === 0 || i === first || i === first + n) { const size = Math.abs(y) + Math.abs(z); if (size < 1e-30) return true; if (i > first) sum += Math.log(size); y /= size; z /= size; }
+    /* What it keeps of the last two samples it gave, and how much it lets in, for every place between the lowest and the highest cutoff. */
+    const band = type === 'bandpass', [one, two] = {lowpass: [2, 1], highpass: [-2, 1], bandpass: [0, -1]}[type], A = new Float64Array(STEPS + 2), B = new Float64Array(STEPS + 2), C = new Float64Array(STEPS + 2);
+    for (let i = 0; i <= STEPS + 1; i++) {
+      const x = i / STEPS * 2 - 1, w = Math.PI * Math.min(cutoff * 2 ** (cents * x / 1200) / top, 1), res = q + lift * x, a = Math.sin(w) / (2 * (band ? Math.max(.001, res) : 10 ** (res / 20))), c = Math.cos(w);
+      A[i] = 2 * c / (1 + a); B[i] = (a - 1) / (1 + a); C[i] = (band ? a : type === 'lowpass' ? (1 - c) / 2 : (1 + c) / 2) / (1 + a);
     }
-    return sum / n < CALM * still;
+    const open = cents ? (Math.log2(top / cutoff) * 1200 / cents + 1) * STEPS / 2 : cutoff < top ? STEPS + 1 : -1, up = cents >= 0, all = type === 'lowpass' ? 1 : 0; // from there on, the browser lets everything through, or nothing
+    const w = Math.PI * Math.min(cutoff / top, .95), lean = 2 * Math.cos(w); // how large it rings, wherever in its own wave it is, follows from this
+    const still = cutoff < top ? Math.log((1 - Math.sin(w) / (2 * (band ? Math.max(.001, q) : 10 ** (q / 20)))) / (1 + Math.sin(w) / (2 * (band ? Math.max(.001, q) : 10 ** (q / 20))))) / 2 : -9;
+    return (once < 24 ? [0, .25, .5, .75] : [0]).every(late => { // with few samples in a turn, it matters where in the wave they are
+      let y = 1, z = 0, sum = 0, at = late * turn, over = false, u = 0, v = 0; // y and z ring by themselves, u and v are of a noise that comes in
+      for (let i = 1; i <= first + n; i++) {
+        const s = at | 0, k = Math.max(0, Math.min(STEPS, (wave[s] + (wave[s + 1] - wave[s]) * (at - s) + 1) * STEPS / 2)), j = k | 0, part = k - j, pass = up ? k >= open : k <= open;
+        const a = pass ? 0 : A[j] + (A[j + 1] - A[j]) * part, b = pass ? 0 : B[j] + (B[j + 1] - B[j]) * part, x = NOISE[i & 1023];
+        if ((at += turn) >= WAVE) at -= WAVE;
+        const now = pass ? all * x : (C[j] + (C[j + 1] - C[j]) * part) * (x + one * NOISE[i - 1 & 1023] + two * NOISE[i - 2 & 1023]) + a * u + b * v, next = a * y + b * z;
+        v = u; u = now; z = y; y = next;
+        if (u > LOUD || u < -LOUD) return false;
+        if (i % 16 && i !== first && i !== first + n) continue;
+        const size = Math.sqrt(y * y + z * z - lean * y * z);
+        if (!(size > 1e-30)) { over = true; y = 1; z = 0; continue; } // it has forgotten all that was
+        if (i > first) sum += Math.log(size);
+        y /= size; z /= size;
+      }
+      return over || sum / n < CALM * still;
+    });
   }
-  /* The largest share of the swing with which all of `list` settle. A smaller one can be worse, so they have to agree. */
+  /* The largest share of the swing with which all that `list` makes settle. Of what the filter only passes, a sweep or a slide, not every
+     spot can be tried: unless all of the swing is safe there, that takes a share so small that nothing up to it can run away. */
   const known = new Map();
-  function calm(list) {
-    const key = list.map(o => Object.values(o).join(' ')).join();
+  function calm(key, list, {cents, lift, q, band, sweeps}) {
     if (!known.has(key)) {
       if (known.size > 2000) known.clear();
-      const tries = [];
-      let k = 20, worst = 0;
-      /* When few samples make a turn, it matters where in the wave they are. */
-      const holds = (o, share) => { const x = {...o, cents: o.cents * share / 20, lift: o.lift * share / 20}; return (o.hz > o.rate / 24 ? [0, .25, .5, .75] : [0]).every(late => settles(x, late)); };
-      const all = share => share <= 0 || (tries[share] ??= holds(list[worst], share) && list.every((o, i) => holds(o, share) || (worst = i, false)));
-      while (!(all(k) && (k === 20 || all(k - 1)))) k--; // two in a row, or it may be luck
-      known.set(key, k / 20);
+      const all = list(), tries = [];
+      let sure = 100, k = 20, worst = 0;
+      while (sure > 0 && Math.abs(cents) * sure / 100 > 1200 * Math.log2(1 + .4 / (band ? q + Math.abs(lift) * sure / 100 : 10 ** ((q + Math.abs(lift) * sure / 100) / 20)))) sure--;
+      const holds = (o, share) => settles({...o, cents: o.cents * share / 20, lift: o.lift * share / 20});
+      const safe = share => share <= sure / 5 || (tries[share] ??= holds(all[worst], share) && all.every((o, i) => holds(o, share) || (worst = i, false)));
+      if (!safe(20)) { if (sweeps) k = 0; else do k--; while (!(safe(k) && safe(k - 1))); } // two in a row, or it may be luck
+      known.set(key, Math.max(k / 20, sure / 100));
     }
     return known.get(key);
   }
@@ -294,28 +308,30 @@
       };
     }
     jack(id) { return id === 'oscB' ? this.oscB : null; }
-    /* How much of what cables do from oscillator B to the filter is safe, see `calm`. `reach` gives the least and the most that the other
-       cables add to one of `reaches`, and `bend` and `from` are semitones and a pitch that the note also passes. */
-    calm(p, cents, lift, reach, bend, from = this.freq) {
+    /* How much of what cables do from oscillator B to the filter is safe with the settings `p`, and on the way there from `was`: `cents` to
+       the cutoff and `lift` to the resonance. `reach` gives the least and the most that the other cables add to one of `reaches`, and `from`
+       is a pitch from which the note slides. */
+    calm(p, was, cents, lift, reach, from = this.freq) {
       if (!this.filtered || p.filterType === 'off' || !cents && !lift) return 1;
-      const {fenv} = this, rate = this.ctx.sampleRate, band = p.filterType === 'bandpass', steep = p.slope === 24, sum = (...all) => [0, 1].map(i => all.reduce((n, x) => n + x[i], 0));
-      const wide = sum(reach('cutoff'), [Math.min(0, fenv.peak) + fenv.base, Math.max(0, fenv.peak) + fenv.base], [-p.lfoFilter * 1200, p.lfoFilter * 1200]);
-      const high = sum(reach('pitch'), reach('pitchB'), [-p.lfoPitch - bend * 100, p.lfoPitch + bend * 100]).map(x => x + p.oscBFine), most = reach('resonance')[1];
-      const low = Math.min(from, this.freq) * this.ratio('B') * 2 ** (high[0] / 1200), top = Math.max(from, this.freq) * this.ratio('B') * 2 ** (high[1] / 1200);
+      const {fenv, bent = 0} = this, rate = this.ctx.sampleRate, band = p.filterType === 'bandpass', steep = p.slope === 24, sum = (...all) => [0, 1].map(i => all.reduce((n, x) => n + x[i], 0));
+      const both = id => Math.max(p[id], was[id]), swing = v => [-v, v], way = v => [Math.min(0, v), Math.max(0, v)], tune = x => 1200 * x.oscBOct + 100 * x.oscBSemi + x.oscBFine;
+      const wide = sum(reach('cutoff'), way(fenv.peak), [fenv.base, fenv.base], swing(both('lfoFilter') * 1200), way(1200 * Math.log2(was.cutoff / p.cutoff)));
+      const high = sum(reach('pitch'), reach('pitchB'), swing(both('lfoPitch') + bent * 100), way(tune(was) - tune(p)));
+      const low = Math.min(from, this.freq) * 2 ** ((tune(p) + high[0]) / 1200), top = Math.max(from, this.freq) * 2 ** ((tune(p) + high[1]) / 1200), mid = Math.sqrt(low * top), half = 600 * Math.log2(top / low);
+      const loud = both('resonance') + reach('resonance')[1], q = band ? .5 + loud * .5 : loud + (steep ? 2.33 : 0), stages = [{q, lift: band ? lift / 2 : lift}, ...steep ? [{q: band ? .7 : -5.33, lift: 0}] : []];
       /* What counts most is how fast the swing is next to the cutoff, so this goes through all that the two can be to each other, and
          through the pitches meanwhile: some are in step with the sample rate, which helps or harms. */
-      const mid = Math.sqrt(low * top), half = 600 * Math.log2(Math.max(1, top / low)), place = 1200 * Math.log2(p.cutoff), first = place + wide[0] - half - 50, last = place + wide[1] + half + 50, step = 12 * Math.ceil((last - first) / 2880);
-      const q = Math.ceil((p.resonance + most) * 4) / 4, stages = band ? [{q: .5 + q * .5, lift: lift / 2}, {q: .7, lift: 0}] : [{q: q + (steep ? 2.33 : 0), lift}, {q: -5.33, lift: 0}], list = [];
-      for (let i = Math.floor(first / step); i * step < last + step; i++) { // the same steps for any cutoff, so that a knob that moves finds most of them known
-        const least = Math.min(half, Math.max(-half, place + wide[0] - i * step)), up = least + (Math.min(half, Math.max(least, place + wide[1] - i * step)) - least) * (i * .618 % 1);
-        const o = {rate, hz: Math.round(Math.min(mid * 2 ** (up / 1200), rate * .49) * 100) / 100, shape: p.oscBShape, cutoff: 2 ** ((i * step + up) / 1200), cents: Math.round(cents / 10) * 10, band};
-        for (const x of steep ? stages : stages.slice(0, 1)) list.push({...o, ...x});
-      }
-      for (let k = Math.ceil(rate / top); k <= Math.min(24, rate / low); k++) for (const at of [0, .5, 1]) { // pitches in step with the sample rate that it passes
-        const o = {rate, hz: rate / k, shape: p.oscBShape, cutoff: p.cutoff * 2 ** ((wide[0] + (wide[1] - wide[0]) * at) / 1200), cents: Math.round(cents / 10) * 10, band};
-        for (const x of steep ? stages : stages.slice(0, 1)) list.push({...o, ...x});
-      }
-      return calm(list);
+      const list = () => {
+        const out = [], first = wide[0] - half - 50, last = wide[1] + half + 50, n = Math.min(240, Math.ceil((last - first) / 10));
+        const add = (hz, cutoff) => { for (const x of stages) out.push({rate, hz: Math.min(hz, rate * .49), shape: p.oscBShape, cutoff: p.cutoff * 2 ** (cutoff / 1200), cents, type: p.filterType, ...x}); };
+        for (let i = 0; i <= n; i++) {
+          const at = first + (last - first) * i / n, least = Math.min(half, Math.max(-half, wide[0] - at)), up = least + (Math.min(half, Math.max(least, wide[1] - at)) - least) * (i * .618 % 1);
+          add(mid * 2 ** (up / 1200), at + up);
+        }
+        for (let k = Math.ceil(rate / top); k <= Math.min(24, rate / low); k++) for (const at of [0, .5, 1]) add(rate / k, wide[0] + (wide[1] - wide[0]) * at);
+        return out;
+      };
+      return calm([rate, p.oscBShape, p.filterType, p.slope, p.cutoff, cents, lift, q, ...wide, low, top].join(' '), list, {cents, lift: stages[0].lift, q, band, sweeps: wide[1] - wide[0] + 2 * half > 200});
     }
     /* The pitch wheel goes up to `most` semitones away. */
     bend(most, t) { if (most > (this.bent ?? 0)) { this.bent = most; this.cables?.recalm(t); } }
@@ -336,6 +352,7 @@
     /* Apply live setting changes to a note that is already sounding. */
     tweak(p, first) {
       const old = this.p, {ctx} = this;
+      if (!first) this.cables?.brace(p); // before anything moves
       this.p = p;
       const to = (param, v) => first ? param.value = param.aimed = v : DAW.aim(ctx, param, v, .015, true);
       for (const o of this.oscs) {
@@ -377,6 +394,7 @@
       const from = this.freq;
       this.note = note;
       this.freq = mtof(note);
+      this.cables?.glide(note, t, from); // first, so that it is safe when the pitch moves
       const tau = Math.max(this.p.glide, .001) / 4;
       for (const o of this.oscs) {
         o.frequency.cancelScheduledValues(t);
@@ -384,7 +402,6 @@
       }
       if (this.fm) this.fm.gain.setTargetAtTime(this.fm.gain.aimed = this.p.fm * this.freq, t, tau);
       for (const d of this.lates ?? []) d.delayTime.setTargetAtTime(d.delayTime.aimed = this.p.oscAWidth / (this.freq * this.ratio('A')), t, tau);
-      this.cables?.glide(note, t, from);
     }
   }
   DAW.Voice = Voice;
