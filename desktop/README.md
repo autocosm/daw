@@ -8,7 +8,7 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 1 | A test app: sound card, recording, delay, MIDI keyboard, folders, a big timeline | done, but no MIDI keyboard has been tried yet |
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
-| 4 | The first version to work in | being built, in five parts: 1. the window, the Tracks view, playing, opening and saving; 2. editing blocks; 3. the piano roll; 4. the Mixer and knobs for everything; 5. export. The first two are there |
+| 4 | The first version to work in | being built, in five parts: 1. the window, the Tracks view, playing, opening and saving; 2. editing blocks; 3. the piano roll; 4. the Mixer and knobs for everything; 5. export. The first three are there |
 | 5 to 7 | Recording and gear, the pictures to edit in, installers | |
 
 ## Build and run
