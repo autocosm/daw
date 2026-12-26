@@ -22,6 +22,7 @@ public:
   bool framed = true, faint = false; // `faint`: it does nothing now, but should not look broken
   Colour fill, fillInk, ink;         // while it is on, and of its icon, where they are special
   Colour ground;                     // while it is off
+  juce::String prefix;               // before its icon
   void name (const juce::String& n) { setTitle (n); setName (n); }
   std::function<void()> menu;
   void paintButton (juce::Graphics&, bool over, bool down) override;

@@ -110,6 +110,24 @@ Question::Question (const juce::String& t, const juce::String& text, std::vector
   for (size_t i = 0; i < answers.size(); i++) button (answers[i].first, [this, f = answers[i].second] { done(); if (f) f(); }, i + 1 == answers.size());
 }
 
+// ---------- parts of MIDI files
+PartsSheet::PartsSheet (juce::PropertiesFile& settings, size_t parts, size_t files_, std::function<void (bool, bool)> go, std::function<void()> none)
+  : Sheet (files_ == 1 ? "Import " + juce::String (parts) + " MIDI parts" : "Import " + juce::String (files_) + " MIDI files", 440), one (settings.getBoolValue ("partsOne", true)), chain (settings.getBoolValue ("partsChain")), files (files_) {
+  say ("Every part keeps its own instrument, volume and pitch bends.");
+  row ("Put them on", { { &together, 92 }, { &apart, 158 }, { &gaps[0], 0 } });
+  row ("Files start", { { &atOnce, 92 }, { &inTurn, 158 }, { &gaps[1], 0 } });
+  together.onClick = [this] { one = true; show(); }; apart.onClick = [this] { one = false; show(); };
+  atOnce.onClick = [this] { chain = false; show(); }; inTurn.onClick = [this] { chain = true; show(); };
+  onCancel = none;
+  button ("Cancel", [this] { cancel(); });
+  button ("Import", [this, &settings, go] { settings.setValue ("partsOne", one); settings.setValue ("partsChain", chain); const bool o = one, c = chain; done(); go (o, c); }, true);
+  show();
+}
+void PartsSheet::show() {
+  for (auto [b, on_] : { std::pair { &together, one }, { &apart, ! one }, { &atOnce, ! chain }, { &inTurn, chain } }) b->setToggleState (on_, juce::dontSendNotification);
+  hide (atOnce, files < 2 || ! one);
+}
+
 // ---------- a new project
 NewSheet::NewSheet (juce::PropertiesFile& settings, std::function<void (Desk::Fresh)> make)
   : Sheet ("New project"), tempo ("Tempo", 20, 300, [this] { return bpm; }, [this] (double v) { bpm = v; }), signs ("Signature", [] { juce::StringArray a; for (const auto* s : SIGNS) a.add (s); return a; }(), [this] (int i) { sign = i; }) {

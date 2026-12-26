@@ -1,7 +1,7 @@
 #pragma once
 /* The Tracks view: a ruler, the time signatures, a row for each track with its controls on the left and its blocks on the right, and the
    playhead over all of it. As src/timeline.js and src/project-track.js of the Chrome version. */
-#include "Host.h"
+#include "Tools.h"
 
 namespace ui {
 
@@ -95,6 +95,11 @@ public:
   Lanes (Tracks& t, Host& h) : view (t), host (h) { setTitle ("Blocks"); setOpaque (true); setBufferedToImage (true); }
   void paint (juce::Graphics&) override;
   void mouseDown (const juce::MouseEvent&) override;
+  void mouseDrag (const juce::MouseEvent&) override;
+  void mouseUp (const juce::MouseEvent&) override;
+  void mouseMove (const juce::MouseEvent&) override;
+  void mouseExit (const juce::MouseEvent&) override;
+  void mouseDoubleClick (const juce::MouseEvent&) override;
   /* The row and the block that lie at a place. */
   const daw::edit::Track* trackAt (int y) const;
   const daw::edit::Clip* clipAt (juce::Point<int>) const;
@@ -137,7 +142,7 @@ public:
   int rowsTall() const;
   /* A track is dragged by its head: where it would go, or -1. */
   void dragTracks (int y, bool done);
-  void redraw() { lanes.repaint(); ruler.repaint(); signs.repaint(); repaint(); }
+  void redraw() { lanes.repaint(); tools.repaint(); ruler.repaint(); signs.repaint(); repaint(); }
   void showSigns (bool);
   bool signsOpen() const { return open; }
 
@@ -150,6 +155,7 @@ public:
   Ruler ruler;
   Signs signs;
   Lanes lanes;
+  Tools tools;
 private:
   struct Line : juce::Component { // the playhead
     explicit Line (Tracks& t) : view (t) { setTitle ("Playhead"); }

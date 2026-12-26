@@ -34,7 +34,8 @@ juce::Font font (float size = 13, Weight = Weight::normal);
 float textWidth (const juce::Font&, const juce::String&);
 
 /* The line icons, drawn on a grid of 24 by 24. */
-enum class Icon { none, loop, click, snap, undo, redo, cut, copy, paste, trash, add, close, fit, mono, stereo, split, ice, pointer, marquee, fold, lanes, wide, high, tape, sun, moon, play, pause, stop, record, write };
+enum class Icon { none, loop, click, snap, undo, redo, cut, copy, paste, trash, add, close, fit, mono, stereo, split, ice, pointer, marquee, fold, lanes, wide, high, tape, sun, moon, play, pause, stop, record, write, pencil, eraser, glue, hush, fade, slip };
+const juce::Path& iconPath (Icon);
 void drawIcon (juce::Graphics&, Icon, juce::Rectangle<float>, Colour);
 
 /* What controls are drawn in: ink, what is written on ink, and the ground of a list. A panel sets them and everything in it takes them on. */

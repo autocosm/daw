@@ -93,8 +93,8 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [ ] 6 · New project written by Claude
 - [x] 4 · Open, Save, Save as, Project options, Show in folder; ask before unsaved work is lost
 - [x] 4 · Autosave, and recovery after a crash
-- [ ] 4 · Import WAV, MP3 and the rest by dropping or with Import; "Piano L" and "Piano R" as one track
-- [ ] 4 · Import MIDI files: notes, instruments, volume, pan, pedal, wheels, tempo and signature; each part a track, or all on one
+- [x] 4 · Import WAV, MP3 and the rest by dropping or with Import; "Piano L" and "Piano R" as one track
+- [x] 4 · Import MIDI files: notes, instruments, volume, pan, pedal, wheels, tempo and signature; each part a track, or all on one
 
 ## Tracks
 
@@ -108,10 +108,10 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 ## Blocks
 
-- [ ] 4 · Move, copy, trim, nudge, off the grid with Ctrl
-- [ ] 4 · Nine tools: pointer, pencil, eraser, scissors, glue, mute, fade, slip, marquee; a second tool on Ctrl
-- [ ] 4 · Split, join, duplicate, delete with or without closing the gap, trim to the playhead, select from here on
-- [ ] 4 · Gain, fades and their shapes, crossfades, Normalize, Reverse, loop this block
+- [x] 4 · Move, copy, trim, nudge, off the grid with Ctrl
+- [x] 4 · Nine tools: pointer, pencil, eraser, scissors, glue, mute, fade, slip, marquee; a second tool on Ctrl
+- [x] 4 · Split, join, duplicate, delete with or without closing the gap, trim to the playhead, select from here on
+- [x] 4 · Gain, fades and their shapes, crossfades, Normalize, Reverse, loop this block
 - [x] 4 · Waveforms and notes drawn in the blocks
 
 ## Playing and recording notes

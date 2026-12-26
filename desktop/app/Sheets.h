@@ -58,6 +58,18 @@ public:
   Question (const juce::String& title, const juce::String& text, std::vector<std::pair<juce::String, std::function<void()>>> answers, bool careful = false);
 };
 
+/* Where the parts of MIDI files should go. */
+class PartsSheet : public Sheet {
+public:
+  PartsSheet (juce::PropertiesFile&, size_t parts, size_t files, std::function<void (bool one, bool chain)>, std::function<void()> none);
+private:
+  void show();
+  bool one, chain;
+  const size_t files;
+  Press together { "One track" }, apart { "A track for each part" }, atOnce { "Together" }, inTurn { "One after another" };
+  juce::Component gaps[2];
+};
+
 class NewSheet : public Sheet {
 public:
   NewSheet (juce::PropertiesFile&, std::function<void (daw::edit::Desk::Fresh)>);

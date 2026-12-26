@@ -335,22 +335,16 @@ const Track* Lanes::trackAt (int y) const { const auto& all = host.desk().song()
 const Clip* Lanes::clipAt (juce::Point<int> p) const {
   const auto* t = trackAt (p.y);
   if (! t) return nullptr;
-  for (const auto& k : t->clips | std::views::reverse) { const double a = view.at.x (k.start), b = std::max (a + 4, view.at.x (k.end())); if (p.x >= a && p.x < b) return &k; } // the later one lies on top
-  return nullptr;
+  const Clip* out = nullptr;
+  for (const auto& k : t->clips) { const double a = view.at.x (k.start), b = std::max (a + 4, view.at.x (k.end())); if (p.x >= a && p.x < b && (! out || k.start >= out->start)) out = &k; } // the later one lies on top
+  return out;
 }
-void Lanes::mouseDown (const juce::MouseEvent& e) {
-  auto& d = host.desk();
-  const auto* t = trackAt (e.y);
-  if (! t) { d.pick ({}); d.mark ({}); return; }
-  const auto id = t->id;
-  if (const auto* k = clipAt (e.getPosition())) {
-    const auto clip = k->id;
-    auto now = d.blocks();
-    if (e.mods.isShiftDown()) { if (std::erase (now, clip) == 0) now.push_back (clip); d.pick (now); }
-    else if (! d.isPicked (clip)) d.pick ({ clip });
-    d.show (id);
-  } else { d.pick ({}); if (! d.marked().empty()) d.mark ({}); d.show (id); }
-}
+void Lanes::mouseDown (const juce::MouseEvent& e) { view.tools.press (e); }
+void Lanes::mouseDrag (const juce::MouseEvent& e) { view.tools.drag (e); }
+void Lanes::mouseUp (const juce::MouseEvent& e) { view.tools.release (e); view.tools.hover (e); }
+void Lanes::mouseMove (const juce::MouseEvent& e) { view.tools.hover (e); }
+void Lanes::mouseExit (const juce::MouseEvent&) { view.tools.leave(); }
+void Lanes::mouseDoubleClick (const juce::MouseEvent& e) { view.tools.again (e); }
 void Lanes::paint (juce::Graphics& g) {
   g.fillAll (theme().lane);
   const auto clip = g.getClipBounds();
@@ -399,6 +393,13 @@ void Lanes::drawRow (juce::Graphics& g, const Track& track, juce::Rectangle<int>
     g.setColour (inkFor (track)); drawName (g, b, std::max (0.f, (float) view.at.x (b.start)), std::min ((float) getWidth(), (float) view.at.x (b.end())), top);
     g.restoreState();
   }
+  // the frames of the chosen ones, over everything
+  for (const auto* k : clips) if (d.isPicked (k->id)) {
+    const float a = std::max ((float) view.at.x (k->start), -20.f), b = std::min ((float) (view.at.x (k->start) + std::max (4., k->length * view.at.pps)), (float) r.getWidth() + 20);
+    if (b <= a) continue;
+    g.setColour (t.dark ? WHITE : INK);
+    g.drawRoundedRectangle (juce::Rectangle<float> (a, (float) area.getY() + 3, b - a, (float) area.getHeight() - 6).reduced (1.5f), std::max (1.f, std::min (6.f, (b - a) / 3) - 1), 3);
+  }
   g.restoreState();
   g.setColour (t.line); g.fillRect (0, r.getBottom() - 1, r.getWidth(), 1);
 }
@@ -419,8 +420,7 @@ void Lanes::drawClip (juce::Graphics& g, const Track& track, const Clip& k, juce
   else drawNotes (g, track, k, x0, a, b, top + LABEL + 2, high - LABEL - 7);
   g.setColour (ink);
   drawName (g, k, a, b, top);
-  if (picked) { g.setColour (theme().dark ? WHITE : INK); g.drawRoundedRectangle (box.reduced (1.5f), std::max (1.f, round - 1), 3); }
-  else { g.setColour (INK.withAlpha (.25f)); g.drawRoundedRectangle (box.reduced (.75f), round, 1.5f); }
+  if (! picked) { g.setColour (INK.withAlpha (.25f)); g.drawRoundedRectangle (box.reduced (.75f), round, 1.5f); }
   g.restoreState();
 }
 void Lanes::drawName (juce::Graphics& g, const Clip& k, float a, float b, float top) { if (b - a > 18) { g.setFont (font (11.5f)); g.drawText (str (k.name), juce::Rectangle<float> (a + 8, top + 1, b - a - 12, 14), juce::Justification::centredLeft, true); } }
@@ -507,12 +507,12 @@ void Lanes::drawWave (juce::Graphics& g, const Clip& k, float x0, float a, float
 }
 
 // ---------- the whole
-Tracks::Tracks (Host& h) : ruler (*this, h), signs (*this, h), lanes (*this, h), host (h),
+Tracks::Tracks (Host& h) : ruler (*this, h), signs (*this, h), lanes (*this, h), tools (*this, h), host (h),
   wide ("Zoom horizontally", 2, 1500, [this] { return at.pps; }, [this] (double v) { zoom (v); }), high ("Zoom vertically", 34, 260, [this] { return (double) at.row; }, [this] (double v) { zoomRows (v); }) {
   auto& s = host.settings();
   at.pps = std::clamp (s.getDoubleValue ("pps", 40), 1., View::WIDEST); at.row = std::clamp (s.getIntValue ("row", 66), 34, 260); open = s.getBoolValue ("signs", true);
   addAndMakeVisible (left);
-  for (juce::Component* c : std::initializer_list<juce::Component*> { &ruler, &signs, &lanes, &add, &noMute, &noSolo, &wide, &high, &fit, &fold, &more, &down, &along, &line }) addAndMakeVisible (c);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &ruler, &signs, &lanes, &tools, &add, &noMute, &noSolo, &wide, &high, &fit, &fold, &more, &down, &along, &line }) addAndMakeVisible (c);
   addChildComponent (example);
   noMute.weight = noSolo.weight = Weight::bold; noSolo.fill = SOLO; noSolo.fillInk = INK;
   fold.framed = more.framed = false; fold.iconSize = 15;
@@ -562,6 +562,7 @@ void Tracks::sync() {
   seen = song; first = false; picks = host.desk().blocks();
   const bool loading = host.desk().loading();
   if (other || loading || reading) redraw();
+  tools.sync();
   reading = loading;
   follow();
 }
@@ -609,7 +610,7 @@ void Tracks::scrollTo (double l, int t) {
   limits();
   if (at.top != was.top) for (size_t i = 0; i < heads.size(); i++) heads[i]->setTopLeftPosition (0, (int) i * at.row - at.top);
   if (at.left != was.left) { ruler.repaint(); signs.repaint(); }
-  if (at.left != was.left || at.top != was.top) lanes.repaint();
+  if (at.left != was.left || at.top != was.top) { lanes.repaint(); tools.repaint(); }
   placeLine();
 }
 void Tracks::nudge (int x) { if (x > getWidth() - 24) scrollTo (at.left + 24, at.top); else if (x < View::GUTTER + 12) scrollTo (at.left - 24, at.top); }
@@ -628,7 +629,7 @@ void Tracks::zoomRows (double row, std::optional<int> y) {
   at.top = juce::roundToInt (place * at.row) - from;
   limits();
   for (size_t i = 0; i < heads.size(); i++) heads[i]->setBounds (0, (int) i * at.row - at.top, View::GUTTER, at.row);
-  high.sync(); lanes.repaint(); left.repaint();
+  high.sync(); lanes.repaint(); tools.repaint(); left.repaint();
 }
 void Tracks::fitAll() {
   const auto& s = host.desk().song();
@@ -662,7 +663,7 @@ void Tracks::dragTracks (int y, bool done) {
 void Tracks::filesDropped (const juce::StringArray& f, int x, int y) {
   over = false; repaint();
   const auto* t = lanes.trackAt (y - above());
-  if (dropped) dropped (f, t ? t->id : std::string(), x > View::GUTTER ? snap (at.time (x - View::GUTTER), {}) : position());
+  if (dropped) dropped (f, t ? t->id : std::string(), t && x > View::GUTTER ? snap (at.time (x - View::GUTTER), {}) : 0);
 }
 
 void Tracks::resized() {
@@ -684,7 +685,7 @@ void Tracks::resized() {
   along.setBounds (r.removeFromBottom (12).withTrimmedLeft (View::GUTTER).withTrimmedRight (12));
   down.setBounds (r.removeFromRight (12));
   left.setBounds (r.removeFromLeft (View::GUTTER));
-  lanes.setBounds (r);
+  lanes.setBounds (r); tools.setBounds (r);
   example.setBounds (lanes.getBounds().withSizeKeepingCentre (138, 31).translated (0, 16));
   limits(); placeLine(); wide.sync(); high.sync();
 }

@@ -1,7 +1,7 @@
 #pragma once
 /* The two ribbons at the top: a dark display with the project's name, the clock and the levels, and below it the controls. The clock and the
    transport stand in the middle, one above the other. */
-#include "Host.h"
+#include "Tools.h"
 
 namespace ui {
 
@@ -57,6 +57,9 @@ public:
   void resized() override;
   void paint (juce::Graphics&) override;
   juce::Rectangle<int> signatureArea() const { return localAreaToGlobal (sign.getBounds()); }
+  Press tool { Icon::pointer, "Tool" }, too { Icon::marquee, "Tool while a key is held" };
+  void show (Tool first, Tool second);
+  Press split { Icon::cut, "Split at the playhead" }, bring { "Import" };
   Press undo { Icon::undo, "Undo" }, redo { Icon::redo, "Redo" }, copy { Icon::copy, "Duplicate" }, paste { Icon::paste, "Paste" }, remove { Icon::trash, "Delete" };
 private:
   Host& host;
