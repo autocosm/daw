@@ -138,7 +138,7 @@ private:
   SoundMap sounds;
   std::vector<std::shared_ptr<Act>> acts;
   std::shared_ptr<Act> pending;        // not handed over yet, because the disk is still busy
-  int64_t built = -1;                  // the turn of the last one made
+  std::atomic<int64_t> built { -1 };  // the turn of the last one made
   int64_t bare = -1;                   // the turn that is not worth catching up for
   double took = .02;                   // seconds: how long it takes to make one
   double swift = 4;                    // how much faster than time one plays along unheard

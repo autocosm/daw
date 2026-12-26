@@ -493,7 +493,7 @@ bool Player::catchUp() {
   auto& x = *pending;
   auto& show = x.show;
   if (built != turn || ! wish.play || x.follows != current) { // somebody has moved on, so there is nothing to catch up with
-    if (built == turn) { bare = built; built = -1; }
+    if (built == turn) { bare = built.load(); built = -1; }
     return false;
   }
   const auto start = juce::Time::getMillisecondCounterHiRes();
@@ -509,7 +509,7 @@ bool Player::catchUp() {
   const double song = (double) show.made() / rate;
   if (x.worked > .001 && song > .2) swift = song / x.worked;
   if (! x.catching) return true;
-  if (x.worked > .1 && song < WORTH * x.worked) { bare = built; built = -1; } // the next round makes it anew, for the place where it is heard
+  if (x.worked > .1 && song < WORTH * x.worked) { bare = built.load(); built = -1; } // the next round makes it anew, for the place where it is heard
   return false;
 }
 
