@@ -3,6 +3,8 @@
    Units follow the DLS 2.2 spec: times are timecents, gains are 1/655360 dB. */
 #include "Tone.h"
 
+#include <juce_core/juce_core.h>
+
 #include <mutex>
 
 namespace daw::inst {
@@ -11,6 +13,7 @@ class DlsBank {
 public:
   /* Throws std::runtime_error with a readable reason. */
   explicit DlsBank (std::vector<uint8_t> file);
+  static std::shared_ptr<const DlsBank> open (const juce::File&); // the same
   struct Wsmp { int root = 60, fine = 0; double gain = 0; bool loops = false; uint32_t start = 0, length = 0; };
   struct Wave { std::optional<Wsmp> wsmp; size_t from = 0, to = 0; int tag = 0, sides = 1, rate = 22050, bits = 16; };
   struct Joint { int src, ctl, dst; double scale; }; // what moves what
@@ -26,8 +29,8 @@ public:
   /* The bank that all MIDI instruments play. Without one they have sounds of their own. A change counts from the next time playing begins. */
   static std::shared_ptr<const DlsBank> current();
   static void use (std::shared_ptr<const DlsBank>);
-  /* Where macOS has its own. */
-  static constexpr const char* MAC = "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls";
+  /* The one that comes with macOS, or nullptr on other computers. */
+  static std::shared_ptr<const DlsBank> own();
 
 private:
   std::vector<uint8_t> data;

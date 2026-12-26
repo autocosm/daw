@@ -3,9 +3,10 @@
    project folders and zips by desktop/reference/record.js. Everything is built from numbers, so that nobody's music is in the
    repository, and the sounds are mostly noise: one sample too early or too late cannot hide in it.
 
-   Each test is {name, about, sounds, project, renders}:
+   Each test is {name, about, sounds, project, renders, bank}:
      sounds    [{id, name, file, bytes}], or {id, name, pair} and {id, name, back} as in src/project-file.js
      project   what Project.toJSON gives
+     bank      the bytes of an instrument file for the MIDI tracks, if it has one
      renders   [{as, rate, from, to, buses, effects, upto, most, about}]. Effects are left out unless `effects` is on.
                Only what comes before `upto` in the song is compared. `most` is how far the desktop version may be off: the largest difference
                of any sample. Left out, it is EXACT */
@@ -31,6 +32,9 @@ const chord = (seconds, notes, {rate = RATE, sides = 2, level = .4} = {}) => {
 /* The same with silence in front. */
 const after = (silence, sound) => ({...sound, sides: sound.sides.map(d => { const lead = Math.round(silence * sound.rate), out = new Float32Array(lead + d.length); out.set(d, lead); return out; })});
 
+/* The same, dying away. */
+const fading = sound => ({...sound, sides: sound.sides.map(d => d.map((x, i) => x * Math.exp(-9 * i / d.length)))});
+
 /* WAV bytes. `bits` is 8, 16, 24 or 32, which is floating point. */
 const wav = ({rate, sides}, bits = 24) => {
   const wide = sides.length, size = bits / 8, n = sides[0].length, out = Buffer.alloc(44 + n * wide * size);
@@ -46,6 +50,24 @@ const wav = ({rate, sides}, bits = 24) => {
     p += size;
   }
   return out;
+};
+
+/* A small DLS bank with instruments made of tones and noise. Each has `regions`: [{keys: [low, high], loud: [low, high], wave, root, fine,
+   gain, loop: [start, length], art}], and `art` is what shapes it: [[source, what it moves, how much], ...] with the numbers of the format. */
+const dls = (waves, instruments) => {
+  const chunk = (id, ...parts) => { const data = Buffer.concat(parts), head = Buffer.alloc(8); head.write(id); head.writeUInt32LE(data.length, 4); return Buffer.concat([head, data, Buffer.alloc(data.length & 1)]); };
+  const list = (id, ...parts) => chunk('LIST', Buffer.from(id), ...parts), u32 = (...n) => { const b = Buffer.alloc(n.length * 4); n.forEach((x, i) => b.writeUInt32LE(x >>> 0, i * 4)); return b; }, u16 = (...n) => { const b = Buffer.alloc(n.length * 2); n.forEach((x, i) => b.writeUInt16LE(x & 0xffff, i * 2)); return b; };
+  const wsmp = ({root = 60, fine = 0, gain = 0, loop}) => chunk('wsmp', u32(20), u16(root, fine), u32(Math.round(gain * 655360), 0, loop ? 1 : 0), ...loop ? [u32(16, 0, ...loop)] : []);
+  const art = all => all?.length ? [list('lar2', chunk('art2', u32(8, all.length), ...all.map(([src, dst, scale]) => Buffer.concat([u16(src, 0, dst, 0), u32(Math.round(scale * 65536))]))))] : [];
+  const places = [], pool = [];
+  let at = 4;
+  for (const {sound, bits = 16, ...more} of waves) { const file = wav(sound, bits), wave = list('wave', chunk('fmt ', file.subarray(20, 36)), wsmp(more), chunk('data', file.subarray(44))); places.push(at - 4); pool.push(wave); at += wave.length; }
+  const body = Buffer.concat([Buffer.from('DLS '), chunk('colh', u32(instruments.length)),
+    list('lins', ...instruments.map(({drum, program = 0, regions, art: shared}) => list('ins ', chunk('insh', u32(regions.length, drum ? 0x80000000 : 0, program)),
+      list('lrgn', ...regions.map(({keys = [0, 127], loud = [0, 127], wave, art: own, ...more}) => list('rgn2', chunk('rgnh', u16(...keys, ...loud, 0, 0)), ...'root' in more ? [wsmp(more)] : [], chunk('wlnk', u16(0, 0), u32(1, wave)), ...art(own)))), ...art(shared)))),
+    chunk('ptbl', u32(8, places.length, ...places)), list('wvpl', ...pool)]), head = Buffer.alloc(8);
+  head.write('RIFF'); head.writeUInt32LE(body.length, 4);
+  return Buffer.concat([head, body]);
 };
 
 // ---------- projects
@@ -84,11 +106,11 @@ const player = (id, type, source, notes, {block, ctl, clips, ...more} = {}) => {
 const tests = () => {
   const list = [];
   /* The Chrome version keeps sounds by their id from one project to the next, so an id is never used twice. */
-  const add = (name, about, sounds, project, renders = [{}]) => {
+  const add = (name, about, sounds, project, renders = [{}], bank) => {
     const own = id => id && `${name}-${id}`, blocks = c => [...c.clips ?? [], ...c.frozen ?? []].filter(k => k.fileId);
     for (const k of project.channels.flatMap(blocks)) k.fileId = own(k.fileId);
     for (const {sources: s} of project.channels) for (const x of [s.audio, ...(s.drums?.pads ?? []).map(p => p.file)]) if (x?.fileId) x.fileId = own(x.fileId);
-    list.push({name, about, sounds: sounds.map(s => ({...s, id: own(s.id), ...s.pair && {pair: s.pair.map(own)}, ...s.back && {back: own(s.back)}})), project, renders: renders.map(r => ({as: 'mix', rate: RATE, from: 0, to: null, most: EXACT, ...r}))});
+    list.push({name, about, bank, sounds: sounds.map(s => ({...s, id: own(s.id), ...s.pair && {pair: s.pair.map(own)}, ...s.back && {back: own(s.back)}})), project, renders: renders.map(r => ({as: 'mix', rate: RATE, from: 0, to: null, most: EXACT, ...r}))});
   };
 
   add('one-block', 'One stereo file, a little into the song.', [sound('a', noise(2, 1))], project('one-block', [channel('One', [clip('a', .25, 2)])]));
@@ -241,13 +263,13 @@ const tests = () => {
 
   add('turned', 'Settings of instruments that move through the song.', [sound('c', chord(1, [60, 67], {sides: 1}))],
     project('turned', [
-      player('Waveform', 'waveform', sounding('waveform', 'Chip lead'), up(6, 3, 57, .6), {lanes: [{id: 'snd.waveform.width', points: [[0, .1], [3, .9]]}, {id: 'snd.waveform.level', points: [[0, 1], [1, .3], [2, 1.2]]}, {id: 'snd.waveform.release', points: [[0, .02], [2, .8]]}]}),
-      player('Subtractive', 'synth', sounding('synth', 'Rubber bass'), up(8, 2, 33, .45), {lanes: [{id: 'snd.synth.cutoff', points: [[0, 200], [2, 4000], [3.5, 300]]}, {id: 'snd.synth.resonance', points: [[0, 1], [2, 14]]}, {id: 'snd.synth.drive', points: [[1, 0], [3, .8]]}, {id: 'snd.synth.glide', points: [[0, 0], [2, .2]]}]}),
+      player('Waveform', 'waveform', sounding('waveform', 'Chip lead'), up(6, 3, 57, .6), {lanes: [{id: 'snd.waveform.width', points: [[0, .1], [3.1, .913]]}, {id: 'snd.waveform.level', points: [[0, 1], [1, .3], [2, 1.2]]}, {id: 'snd.waveform.release', points: [[0, .02], [2, .8]]}]}),
+      player('Subtractive', 'synth', sounding('synth', 'Rubber bass'), up(8, 2, 33, .45), {lanes: [{id: 'snd.synth.cutoff', points: [[0, 200], [2, 4000], [3.5, 300]]}, {id: 'snd.synth.resonance', points: [[0, 1], [2, 14]]}, {id: 'snd.synth.drive', points: [[1, 0], [3, .817]]}, {id: 'snd.synth.glide', points: [[0, 0], [2, .2]]}]}),
       player('Pad', 'synth', sounding('synth', 'Warm strings'), [[0, 3.5, 57], [.3, 3, 64]], {strip: {volume: -6}, lanes: [{id: 'snd.synth.chorus', points: [[0, 0], [2, .8]]}, {id: 'snd.synth.reverb', points: [[.5, 0], [3, .6]]}, {id: 'snd.synth.lfoRate', points: [[0, .3], [3, 7]]}, {id: 'snd.synth.spread', points: [[1, 5], [2, 40]]}, {id: 'snd.synth.oscBLevel', points: [[0, 0], [2, 1]]}]}),
       player('Additive', 'additive', sounding('additive', 'Slow morph'), [[0, 3.5, 50], [1, 1, 62]], {lanes: [{id: 'snd.additive.tilt', points: [[0, -9], [2, 3]]}, {id: 'snd.additive.morph', points: [[0, 0], [3, 1]]}, {id: 'snd.additive.delay', points: [[1, 0], [2, .5]]}]}),
       player('Midi', 'midi', {parts: [{id: 'a', ...sounding('midi', 'Drawbar organ')}, {id: 'b', ...sounding('midi', 'Flute')}], now: 'a'}, [[0, 3, 60, 90, {v: 'a'}], [.5, 3, 67, 90, {v: 'b'}]], {lanes: [{id: 'snd.midi.a.level', points: [[0, 1], [2, .1]]}, {id: 'snd.midi.b.tune', points: [[1, 0], [2, 90]]}]}),
       player('Audio', 'audio', {...sounding('audio', 'Whole file', {mode: 'hold', pitch: true, root: 60}), fileId: 'c'}, up(4, 4, 60, .8), {lanes: [{id: 'snd.audio.level', points: [[0, 1], [2, .2]]}, {id: 'snd.audio.start', points: [[0, 0], [3, .5]]}]})],
-    {volume: .5}), [played, {...played, as: 'part', from: 1.45}]);
+    {volume: .5}), [played, {...played, as: 'part', from: 1.4, about: 'Chrome changes waves and curves up to 12 ms late, depending on where it begins'}]);
 
   const strikes = Array.from({length: 32}, (_, i) => [i * .125, .1, [36, 42, 38, 42, 36, 46, 38, 45][i % 8], i % 3 ? 100 : 60]);
   add('own-ways', 'Drums that play into buses of their own or send to them, with volumes that move, beside the machine they belong to, and a track of drums that is frozen.', [sound('a', noise(4, 91)), sound('hit', chord(.4, [72, 79], {level: .8}))],
@@ -260,7 +282,23 @@ const tests = () => {
     {buses: [bus('low', {strip: {volume: -3}, effects: [fx('o2', 'compressor', 'Drum punch')]}), bus('room', {fx: true, effects: [fx('o3', 'reverb', 'Small room', {mix: 1})]})], volume: .6}),
     [played, {...played, as: 'part', from: 1.45}, {...played, as: 'buses', buses: ['low', 'room', 'rest']}]);
 
+  /* The numbers that `art` is made of: what moves something, and what is moved. Times are 1200 for each doubling of a second. */
+  const FIX = 0, LFO = 1, VEL = 2, KEY = 3, EG = 5, VIB = 9, GAIN = 1, PITCH = 3, PAN = 4, RATE_ = 0x104, WAIT = 0x105, ATTACK = 0x206, DECAY = 0x207, RELEASE = 0x209, SUSTAIN = 0x20a, HOLD = 0x20c, ATTACK2 = 0x30a, DECAY2 = 0x30b, SUSTAIN2 = 0x30e, CUTOFF = 0x500, RESONANCE = 0x501;
+  add('bank', 'MIDI instruments from an instrument file, with loops, layers, filters, envelopes and vibrato, and one that the file lacks.', [],
+    project('bank', [
+      player('Keys', 'midi', {parts: [{id: 'a', ...sounding('midi', 'Acoustic grand piano')}], now: 'a'}, [[0, .5, 48, 40], [.5, .5, 60, 100], [1, 1, 64, 127], [2, .1, 90, 80], [2.2, 1, 67, 70]]),
+      player('Strings', 'midi', {parts: [{id: 'a', ...sounding('midi', 'String ensemble 1', {vibrato: 20, tune: 15, attack: .1, release: 2})}], now: 'a'}, [[0, 2, 60], [.3, 1.2, 67], [2.5, 1, 55]], {ctl: {bend: [[.5, 0], [1, 2], [2, 0]], mod: [[1, 0], [2, 1]], sustain: [[1, 1], [1.8, 0]]}}),
+      player('Drums', 'midi', {parts: [{id: 'a', ...sounding('midi', 'Drum kit')}], now: 'a'}, Array.from({length: 24}, (_, i) => [i * .15, .05, [36, 42, 38, 46][i % 4], 60 + i])),
+      player('Machine', 'drums', kit('Studio kit'), Array.from({length: 12}, (_, i) => [i * .3 + .07, .05, [36, 42, 38, 46][i % 4], 100])),
+      player('Not there', 'midi', {parts: [{id: 'a', ...sounding('midi', 'Flute')}], now: 'a'}, [[1, 1, 72]])],
+    {volume: .6}), [played, {...played, as: 'part', from: .7}],
+    dls([{sound: fading(chord(.5, [60], {sides: 1})), root: 60}, {sound: chord(.8, [60, 72], {sides: 1, rate: 22050}), bits: 8, root: 60, fine: 12, gain: -3, loop: [2000, 8000]}, {sound: fading(noise(.3, 95, {sides: 1, level: .7})), bits: 24, root: 60}, {sound: fading(noise(.4, 96, {sides: 2})), root: 60}], [
+      {program: 0, regions: [{keys: [0, 71], loud: [0, 90], wave: 0, root: 60, gain: -6}, {keys: [0, 71], loud: [91, 127], wave: 1}, {keys: [60, 127], wave: 0, root: 60, fine: -20, art: [[FIX, PAN, 250], [FIX, CUTOFF, 8000], [FIX, RESONANCE, 60], [FIX, RELEASE, -1200]]}],
+        art: [[FIX, DECAY, 1200], [FIX, SUSTAIN, 300], [FIX, RELEASE, -2400], [KEY, PITCH, 12800], [VEL, GAIN, -960], [FIX, PAN, -200]]},
+      {program: 48, regions: [{wave: 1, root: 60, loop: [2000, 8000], art: [[FIX, ATTACK, -3000], [FIX, HOLD, -3600], [FIX, DECAY, 0], [FIX, SUSTAIN, 800], [FIX, RELEASE, -1200], [LFO, PITCH, 30], [FIX, RATE_, -700], [FIX, WAIT, -2400], [VIB, PITCH, 10], [FIX, CUTOFF, 7000], [EG, CUTOFF, 2400], [EG, PITCH, -100], [FIX, ATTACK2, -1200], [FIX, DECAY2, 1200], [FIX, SUSTAIN2, 400]]}]},
+      {drum: true, regions: [{keys: [36, 36], wave: 0, root: 84}, {keys: [38, 38], wave: 3, root: 38, art: [[FIX, PAN, -300]]}, {keys: [42, 42], wave: 2, root: 42, art: [[FIX, DECAY, -3600], [FIX, SUSTAIN, 0]]}, {keys: [46, 46], wave: 2, root: 40}]}]));
+
   return list;
 };
 
-module.exports = {tests, random, noise, chord, after, wav, sound, clip, channel, bus, project, flat, fx, sounding, kit, player, RATE, EXACT};
+module.exports = {tests, random, noise, chord, after, fading, wav, sound, dls, clip, channel, bus, project, flat, fx, sounding, kit, player, RATE, EXACT};

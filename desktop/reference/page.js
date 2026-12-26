@@ -68,6 +68,8 @@
     async signal() { await DAW.files.put('audio-signal', {buffer: await bytesOf('/made/signal.wav'), fileName: 'signal.wav'}); },
 
     // ---------- whole projects
+    /* Gives all MIDI tracks the instruments of a file. */
+    async bank(path) { DAW.midiBank.load(await bytesOf(path), 'bank.dls', false); },
     async open(path) { Math.seed(5); await DAW.openZip(DAW.project, new File([await bytesOf(path)], 'project.zip'), quiet); },
     /* One of the renders of a test project, see shared/test-projects.js. */
     async test(folder, {as, rate, from, to, buses, effects = false}) {

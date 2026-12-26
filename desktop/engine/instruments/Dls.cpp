@@ -40,6 +40,17 @@ namespace {
   std::shared_ptr<const DlsBank> bank;
 }
 
+std::shared_ptr<const DlsBank> DlsBank::open (const juce::File& file) {
+  juce::MemoryBlock bytes;
+  if (! file.loadFileAsData (bytes)) throw std::runtime_error (file.getFileName().toStdString() + " cannot be read.");
+  return std::make_shared<const DlsBank> (std::vector<uint8_t> (bytes.begin(), bytes.end()));
+}
+std::shared_ptr<const DlsBank> DlsBank::own() {
+#if JUCE_MAC
+  try { return open (juce::File ("/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")); } catch (const std::exception&) {}
+#endif
+  return nullptr;
+}
 std::shared_ptr<const DlsBank> DlsBank::current() { const std::scoped_lock held (door); return bank; }
 void DlsBank::use (std::shared_ptr<const DlsBank> b) { const std::scoped_lock held (door); bank = std::move (b); }
 

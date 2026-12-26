@@ -3,6 +3,7 @@
 #include "../engine/Catalog.h"
 #include "../engine/ProjectFile.h"
 #include "../engine/Render.h"
+#include "../engine/instruments/Dls.h"
 
 #include <thread>
 
@@ -40,8 +41,11 @@ namespace {
         beginTest (title);
         // every other one from its zip, the rest from their folder
         const auto from = place.getChildFile (++number % 2 ? "project" : "project.zip");
-        try { for (const auto& r : t["renders"]) compare (place, from, r); }
-        catch (const std::exception& e) { expect (false, e.what()); }
+        try {
+          if (const auto bank = place.getChildFile ("bank.dls"); bank.existsAsFile()) inst::DlsBank::use (inst::DlsBank::open (bank));
+          for (const auto& r : t["renders"]) compare (place, from, r);
+        } catch (const std::exception& e) { expect (false, e.what()); }
+        inst::DlsBank::use (nullptr);
       }
     }
 
