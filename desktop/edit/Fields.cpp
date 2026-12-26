@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace daw::edit {
 
@@ -408,6 +409,13 @@ std::vector<Preset> libraryOf (const std::string& source, const Json& settings) 
   if (const auto it = all.find (source); it != all.end()) for (const auto& p : it->at ("presets")) out.push_back ({ p.value ("cat", std::string()), p.at ("name").get<std::string>(), p.value ("params", Json::object()) });
   return out;
 }
+/* Whether a drum is called after its note or its sound, and not as somebody wished. */
+static bool plain (const Json& pad) {
+  const auto name = text (pad, "name");
+  const auto& names = Schema::catalog().at ("sources").at ("drums").at ("names");
+  const auto part = [&] (const char* k, const char* id) { return pad.contains (k) ? text (pad[k], id) : std::string(); };
+  return name == "Drum" || name == names.value (std::to_string ((int) number (pad, "note")), std::string ("Drum")) || name == part ("bank", "preset") || name == part ("synth", "preset") || (pad.contains ("file") && name == stem (part ("file", "name")));
+}
 void useInstrument (const std::string& source, Json& s, const Preset& p) {
   if (! s.is_object()) s = freshSource (source);
   const int at = chosenPart (source, s);
@@ -415,28 +423,45 @@ void useInstrument (const std::string& source, Json& s, const Preset& p) {
   if (source == "drums") {
     if (at < 0) return;
     auto& pad = s["pads"][(size_t) at];
-    const auto kind = kindOf (pad), name = text (pad, "name");
-    const auto& names = Schema::catalog().at ("sources").at ("drums").at ("names");
-    const auto part = [&] (const char* k, const char* id) { return pad.contains (k) ? text (pad[k], id) : std::string(); };
-    const bool plain = name == "Drum" || name == names.value (std::to_string ((int) number (pad, "note")), std::string ("Drum")) || name == part ("bank", "preset") || name == part ("synth", "preset") || (pad.contains ("file") && name == stem (part ("file", "name")));
+    const auto kind = kindOf (pad);
+    const bool usual = plain (pad);
     if (kind == "bank") pad["bank"] = { { "program", p.params.value ("program", 128) }, { "key", p.params.value ("key", 60) }, { "preset", p.name } };
     else if (kind == "synth") {
       Json params = freshSource ("synth")["params"];
       if (const auto it = p.params.find ("params"); it != p.params.end()) for (const auto& [k, v] : it->items()) params[k] = v;
       pad["synth"] = { { "preset", p.name }, { "key", p.params.value ("key", 60) }, { "drop", p.params.value ("drop", 0) }, { "dropTime", p.params.value ("dropTime", .05) }, { "params", std::move (params) } };
     }
-    if (plain) pad["name"] = p.name;
+    if (usual) pad["name"] = p.name;
     return;
   }
   Json params = freshSource (source)["params"];
   for (const auto& [k, v] : p.params.items()) params[k] = v;
   s["params"] = std::move (params); s["preset"] = p.name;
 }
+void setSample (Track& t, const std::string& id, const std::string& sound, const std::string& name) {
+  for (auto& [type, x] : t.sources) {
+    if (type != t.type) continue;
+    auto& s = x.edit();
+    if (type == "audio") {
+      s["fileId"] = sound;
+      s["params"]["start"] = 0; s["params"]["end"] = 1;
+    } else if (type == "drums" && s.contains ("pads")) for (auto& pad : s["pads"]) if (text (pad, "id") == id) {
+      if (plain (pad)) pad["name"] = juce::String::fromUTF8 (stem (name).c_str()).substring (0, 40).toStdString();
+      pad["kind"] = "file"; pad["file"] = { { "fileId", sound }, { "name", name }, { "start", 0 }, { "end", 1 } };
+    }
+  }
+}
+std::string partName (const Json& part) {
+  if (const auto n = text (part, "preset"); ! n.empty()) return n;
+  const int program = part.contains ("params") ? (int) number (part["params"], "program") : 0;
+  for (const auto& p : Schema::catalog().at ("sources").at ("midi").at ("presets")) if (p.at ("params").value ("program", -1) == program) return p.at ("name").get<std::string>();
+  return "Instrument";
+}
 std::string presetName (const std::string& source, const Json& s) {
   const int at = chosenPart (source, s);
   if (at < 0) return text (s, "preset");
   const auto& x = s[listName (source)][(size_t) at];
-  if (source == "midi") return text (x, "preset");
+  if (source == "midi") return partName (x);
   const auto kind = kindOf (x);
   return x.contains (kind) ? text (x[kind], kind == "file" ? "name" : "preset") : std::string();
 }
@@ -460,9 +485,12 @@ void removePart (Track& t, const std::string& id) {
   if (at == parts.size()) return;
   const bool first = at == 0;
   parts.erase (parts.begin() + (long) at);
-  const auto heir = text (parts[0], "id");
   if (text (*s, "now") == id) (*s)["now"] = text (parts[std::min (at, parts.size() - 1)], "id");
-  for (auto& k : t.clips) if (! k.sound && std::ranges::any_of (*k.notes, [&] (const auto& n) { return n.part == id || (first && n.part.empty()); })) for (auto& n : k.notes.edit()) if (n.part == id || (first && n.part.empty())) n.part = heir;
+  std::set<std::string> known; // notes of an instrument that is not there are played by the first one
+  for (const auto& p : parts) known.insert (text (p, "id"));
+  const auto mine = [&] (const Note& n) { return n.part == id || (first && ! known.contains (n.part)); };
+  for (auto& k : t.clips) if (! k.sound && std::ranges::any_of (*k.notes, mine)) std::erase_if (k.notes.edit(), mine);
+  std::erase_if (t.clips, [] (const auto& k) { return ! k.sound && k.notes->empty(); });
   if (t.lanes->is_array()) { auto rest = Json::array(); for (const auto& l : *t.lanes) if (! text (l, "id").starts_with ("snd.midi." + id + ".")) rest.push_back (l); if (rest.size() != t.lanes->size()) t.lanes = rest.empty() ? Json() : std::move (rest); }
 }
 

@@ -1,12 +1,14 @@
 #pragma once
 /* All that is in the window: the ribbons, the Tracks view, the panel below it and the keyboard at the foot, and what the commands do. */
 #include "Audio.h"
+#include "Effects.h"
 #include "Keybed.h"
 #include "Mixer.h"
 #include "Panel.h"
 #include "PianoRoll.h"
 #include "Ribbons.h"
 #include "Sheets.h"
+#include "Sound.h"
 #include "Tracks.h"
 
 #include <variant>
@@ -50,7 +52,7 @@ public:
   void openBlock (const std::string& id) override;
   void newBlock() override;
   void notesMenu (double time) override;
-  void chooseFiles() override;
+  void chooseFiles (const std::string& track = {}) override;
   void loadExample() override;
   void switchMode() override;
   Routing& routing() override { return routes; }
@@ -92,6 +94,8 @@ public:
   Controls* controls() { return ribbon.get(); }
   Tracks* tracks() { return rows.get(); }
   PianoRoll* notes() { return roll.get(); }
+  Sound* sound() { return voice.get(); }
+  Effects* effects (bool master = false) { return (master ? master_ : effects_).get(); }
   Mixer* mixer() { return console.get(); }
   Panel* details() { return panel.get(); }
   Keybed* keybed() { return bed.get(); }
@@ -111,6 +115,8 @@ private:
   void partsOf (std::shared_ptr<Incoming>);
   void sidesOf (std::shared_ptr<Incoming>);
   void arrive (std::shared_ptr<Incoming>);
+  void chooseSample (const std::string& track, const std::string& pad); // for the keys, or for a drum
+  enum Tabs : size_t { SOUND, NOTES, EFFECTS, MASTER_EFFECTS };
   void words(); // the line at the foot
   void strip (bool pan, double value); // from the faders of a MIDI keyboard
   bool inNotes() const { return roll->working(); }
@@ -124,7 +130,9 @@ private:
   std::unique_ptr<Display> top;
   std::unique_ptr<Controls> ribbon;
   std::unique_ptr<Tracks> rows;
+  std::unique_ptr<Sound> voice;
   std::unique_ptr<PianoRoll> roll;
+  std::unique_ptr<Effects> effects_, master_; // of the selected track, and of the master
   std::unique_ptr<Mixer> console;
   std::unique_ptr<Panel> panel;
   Routing routes { *this };

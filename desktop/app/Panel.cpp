@@ -19,9 +19,9 @@ void Panel::show (size_t i) {
   if (i >= tabs.size() || (i == open && ! console)) return;
   open = i; console = false;
   host.settings().setValue ("mixing", console);
-  if (moved) moved();
+  turned();
 }
-void Panel::showMixer (bool on_) { if (on_ == console) return; console = on_; host.settings().setValue ("mixing", console); if (moved) moved(); }
+void Panel::showMixer (bool on_) { if (on_ == console) return; console = on_; host.settings().setValue ("mixing", console); turned(); }
 void Panel::offer (size_t i, bool yes, const juce::String& name) {
   auto& t = *tabs[i];
   if (t.offered == yes && (name.isEmpty() || name == t.getButtonText())) return;
@@ -65,6 +65,12 @@ void Panel::resized() {
     t.what.setBounds (r); t.what.setVisible (i == open && ! console);
   }
   if (desk) { desk->setBounds (r); desk->setVisible (console); }
+}
+/* The keyboard would go to whatever comes first when what had it is hidden, and then the space bar would press that. */
+void Panel::turned() {
+  if (auto* f = getCurrentlyFocusedComponent(); f && isParentOf (f)) if (auto* p = getParentComponent()) p->grabKeyboardFocus();
+  resized();
+  if (moved) moved();
 }
 void Panel::paint (juce::Graphics& g) {
   const auto& t = theme();

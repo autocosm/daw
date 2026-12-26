@@ -234,6 +234,37 @@ public:
   void mouseDown (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) juce::ComboBox::mouseDown (e); }
 };
 
+/* One of a few: buttons side by side, or a list where there is no room for that. `get` gives the place of the one that is on, or -1. */
+class OneOf : public juce::Component {
+public:
+  OneOf (const juce::String& label, const juce::StringArray& options, std::function<int()> get, std::function<void (int)> set, int most = 250);
+  void sync();
+  int wide() const { return natural; } // as much as it needs
+  static constexpr int TALL = 26;
+  void resized() override;
+  void paint (juce::Graphics&) override;
+private:
+  std::function<int()> value;
+  juce::String label;
+  juce::OwnedArray<Press> buttons;
+  std::unique_ptr<Choice> list;
+  std::vector<int> widths;
+  int natural = 0, before = 0;
+};
+
+/* Something that is chosen or not, with a dot in its color. */
+class Chip : public juce::Button {
+public:
+  Chip (const juce::String& words, Colour d = {}) : juce::Button (words), dot (d) { setButtonText (words); setTitle (words); setMouseClickGrabsKeyboardFocus (false); }
+  static constexpr int TALL = 28;
+  int wide() const { return std::min (230, (int) textWidth (font (13, Weight::bold), getButtonText()) + (dot.isTransparent() ? 22 : 42)); }
+  void paintButton (juce::Graphics&, bool over, bool down) override;
+  void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { if (menu) menu(); return; } juce::Button::mouseDown (e); }
+  void mouseUp (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) juce::Button::mouseUp (e); }
+  std::function<void()> menu;
+  Colour dot;
+};
+
 /* How high a meter stands for a peak, from 0 to 1, as in the Chrome version. */
 float meterHeight (float peak);
 /* Falls slowly, for 60 pictures a second. */

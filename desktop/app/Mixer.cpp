@@ -421,19 +421,17 @@ void Mixer::follow() {
 void Mixer::resized() { if (const bool low = getHeight() < 372; low != plan.low) { plan.low = low; for (auto* c : all()) c->sync (plan, false); } place(); }
 void Mixer::place() {
   auto r = getLocalBounds().withTrimmedTop (1);
-  master->setBounds (r.removeFromRight (master->wide() + GAP).withTrimmedRight (GAP));
-  int need = 72 + 2 * GAP;
-  for (const auto& c : buses) need += c->wide() + GAP;
-  sums.setBounds (r.removeFromRight (std::min (need, std::max (150, getWidth() * 46 / 100))));
+  const auto one = r.removeFromRight (master->wide() + GAP).withTrimmedRight (GAP);
+  const auto widthOf = [] (const auto& list, int before) { for (const auto& c : list) before += c->wide() + GAP; return before; };
+  const int need[] { widthOf (tracks, GAP), widthOf (buses, 72 + 2 * GAP) };
+  sums.setBounds (r.removeFromRight (std::min (need[1], std::max (150, getWidth() * 46 / 100))));
   row.setBounds (r);
-  for (auto [list, in] : { std::pair { &tracks, &row }, { &buses, &sums } }) {
-    int x = GAP, wide = in == &sums ? 72 + 2 * GAP : GAP;
-    for (const auto& c : *list) wide += c->wide() + GAP;
-    const int high = in->getHeight() - (wide > in->getWidth() ? in->getScrollBarThickness() : 0);
-    in->inside.setSize (wide, high);
-    if (in == &sums) { bus->setBounds (x, 0, 72, (high - 3) / 2); fx->setBounds (x, (high - 3) / 2 + 3, 72, high - (high - 3) / 2 - 3); x += 72 + GAP; }
-    for (const auto& c : *list) { c->setBounds (x, 0, c->wide(), high); x += c->wide() + GAP; }
-  }
+  // a scroll bar under some makes all of them shorter, so that their faders still line up
+  const int high = r.getHeight() - (need[0] > row.getWidth() || need[1] > sums.getWidth() ? row.getScrollBarThickness() : 0);
+  row.inside.setSize (need[0], high); sums.inside.setSize (need[1], high);
+  master->setBounds (one.withHeight (high));
+  bus->setBounds (GAP, 0, 72, (high - 3) / 2); fx->setBounds (GAP, (high - 3) / 2 + 3, 72, high - (high - 3) / 2 - 3);
+  for (auto [list, x] : { std::pair { &tracks, GAP }, { &buses, 72 + 2 * GAP } }) for (const auto& c : *list) { c->setBounds (x, 0, c->wide(), high); x += c->wide() + GAP; }
 }
 void Mixer::paint (juce::Graphics& g) { g.fillAll (TROUGH[theme().dark]); g.setColour (theme().line); g.fillRect (0, 0, getWidth(), 1); }
 void Mixer::paintOverChildren (juce::Graphics& g) {

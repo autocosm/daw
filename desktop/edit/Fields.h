@@ -43,11 +43,15 @@ int chosenPart (const std::string& source, const Json& settings);
 void useInstrument (const std::string& source, Json& settings, const Preset&);
 /* The name of what plays: a preset, a file, a kit. Empty for a sound of one's own. */
 std::string presetName (const std::string& source, const Json& settings);
+std::string partName (const Json& part); // of an instrument on a MIDI track
+
+/* A file for an audio track to play from the keys, or for one of its drums, whose name is then the file's unless it has one of its own. */
+void setSample (Track&, const std::string& pad, const std::string& sound, const std::string& name);
 
 /* Several instruments on one MIDI track. */
 constexpr size_t MOST_PARTS = 16;
 std::string addPart (Json& settings, const std::string& preset = {});
-/* The notes of a part that goes are played by the first of the others. */
+/* Its notes go too, and blocks that have none left. */
 void removePart (Track&, const std::string& id);
 
 /* Presets that somebody has saved, for all projects: a file in the app's folder. */

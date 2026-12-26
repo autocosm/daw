@@ -20,9 +20,18 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
   for (const auto& p : juce::StringArray::fromLines (s.getValue ("recent"))) if (juce::File::isAbsolutePath (p)) desk_.recent.emplace_back (p);
   top = std::make_unique<Display> (*this); ribbon = std::make_unique<Controls> (*this); rows = std::make_unique<Tracks> (*this);
   roll = std::make_unique<PianoRoll> (*this); console = std::make_unique<Mixer> (*this); panel = std::make_unique<Panel> (*this); bed = std::make_unique<Keybed> (*this);
-  panel->add ("Piano roll", *roll); panel->setMixer (*console);
+  voice = std::make_unique<Sound> (*this, data.getChildFile ("presets.json")); effects_ = std::make_unique<Effects> (*this, false); master_ = std::make_unique<Effects> (*this, true);
+  panel->add ("Sound", *voice); panel->add ("Piano roll", *roll); panel->add ("Effects", *effects_); panel->add ("Master effects", *master_); panel->setMixer (*console);
+  panel->offer (MASTER_EFFECTS, false);
+  voice->addMidi = [this] { chooseFiles (desk_.track()); }; voice->addSample = [this] (const std::string& t, const std::string& pad) { chooseSample (t, pad); };
   panel->moved = [this] { bed->keys = ! panel->mixing(); resized(); heard(); };
   bed->keys = ! panel->mixing();
+  routes.opened = [this] (const std::string& id, const std::string& effect) {
+    (id.empty() ? master_ : effects_)->choose (id, effect);
+    if (! id.empty()) desk_.show (id);
+    panel->offer (MASTER_EFFECTS, id.empty() || panel->shown() == MASTER_EFFECTS); panel->show (id.empty() ? MASTER_EFFECTS : EFFECTS);
+    heard();
+  };
   routes.made = [this] (const std::string& id) { panel->showMixer (true); console->reveal (id); };
   for (juce::Component* c : std::initializer_list<juce::Component*> { top.get(), ribbon.get(), rows.get(), panel.get(), bed.get() }) addAndMakeVisible (c);
   touch_.changed = [this] { bed->light(); }; touch_.strip = [this] (bool pan, double v) { strip (pan, v); };
@@ -67,10 +76,11 @@ Shell::~Shell() {
   audio.cardChanged = nullptr;
   desk_.heard = nullptr; desk_.say = nullptr; desk_.trouble = nullptr;
   if (callout) callout->dismiss();
-  sheet.reset(); bed.reset(); panel.reset(); console.reset(); roll.reset(); rows.reset(); ribbon.reset(); top.reset();
+  sheet.reset(); bed.reset(); panel.reset(); console.reset(); master_.reset(); effects_.reset(); voice.reset(); roll.reset(); rows.reset(); ribbon.reset(); top.reset();
 }
 
 void Shell::begin() {
+  openBank (settings_);
   const auto wrong = audio.open();
   if (! audio.devices.getCurrentAudioDevice()) say (wrong.isNotEmpty() ? wrong : juce::String ("No sound card was found, so nothing can be heard. Click Load to choose one."));
   if (const auto was = desk_.stuck(); ! was.empty()) {
@@ -92,7 +102,10 @@ void Shell::timerCallback() {
 void Shell::heard() {
   const auto& d = desk_;
   touch_.sync();
-  top->sync(); ribbon->sync(); rows->sync(); panel->sync(); roll->sync(); console->sync(); bed->sync();
+  const auto* shown = d.current();
+  panel->offer (SOUND, true, shown && shown->bus ? "Bus" : "Sound"); panel->offer (NOTES, ! shown || ! shown->bus);
+  if (panel->shown() != MASTER_EFFECTS || panel->mixing()) panel->offer (MASTER_EFFECTS, false);
+  top->sync(); ribbon->sync(); rows->sync(); panel->sync(); voice->sync(); effects_->sync(); master_->sync(); roll->sync(); console->sync(); bed->sync();
   auto& r = *ribbon;
   const auto& bench = rows->tools.bench;
   const bool some = inNotes() ? ! roll->roll.picked().empty() : bench.any() || ! d.marked().empty();
@@ -107,7 +120,7 @@ void Shell::follow() {
   const auto& s = desk_.song();
   peaks.clear(); peaks[{}] = desk_.player.peak ({});
   for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) peaks[t->id] = desk_.player.peak (t->id);
-  top->follow(); ribbon->follow(); rows->follow(); roll->follow(); console->follow();
+  top->follow(); ribbon->follow(); rows->follow(); roll->follow(); console->follow(); voice->follow(); effects_->follow(); master_->follow();
 }
 void Shell::sure (const juce::String& title, const juce::String& lost, const juce::String& yes, std::function<void()> then) {
   ask (std::make_unique<Question> (title, lost, std::vector<std::pair<juce::String, std::function<void()>>> { { "Cancel", nullptr }, { yes, std::move (then) } }, true));
@@ -324,7 +337,7 @@ bool Shell::keyPressed (const juce::KeyPress& k) {
   if (bed->press (k)) return true;
   if (k.isKeyCode (juce::KeyPress::spaceKey)) { if (shift) d.stop(); else d.playPause(); return true; }
   if (k.isKeyCode (juce::KeyPress::deleteKey) || k.isKeyCode (juce::KeyPress::backspaceKey)) { if (inNotes() || rows->tools.bench.any()) remove (shift); return true; } // a track has its own question, from its X
-  if (k.isKeyCode (juce::KeyPress::escapeKey)) { touch_.silence(); if (rows->tools.busy()) rows->tools.drop(); else if (console->drop() || notes.drop()) {} else if (d.holding()) d.giveUp(); else if (d.player.playing()) d.pause(); else if (inNotes() && ! notes.roll.picked().empty()) { notes.roll.pick ({}); heard(); } else if (! rows->tools.escape()) { d.pick ({}); if (d.marked().size() > 1) d.mark (d.track()); } return true; }
+  if (k.isKeyCode (juce::KeyPress::escapeKey)) { touch_.silence(); if (rows->tools.busy()) rows->tools.drop(); else if (console->drop() || effects_->drop() || master_->drop() || notes.drop()) {} else if (d.holding()) d.giveUp(); else if (d.player.playing()) d.pause(); else if (inNotes() && ! notes.roll.picked().empty()) { notes.roll.pick ({}); heard(); } else if (! rows->tools.escape()) { d.pick ({}); if (d.marked().size() > 1) d.mark (d.track()); } return true; }
   if (inNotes()) {
     const int side = k.isKeyCode (juce::KeyPress::rightKey) ? 1 : k.isKeyCode (juce::KeyPress::leftKey) ? -1 : 0, up_ = k.isKeyCode (juce::KeyPress::upKey) ? 1 : k.isKeyCode (juce::KeyPress::downKey) ? -1 : 0;
     if (side || up_) { notes.arrow (side, up_, shift); notes.sync(); return true; }

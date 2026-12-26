@@ -262,15 +262,15 @@ void Shell::strip (bool pan, double v) {
 }
 
 // ---------- files that are brought in
-void Shell::chooseFiles() {
+void Shell::chooseFiles (const std::string& row) {
   const juce::File was (settings_.getValue ("imports", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getFullPathName()));
-  chooser = std::make_unique<juce::FileChooser> ("Import files", was, "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.m4a;*.mid;*.midi");
-  chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems, [this] (const juce::FileChooser& c) {
+  chooser = std::make_unique<juce::FileChooser> ("Import files", was, (row.empty() ? "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.m4a;" : "") + juce::String ("*.mid;*.midi"));
+  chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems, [this, row] (const juce::FileChooser& c) {
     std::vector<juce::File> files;
     for (const auto& f : c.getResults()) files.push_back (f);
     if (files.empty()) return;
     settings_.setValue ("imports", files[0].getParentDirectory().getFullPathName());
-    importFiles (files, {}, rows->position());
+    importFiles (files, row, rows->position());
   });
 }
 /* What comes in, while it is being asked about. */
@@ -282,6 +282,31 @@ struct Shell::Incoming {
   size_t files() const { return (size_t) std::ranges::count_if (read.list, [] (const Arrival& a) { return a.midi.has_value(); }); }
   size_t parts() const { size_t n = 0; for (const auto& a : read.list) if (a.midi) n += a.midi->parts.size(); return n; }
 };
+/* A file for the keys of an audio track, or for a drum. */
+void Shell::chooseSample (const std::string& id, const std::string& pad) {
+  chooser = std::make_unique<juce::FileChooser> ("Choose a sample", juce::File (settings_.getValue ("imports", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getFullPathName())), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.m4a");
+  chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, id, pad] (const juce::FileChooser& c) {
+    const auto f = c.getResult();
+    if (f == juce::File()) return;
+    settings_.setValue ("imports", f.getParentDirectory().getFullPathName());
+    if (desk_.working()) { say ("Wait until it is done with the last thing."); return; }
+    say ("Reading " + f.getFileName() + "\u2026"_u);
+    auto in = std::make_shared<Incoming>();
+    in->song = desk_.song().id;
+    desk_.inBackground ([this, in, f, id, pad, cache = desk_.pool.unpacked(), safe = SafePointer<Shell> (this)] {
+      in->read = readFiles ({ f }, cache);
+      return [this, in, id, pad, safe] {
+        if (! safe || desk_.song().id != in->song || ! desk_.song().track (id)) return;
+        if (in->read.list.empty() || in->read.list[0].midi) { say (in->read.problems.empty() ? juce::String ("That is no sound file.") : str (in->read.problems[0])); return; }
+        const auto& a = in->read.list[0];
+        for (const auto& e : in->read.sounds) desk_.pool.put (e);
+        if (const auto* i = desk_.pool.get (a.sound); i && i->seconds <= 0) desk_.pool.put (*i, a.seconds);
+        desk_.change ([&] (Step& s) { s.sounds.push_back (id); }, [&] (Song& s) { setSample (*s.edit (id), pad, a.sound, a.name); });
+        say ("Playing " + str (a.name) + " from the keys.");
+      };
+    });
+  });
+}
 void Shell::importFiles (const std::vector<juce::File>& files, const std::string& row, double time) {
   if (files.empty()) return;
   if (desk_.working()) { say ("Wait until it is done with " + (desk_.busy().empty() ? juce::String ("the last thing") : str (desk_.busy())) + "."); return; }

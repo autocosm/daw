@@ -34,7 +34,7 @@ public:
   virtual void newBlock() = 0;
   /* What can be done to the chosen notes, `time` being the place in the block that was clicked. */
   virtual void notesMenu (double time) = 0;
-  virtual void chooseFiles() = 0;
+  virtual void chooseFiles (const std::string& track = {}) = 0;
   virtual void loadExample() = 0;
   virtual void switchMode() = 0;
   /* What can be done to buses, sends and effects. */

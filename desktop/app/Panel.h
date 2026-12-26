@@ -31,6 +31,7 @@ public:
 private:
   static constexpr int GRIP = 8, TABS = 27, USUAL = 300;
   void size (int);
+  void turned();
   struct Tab : juce::Button {
     Tab (Panel& p, const juce::String& n, juce::Component& c) : juce::Button (n), panel (p), what (c) { setMouseClickGrabsKeyboardFocus (false); }
     void paintButton (juce::Graphics&, bool over, bool down) override;

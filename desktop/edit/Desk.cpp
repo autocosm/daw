@@ -224,7 +224,7 @@ void Desk::sync (std::optional<double> at) {
   sent = now; bare = std::move (next); reading = false;
 }
 
-void Desk::again() { sync(); }
+void Desk::again (bool all) { if (all) sent.reset(); sync(); }
 
 void Desk::setBpm (double bpm) {
   const double was = now.bpm;

@@ -141,7 +141,7 @@ namespace {
       Song s; const auto id = addTrack (s, "midi"); auto& t = *s.edit (id); auto& midi = t.sources[0].second.edit();
       const auto first = midi["parts"][0]["id"].get<std::string>(), second = addPart (midi, "Honky-tonk piano"); same (midi["now"], second); same (presetName ("midi", midi), "Honky-tonk piano");
       auto x = note (0, 1, 60), y = note (1, 1, 62); x.part = first; y.part = second; t.clips.push_back (notes (0, 4, { x, y }));
-      removePart (t, first); same ((*t.clips[0].notes)[0].part, second); expectEquals ((int) (*t.source ("midi"))["parts"].size(), 1); removePart (t, second); expectEquals ((int) (*t.source ("midi"))["parts"].size(), 1);
+      removePart (t, first); expectEquals ((int) t.clips[0].notes->size(), 1); same ((*t.clips[0].notes)[0].part, second); expectEquals ((int) (*t.source ("midi"))["parts"].size(), 1); removePart (t, second); expectEquals ((int) (*t.source ("midi"))["parts"].size(), 1);
       const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("daw-shelf-" + juce::String (newId())).getChildFile ("presets.json");
       { Shelf shelf (file); expect (shelf.of ("synth").empty() && shelf.save ("synth", "Mine", { { "cutoff", 700 } }) && shelf.save ("synth", "Mine", { { "cutoff", 800 } }) && shelf.save ("synth", "Too", {})); }
       { Shelf shelf (file); expectEquals ((int) shelf.of ("synth").size(), 2); expect (shelf.of ("synth")[0].params["cutoff"] == 800); shelf.remove ("synth", "Mine"); expectEquals ((int) shelf.of ("synth").size(), 1); }

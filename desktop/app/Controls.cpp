@@ -338,6 +338,54 @@ Choice::Choice (const juce::String& name, const juce::StringArray& options, std:
   onChange = [this, chosen] { chosen (getSelectedItemIndex()); };
 }
 
+OneOf::OneOf (const juce::String& name, const juce::StringArray& options, std::function<int()> get, std::function<void (int)> set, int most) : value (std::move (get)), label (name) {
+  setTitle (name);
+  const auto f = font (12.5f);
+  before = label.isEmpty() ? 0 : (int) textWidth (font (12), label) + 8;
+  int all = 0, widest = 0;
+  for (const auto& o : options) { const int w = std::max (28, (int) textWidth (f, o) + 16); widths.push_back (w); all += w; widest = std::max (widest, w); }
+  if (all <= most && options.size() < 8) {
+    natural = before + all;
+    for (int i = 0; i < options.size(); i++) {
+      auto* b = buttons.add (new Press (options[i]));
+      b->size = 12.5f; b->round = 6; b->name (label + ": " + options[i]);
+      b->onClick = [set, i] { set (i); };
+      addAndMakeVisible (b);
+    }
+  } else {
+    widths.clear(); natural = before + std::clamp (widest + 18, 80, 220);
+    list = std::make_unique<Choice> (name, options, set);
+    addAndMakeVisible (*list);
+  }
+  sync();
+}
+void OneOf::sync() {
+  const int now = value();
+  for (int i = 0; i < buttons.size(); i++) buttons[i]->setToggleState (i == now, juce::dontSendNotification);
+  if (list && list->getSelectedItemIndex() != now) list->setSelectedItemIndex (now, juce::dontSendNotification);
+}
+void OneOf::resized() {
+  auto r = getLocalBounds().withTrimmedLeft (before);
+  if (list) { list->setBounds (r); return; }
+  for (int i = 0; i < buttons.size(); i++) {
+    buttons[i]->setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i + 1 < buttons.size() ? juce::Button::ConnectedOnRight : 0));
+    buttons[i]->setBounds (r.removeFromLeft (widths[(size_t) i]));
+  }
+}
+void OneOf::paint (juce::Graphics& g) { g.setColour (findColour (on, true)); g.setFont (font (12)); g.drawText (label, getLocalBounds().withWidth (before), juce::Justification::centredLeft, false); }
+
+void Chip::paintButton (juce::Graphics& g, bool over, bool down) {
+  const auto r = getLocalBounds().toFloat().reduced (LINE / 2);
+  const auto c = findColour (on, true).withMultipliedAlpha (isEnabled() ? 1.f : .45f);
+  const bool lit = getToggleState();
+  if (lit || over || down) { g.setColour (lit ? c : c.withMultipliedAlpha (down ? .2f : .1f)); g.fillRoundedRectangle (r, 7); }
+  g.setColour (lit ? c : findColour (edge, true)); g.drawRoundedRectangle (r, 7, LINE);
+  auto t = getLocalBounds().reduced (9, 0);
+  if (! dot.isTransparent()) { const auto d = t.removeFromLeft (12).withSizeKeepingCentre (12, 12).toFloat(); g.setColour (dot); g.fillRoundedRectangle (d, 4); g.setColour (WHITE.withAlpha (.7f)); g.drawRoundedRectangle (d, 4, 1.5f); t.removeFromLeft (8); }
+  g.setColour (lit ? findColour (off, true) : c); g.setFont (font (13, Weight::bold)); g.drawText (getButtonText(), t, dot.isTransparent() ? juce::Justification::centred : juce::Justification::centredLeft, true);
+  if (hasKeyboardFocus (true)) g.drawRoundedRectangle (r.reduced (3), 4, 1.2f);
+}
+
 float meterHeight (float peak) { return peak <= 0 ? 0 : std::clamp ((20 * std::log10 (peak) + 48) / 48, 0.f, 1.f); }
 bool Fall::tick (float peak) {
   const float to = std::max (meterHeight (peak), now * .9f), was = now;
