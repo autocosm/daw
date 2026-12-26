@@ -70,6 +70,10 @@ if(NOT MSVC)
 endif()
 target_link_libraries(daw_engine PUBLIC daw_juce nlohmann_json::nlohmann_json PRIVATE daw_data daw_warnings)
 
+# ---------- a project as it is edited, without any window
+add_library(daw_edit STATIC edit/Blocks.cpp edit/Edits.cpp edit/History.cpp edit/Meter.cpp edit/Song.cpp)
+target_link_libraries(daw_edit PUBLIC daw_engine PRIVATE daw_warnings)
+
 add_executable(daw-render cli/main.cpp)
 target_link_libraries(daw-render PRIVATE daw_engine daw_warnings)
 
@@ -80,8 +84,9 @@ endif()
 
 # ---------- tests. Those that compare with Chrome need `node reference/record.js engine` first
 enable_testing()
-add_executable(daw-tests tests/main.cpp tests/EngineTests.cpp tests/ReferenceTests.cpp)
-target_link_libraries(daw-tests PRIVATE daw_engine daw_warnings)
+add_executable(daw-tests tests/main.cpp tests/EditTests.cpp tests/EngineTests.cpp tests/ReferenceTests.cpp)
+target_link_libraries(daw-tests PRIVATE daw_edit daw_warnings)
 target_compile_definitions(daw-tests PRIVATE DAW_REFERENCE="${CMAKE_CURRENT_SOURCE_DIR}/reference/out" DAW_SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/../shared/sounds")
+add_test(NAME edit COMMAND daw-tests edit)
 add_test(NAME engine COMMAND daw-tests engine)
 add_test(NAME reference COMMAND daw-tests reference)

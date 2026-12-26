@@ -9,10 +9,11 @@ using audio::QUANTUM;
 
 namespace {
   constexpr double STEP = .1, SOON = STEP * 2.5; // seconds: between two times to plan, and how far each goes
+  double rangeEnd (const Project& p, const ShowOptions& o) { return o.range ? o.range->second : p.loop.end; }
 }
 
 Show::Show (const Project& p, const SoundMap& sounds, double r, int most, double from, const ShowOptions& o)
-  : graph (p, sounds, r, most, from, o.silence), rate (r), options (o), loopStart (p.loop.start), loopEnd (o.loop && p.loop.end - p.loop.start >= SHORTEST && from < p.loop.end ? p.loop.end : FOREVER),
+  : graph (p, sounds, r, most, from, o.silence), rate (r), options (o), loopStart (o.range ? o.range->first : p.loop.start), loopEnd (o.loop && rangeEnd (p, o) - loopStart >= SHORTEST && from < rangeEnd (p, o) ? rangeEnd (p, o) : FOREVER),
     lead ((int64_t) whole (LEAD * r) / QUANTUM * QUANTUM), begins ((int) ((int64_t) whole (LEAD * r) % QUANTUM)) {
   Pass first;
   first.clock = lead + begins; first.song = (int64_t) whole (from * rate);

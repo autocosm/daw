@@ -1,6 +1,7 @@
 /* Renders the made-up projects of shared/test-projects.js and compares them with what Chrome made of them, sample by sample. The
    references come from `node desktop/reference/record.js engine`. */
 #include "../engine/Catalog.h"
+#include "../edit/Song.h"
 #include "../engine/ProjectFile.h"
 #include "../engine/Render.h"
 #include "../engine/instruments/Dls.h"
@@ -53,6 +54,7 @@ namespace {
     int number = 0;
     void compare (const juce::File& place, const juce::File& from, const Json& r) {
       ProjectFile file (from);
+      file.project = Project::from (edit::Song::from (file.index["project"]).json()); // by way of what is edited, which must not change a thing
       RenderOptions o;
       o.likeChrome = true; o.rate = r["rate"]; o.from = r["from"]; o.effects = r.value ("effects", false);
       if (r["to"].is_number()) o.to = r["to"].get<double>();

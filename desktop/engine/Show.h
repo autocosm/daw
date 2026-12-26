@@ -14,7 +14,8 @@ namespace daw {
 struct ShowOptions {
   double until = FOREVER;        // where in the song it ends, for an export
   double silence = FOREVER;      // what automation does from here on is left out
-  bool loop = false;             // goes round the loop of the project, if it is before its end
+  bool loop = false;             // goes round the loop of the project, or `range`, if it is before its end
+  std::optional<std::pair<double, double>> range = {}; // seconds
 };
 
 class Show {

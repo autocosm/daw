@@ -89,9 +89,28 @@ namespace {
   };
 }
 
+/* A gain that somebody turns while it sounds. It goes to where it should be without a click, and until then it is exactly what it was. */
+struct Turn {
+  std::atomic<float> aim { 1 };
+  float now = 1;
+  Turn() = default;
+  explicit Turn (float v) : aim (v), now (v) {}
+  Turn (Turn&& x) noexcept : aim (x.aim.load()), now (x.now) {}
+  void set (float v, bool at_once) { aim = v; if (at_once) now = v; }
+  /* The gains of `n` samples, or false if it stands still at `now`. */
+  bool fill (float* out, int n, float soft) {
+    const float to = aim.load (std::memory_order_relaxed);
+    if (now == to) return false;
+    for (int i = 0; i < n; i++) { now += (to - now) * soft; out[i] = now; }
+    if (std::abs (to - now) < 5e-5f) now = to; // it would never get there
+    return true;
+  }
+  void jump() { now = aim.load (std::memory_order_relaxed); } // while nothing is heard
+};
+
 struct Graph::Node {
-  struct Out { Curve level; bool open = false; bool pre = false; Delay hold; Stereo sound; };
-  struct Way { Curve level; bool open = false; Delay hold; Stereo raw, sound; }; // of a drum by itself. `raw` is before its level
+  struct Out { Curve level; bool open = false; bool pre = false; Delay hold; Stereo sound; Turn turn, gate; };
+  struct Way { Curve level; bool open = false; Delay hold; Stereo raw, sound; Turn turn, gate; }; // of a drum by itself. `raw` is before its level
   struct Feed { const Stereo* sound; bool sent; }; // `sent`: by way of a send
 
   std::vector<Take> takes;
@@ -111,10 +130,21 @@ struct Graph::Node {
   bool heeded = false;     // an effect of another strip reacts to this one,
   Stereo tap, before;      // to what comes out of its effects now, or came out a quantum ago
   std::vector<float> gain, level; // scratch
+  Turn ll, rl, lr, rr, fader, gate;
+  std::atomic<float> peaks[2] { 0, 0 };
 };
 
-Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, double from, double until) : rate (r), maxBlock ((most + audio::QUANTUM - 1) / audio::QUANTUM * audio::QUANTUM), route (p, r) {
-  const Gates gates (p);
+namespace {
+  /* A project without what is played. */
+  Project bonesOf (const Project& p) {
+    Project b;
+    b.volume = p.volume; b.master.id = p.master.id; b.master.lanes = p.master.lanes;
+    for (const auto& c : p.channels) { Channel x; x.id = c.id; x.kind = c.kind; x.to = c.to; x.strip = c.strip; x.sends = c.sends; x.ways = c.ways; x.frozen = c.frozen; x.lanes = c.lanes; b.channels.push_back (std::move (x)); }
+    return b;
+  }
+}
+
+Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, double from, double until) : rate (r), maxBlock ((most + audio::QUANTUM - 1) / audio::QUANTUM * audio::QUANTUM), route (p, r), begun (from), bones (bonesOf (p)), gates (bones) {
   const size_t n = p.channels.size();
   const auto chain = [&] (size_t i) -> const Chain& { return i == n ? p.master : p.channels[i]; };
   const auto way = [&] (size_t i) -> const Route::Way& { return i == n ? route.master : route.channels[i]; };
@@ -177,6 +207,7 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
   auto& master = *nodes.back();
   master.master = true;
   master.moves.fader = volumeOf (p.master, p.volume, rate, from, until);
+  master.fader.set (master.moves.fader.still(), true);
 
   for (size_t i = 0; i < n; i++) if (needed[i]) {
     const auto& c = p.channels[i];
@@ -185,6 +216,7 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
     x.passes = gate.open;
     x.align = Delay (way (i).align);
     x.moves = movesOf (c, rate, from, until, x.rack && x.rack->wide);
+    for (const auto& [turn, curve] : { std::pair { &x.ll, &x.moves.ll }, { &x.rl, &x.moves.rl }, { &x.lr, &x.moves.lr }, { &x.rr, &x.moves.rr }, { &x.fader, &x.moves.fader } }) turn->set (curve->still(), true);
     for (const auto& b : c.blocks) if (const auto s = sounds.find (b.fileId); ! b.mute && s != sounds.end() && s->second) {
       const auto some = [&] (auto fn) { return std::ranges::any_of (c.blocks, fn); };
       x.takes.push_back ({ b, s->second, some ([&] (auto& k) { return k.joins (b); }), some ([&] (auto& k) { return b.joins (k); }) });
@@ -195,13 +227,13 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
     for (size_t s = 0; s < c.sends.size(); s++) {
       const auto to = place (c.sends[s].to);
       const bool open = needed[to] && std::ranges::any_of (into[to], [&] (auto& w) { return w.from == i && w.send == (int) s; });
-      x.sends.push_back ({ x.moves.sends[s], open, c.sends[s].pre, Delay (way (i).sends[s]), {} });
+      x.sends.push_back ({ x.moves.sends[s], open, c.sends[s].pre, Delay (way (i).sends[s]), {}, Turn (x.moves.sends[s].still()), {} });
       x.sends.back().sound.size (open ? maxBlock : 0);
     }
     for (size_t w = 0; w < c.ways.size(); w++) {
       const auto to = place (c.ways[w].to);
       const bool open = needed[to] && std::ranges::any_of (into[to], [&] (auto& k) { return k.from == i && k.drum == (int) w; });
-      x.ways.push_back ({ x.moves.ways[w], open, Delay (way (i).ways[w]), {}, {} });
+      x.ways.push_back ({ x.moves.ways[w], open, Delay (way (i).ways[w]), {}, {}, Turn (x.moves.ways[w].still()), {} });
       x.ways.back().raw.size (maxBlock); x.ways.back().sound.size (open ? maxBlock : 0);
     }
     for (size_t w = 0; w < c.ways.size(); w++) {
@@ -302,47 +334,116 @@ void Graph::render (Node& x) noexcept {
   if (x.rack) x.rack->run (x.in, &x.aux, x.heard.data(), x.apart.data(), size); else x.late.run (x.in, size);
   if (x.heeded) { x.tap.silent = true; x.tap.add (x.in, size); }
 
-  /* Multiplies one or both sides by a gain that may move. With `add` it comes on top of what is there. */
+  /* Multiplies one or both sides by a gain that may move, through the song or by hand. With `add` it comes on top of what is there. */
   struct Way { const float* from; float* to; bool add = false; };
   float* const scratch = x.gain.data();
-  const auto turn = [&] (const Curve& c, std::initializer_list<Way> ways) {
-    for (int i = 0; i < count; i++) {
-      const auto& s = stretches[i];
-      const bool still = c.fill (scratch, s, jump);
-      for (const auto& w : ways) {
-        const float* from = w.from + s.at;
-        float* to = w.to + s.at;
-        if (still && w.add) mix::add (to, from, scratch[0], s.n);
-        else if (still) mix::scale (to, from, scratch[0], s.n);
-        else if (w.add) mix::add (to, from, scratch, s.n);
-        else mix::scale (to, from, scratch, s.n);
-      }
+  const auto times = [&] (std::initializer_list<Way> ways, int at, int n, bool still) {
+    for (const auto& w : ways) {
+      const float* from = w.from + at;
+      float* to = w.to + at;
+      if (still && w.add) mix::add (to, from, scratch[0], n);
+      else if (still) mix::scale (to, from, scratch[0], n);
+      else if (w.add) mix::add (to, from, scratch, n);
+      else mix::scale (to, from, scratch, n);
+    }
+  };
+  const float soft = 1 - std::exp (-1 / (.01f * (float) rate)), softer = 1 - std::exp (-1 / (.008f * (float) rate));
+  const auto turn = [&] (const Curve& c, Turn& by, std::initializer_list<Way> ways) {
+    if (! c.moves()) { const bool still = ! by.fill (scratch, size, soft); if (still) scratch[0] = by.now; times (ways, 0, size, still); return; }
+    for (int i = 0; i < count; i++) { const auto& s = stretches[i]; times (ways, s.at, s.n, c.fill (scratch, s, jump)); }
+  };
+  /* A mute. Open, it leaves the sound alone. */
+  const auto gate = [&] (Turn& by, Stereo& s) {
+    if (s.silent) { by.jump(); return; }
+    if (by.fill (scratch, size, softer)) times ({ { s.l.data(), s.l.data() }, { s.r.data(), s.r.data() } }, 0, size, false);
+    else if (by.now != 1) s.silent = true;
+  };
+  const auto peak = [&] (const Stereo& s) {
+    if (s.silent) return;
+    for (int c = 0; c < 2; c++) {
+      const auto range = juce::FloatVectorOperations::findMinAndMax ((c ? s.r : s.l).data(), size);
+      if (const float p = std::max (-range.getStart(), range.getEnd()); p > x.peaks[c].load (std::memory_order_relaxed)) x.peaks[c].store (p, std::memory_order_relaxed);
     }
   };
   const bool silent = x.out.silent = x.in.silent;
   float *const inL = x.in.l.data(), *const inR = x.in.r.data(), *const l = x.out.l.data(), *const r = x.out.r.data();
-  if (x.master) { if (! silent) turn (x.moves.fader, { { inL, l }, { inR, r } }); return; }
+  if (silent) for (auto* t : { &x.ll, &x.rl, &x.lr, &x.rr, &x.fader }) t->jump();
+  if (x.master) { if (! silent) turn (x.moves.fader, x.fader, { { inL, l }, { inR, r } }); peak (x.out); return; }
 
   if (! silent) {
-    turn (x.moves.ll, { { inL, l } }); turn (x.moves.rl, { { inR, l, true } });
-    turn (x.moves.lr, { { inL, r } }); turn (x.moves.rr, { { inR, r, true } });
+    turn (x.moves.ll, x.ll, { { inL, l } }); turn (x.moves.rl, x.rl, { { inR, l, true } });
+    turn (x.moves.lr, x.lr, { { inL, r } }); turn (x.moves.rr, x.rr, { { inR, r, true } });
   }
   const auto send = [&] (Node::Out& s) {
     if (! s.open) return;
     s.sound.silent = silent;
-    if (! silent) turn (s.level, { { l, s.sound.l.data() }, { r, s.sound.r.data() } });
+    if (! silent) turn (s.level, s.turn, { { l, s.sound.l.data() }, { r, s.sound.r.data() } }); else s.turn.jump();
     s.hold.run (s.sound, size);
+    gate (s.gate, s.sound);
   };
   for (auto& s : x.sends) if (s.pre) send (s);
-  if (! silent) turn (x.moves.fader, { { l, l }, { r, r } });
+  if (! silent) turn (x.moves.fader, x.fader, { { l, l }, { r, r } });
   for (auto& s : x.sends) if (! s.pre) send (s);
   for (auto& w : x.ways) if (w.open) {
     w.sound.silent = w.raw.silent;
-    if (! w.raw.silent) turn (w.level, { { w.raw.l.data(), w.sound.l.data() }, { w.raw.r.data(), w.sound.r.data() } });
+    if (! w.raw.silent) turn (w.level, w.turn, { { w.raw.l.data(), w.sound.l.data() }, { w.raw.r.data(), w.sound.r.data() } }); else w.turn.jump();
     w.hold.run (w.sound, size);
+    gate (w.gate, w.sound);
   }
   x.align.run (x.out, size);
   if (! x.passes) x.out.silent = true;
+  gate (x.gate, x.out);
+  peak (x.out);
+}
+
+bool Graph::steer (const Levels& levels, bool now) {
+  bool all = true;
+  if (auto& m = *nodes.back(); ! m.moves.fader.moves()) m.fader.set ((float) levels.master, now); // a lane goes on as it does
+  bool any = false;
+  for (const auto& to : levels.strips) {
+    const int i = bones.find (to.id);
+    if (i < 0) continue;
+    auto& c = bones.channels[(size_t) i];
+    const Strip was = c.strip;
+    auto sends = c.sends;
+    for (auto& s : sends) for (const auto& [bus, level] : to.sends) if (bus == s.to) s.level = level;
+    if (was == to.strip && std::ranges::equal (sends, c.sends, {}, &Send::level, &Send::level)) continue;
+    all = all && was.stereo == to.strip.stereo;
+    auto& x = *nodes[(size_t) i];
+    const auto gains = [&] { return movesOf (c, rate, begun, begun, x.rack && x.rack->wide); }; // in the same way as when it was made
+    const auto before = gains();
+    c.strip = to.strip; c.sends = std::move (sends);
+    const auto after = gains();
+    any = true;
+    if (x.moves.sends.size() != after.sends.size()) continue; // it is not heard here
+    const auto move = [&] (const Curve& is, const Curve& had, const Curve& to_, Turn& by) {
+      if (had.still() == to_.still()) return;
+      if (is.moves()) all = false; else by.set (to_.still(), now); // where a lane goes into the same gain, that has to be made anew
+    };
+    move (x.moves.fader, before.fader, after.fader, x.fader);
+    move (x.moves.ll, before.ll, after.ll, x.ll); move (x.moves.rl, before.rl, after.rl, x.rl); move (x.moves.lr, before.lr, after.lr, x.lr); move (x.moves.rr, before.rr, after.rr, x.rr);
+    for (size_t s = 0; s < x.sends.size(); s++) move (x.moves.sends[s], before.sends[s], after.sends[s], x.sends[s].turn);
+    for (size_t w = 0; w < x.ways.size(); w++) move (x.moves.ways[w], before.ways[w], after.ways[w], x.ways[w].turn);
+  }
+  if (! any) return all;
+  /* A gate that was open when this was made can close and open again. One that was shut has nothing behind it. */
+  const Gates open (bones);
+  for (size_t i = 0; i < bones.channels.size(); i++) {
+    const auto &to = open.channels[i], &had = gates.channels[i];
+    auto& x = *nodes[i];
+    const auto set = [&] (bool is, bool was, Turn& by) { if (was) by.set (is ? 1.f : 0.f, now); else all = all && ! is; };
+    set (to.open, had.open, x.gate);
+    for (size_t s = 0; s < to.sends.size(); s++) { if (s < x.sends.size()) set (to.sends[s], had.sends[s], x.sends[s].gate); else all = all && (! to.sends[s] || had.sends[s]); }
+    for (size_t w = 0; w < to.ways.size(); w++) { if (w < x.ways.size()) set (to.ways[w], had.ways[w], x.ways[w].gate); else all = all && (! to.ways[w] || had.ways[w]); }
+  }
+  return all;
+}
+
+std::pair<float, float> Graph::peak (std::string_view id) {
+  const int i = id.empty() ? (int) nodes.size() - 1 : bones.find (id);
+  if (i < 0) return {};
+  auto& x = *nodes[(size_t) i];
+  return { x.peaks[0].exchange (0), x.peaks[1].exchange (0) };
 }
 
 void Graph::pieces (double from, double to, const std::function<void (Sound&, int)>& fn) const {

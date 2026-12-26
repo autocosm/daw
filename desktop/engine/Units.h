@@ -27,6 +27,7 @@ struct Matrix { double ll = 1, rl = 0, lr = 0, rr = 1; };
 struct Strip {
   double volume = 0, pan = 0, left = -1, right = 1, trimL = 0, trimR = 0, base = 1;
   bool stereo = true, split = false, mute = false, solo = false;
+  bool operator== (const Strip&) const = default;
 
   /* A mono strip with stereo in it: the sound itself stays where `pan` puts it, and the sides spread out evenly around that. */
   Strip widened() const { Strip s = *this; const double room = 1 - std::abs (pan); s.stereo = true; s.split = false; s.left = pan - room; s.right = pan + room; return s; }

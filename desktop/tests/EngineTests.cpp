@@ -70,7 +70,7 @@ namespace {
     EngineTests() : juce::UnitTest ("Engine", "engine") {}
 
     void runTest() override {
-      cores(); live(); instruments(); loops(); moves(); disk(); rates(); packed(); writing(); saving(); older(); broken();
+      cores(); live(); instruments(); loops(); moves(); steering(); goesOn(); metronome(); disk(); rates(); packed(); writing(); saving(); older(); broken();
     }
 
   private:
@@ -142,16 +142,17 @@ namespace {
       expectLessThan (player.position(), .1);
     }
 
+    static Json player (const std::string& id, const std::string& type, Json source, Json list, Json more = Json::object()) {
+      auto c = track (id, Json::array ({ { { "id", id }, { "kind", "notes" }, { "start", .05 }, { "offset", 0 }, { "length", 2 }, { "notes", std::move (list) }, { "ctl", { { "bend", { { 0, 0 }, { .5, 2 }, { 1, 0 } } }, { "sustain", { { .3, 1 }, { 1.1, 0 } } } } } } }), std::move (more));
+      c["type"] = type; c["sources"] = Json { { type, std::move (source) } };
+      return c;
+    }
+    static Json preset (const char* type, size_t i) { return Json { { "params", Schema::catalog().at ("sources").at (type).at ("presets").at (i).at ("params") } }; }
+    static Json effect (const std::string& id, const char* type, Json more) { Json e { { "id", id }, { "type", type }, { "on", true }, { "params", Json::object() } }; e.update (more, true); return e; }
+
     /* A band of instruments with effects, two of which react to each other. */
     static Project band() {
       const auto notes = [] (int n, int first, int step, double each, double lasts) { Json all = Json::array(); for (int i = 0; i < n; i++) all.push_back ({ { "t", i * each }, { "d", lasts }, { "note", first + i * step % 24 }, { "vel", 70 + i * 7 % 50 } }); return all; };
-      const auto player = [] (const std::string& id, const std::string& type, Json source, Json list, Json more = Json::object()) {
-        auto c = track (id, Json::array ({ { { "id", id }, { "kind", "notes" }, { "start", .05 }, { "offset", 0 }, { "length", 2 }, { "notes", std::move (list) }, { "ctl", { { "bend", { { 0, 0 }, { .5, 2 }, { 1, 0 } } }, { "sustain", { { .3, 1 }, { 1.1, 0 } } } } } } }), std::move (more));
-        c["type"] = type; c["sources"] = Json { { type, std::move (source) } };
-        return c;
-      };
-      const auto preset = [] (const char* type, size_t i) { return Json { { "params", Schema::catalog().at ("sources").at (type).at ("presets").at (i).at ("params") } }; };
-      const auto effect = [] (const std::string& id, const char* type, Json more) { Json e { { "id", id }, { "type", type }, { "on", true }, { "params", Json::object() } }; e.update (more, true); return e; };
       Json pads = Schema::catalog().at ("sources").at ("drums").at ("kits").at ("Analog kit");
       for (size_t i = 0; i < pads.size(); i++) pads[i]["id"] = "d" + std::to_string (i);
       pads[0]["out"] = "room"; pads[1]["sends"] = Json::array ({ { { "to", "room" }, { "level", -6 } } });
@@ -244,6 +245,102 @@ namespace {
       for (int i = 0; i < 200 && (i < 2 || std::abs (last() - .5f) > .01f); i++) { card.run (.2); juce::Thread::sleep (10); } // this card is faster than any, and the songs before have to be cleared away meanwhile
       expectWithinAbsoluteError (last(), .5f, .01f, "the last song is the one that is heard");
       expectLessThan (step (card.heard.l), 2 * smooth);
+    }
+
+    static Levels levelsOf (const Project& p) {
+      Levels x; x.master = p.volume;
+      for (const auto& c : p.channels) { Levels::One o { c.id, c.strip, {} }; for (const auto& s_ : c.sends) o.sends.emplace_back (s_.to, s_.level); x.strips.push_back (o); }
+      return x;
+    }
+    /* The gain of the last tenth of a second, of a sound that is 1 all the while. */
+    static double tail (const Card& card, bool right = false) { const auto& x = right ? card.heard.r : card.heard.l; return x[x.size() - 4410] == x.back() ? x.back() : -1; }
+
+    void steering() {
+      const SoundMap s { { "x", sound (60, [] (int side, int64_t) { return side ? .25f : .5f; }) } };
+      const auto p = song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 60) }), { { "to", "bus" }, { "sends", Json::array ({ { { "to", "fx" }, { "level", 0 } } }) } }),
+        track ("b", Json::array ({ block ("x", 0, 60) }), { { "strip", { { "mute", true } } } }),
+        track ("c", Json::array ({ block ("x", 0, 60) }), { { "strip", { { "volume", -200 } } }, { "lanes", Json::array ({ { { "id", "volume" }, { "points", { { 0, -60 }, { 50, -60 } } } } }) } }) }),
+        { { "buses", Json::array ({ track ("bus", Json::array()), track ("fx", Json::array(), { { "strip", { { "volume", -60 } } } }) }) } });
+      Player player; player.prepare (RATE, 256); player.open (std::make_shared<Project> (p), s);
+      Card card (player);
+      player.play(); card.begin(); card.run (.3);
+      beginTest ("Faders, pans, mutes and solos act while it plays, without a click");
+      auto x = levelsOf (p);
+      const auto turn = [&] (bool can, double left, double right, const juce::String& what) {
+        expect (player.steer (x) == can, what);
+        card.run (.4);
+        expectWithinAbsoluteError (tail (card), left, 1e-6, what); expectWithinAbsoluteError (tail (card, true), right, 1e-6, what);
+      };
+      const double half = gainOf (-6);
+      turn (true, .5, .25, "as it was");
+      x.strips[0].strip.volume = -6; turn (true, .5 * half, .25 * half, "a fader");
+      x.master = .5; turn (true, .25 * half, .125 * half, "the master");
+      x.strips[0].strip.mute = true; turn (true, 0, 0, "mute");
+      x.strips[0].strip.mute = false; turn (true, .25 * half, .125 * half, "and back");
+      x.strips[3].strip.solo = true; turn (true, .25 * half, .125 * half, "solo of the bus that it plays into");
+      x.strips[4].strip.solo = true; x.strips[3].strip.solo = false; turn (true, 0, 0, "solo of the bus that it only sends to, which is turned down");
+      x.strips[4].strip.volume = 0; turn (true, .25 * half, .125 * half, "and turned up");
+      x.strips[0].sends[0].second = -6; x.strips[4].strip.solo = false; turn (true, .25 * half + .25 * half * half, .125 * half + .125 * half * half, "a send");
+      x.strips[0].strip.left = 0; x.strips[0].strip.right = 0; player.steer (x); card.run (.4);
+      expectWithinAbsoluteError (tail (card), tail (card, true), 1e-5, "both sides in the middle");
+      const auto up = [&] { float most = 0; for (size_t i = 1; i < card.heard.l.size(); i++) most = std::max (most, std::abs (card.heard.l[i] - card.heard.l[i - 1])); return most; };
+      card.heard = {}; for (int i = 0; i < 20; i++) { x.strips[0].strip.volume = i % 2 ? 0 : -60; x.strips[0].strip.mute = i % 3 == 0; player.steer (x); card.run (.01); }
+      expectLessThan (up(), .01f, "steps");
+      expect (player.peak ("a").first > 0 && player.peak ({}).first > 0 && player.peak ("b").first == 0);
+
+      beginTest ("What was left out, or is moved by a lane, takes a new graph");
+      x = levelsOf (p); x.strips[1].strip.mute = false; expect (! player.steer (x));
+      x = levelsOf (p); x.strips[2].strip.volume = -3; expect (player.steer (x), "the lane goes on as it does");
+      x = levelsOf (p); x.strips[0].strip.stereo = false; expect (! player.steer (x));
+      x = levelsOf (p); x.strips[0].strip.volume = -6; player.steer (x);
+      player.setLoop (true); player.setRange (1, 40); card.run (.5); juce::Thread::sleep (50); card.run (.5);
+      expectWithinAbsoluteError (tail (card), .5 * half, 1e-6, "a new graph has what was turned before");
+    }
+
+    /* A song with echoes, compressors and held notes that is opened again and again must sound as if it had been left alone. */
+    void goesOn() {
+      beginTest ("After an edit, echoes and notes go on without a gap");
+      const auto chirp = [] (int, int64_t i) { const double t = (double) (i % 22050) / RATE; return (float) (.4 * std::exp (-20 * t) * std::sin (2 * std::numbers::pi * 300 * t)); };
+      const SoundMap s { { "x", sound (20, chirp) } };
+      const auto held = Json::array ({ { { "id", "n" }, { "kind", "notes" }, { "start", .5 }, { "offset", 0 }, { "length", 9 }, { "notes", Json::array ({ { { "t", .1 }, { "d", .3 }, { "note", 50 }, { "vel", 90 } }, { { "t", 2.1 }, { "d", .2 }, { "note", 45 }, { "vel", 90 } }, { { "t", 3.5 }, { "d", .2 }, { "note", 47 }, { "vel", 90 } } }) } } });
+      const auto p = song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 20) }), { { "effects", Json::array ({ effect ("d", "delay", { { "params", { { "sync", "free" }, { "time", .15 }, { "feedback", .3 }, { "mix", .5 } } } }) }) } }), track ("w", held, { { "type", "waveform" }, { "sources", { { "waveform", preset ("waveform", 0) } } } }) }));
+      Player player; player.prepare (RATE, 256);
+      Sides one;
+      for (const bool edits : { false, true }) {
+        player.open (std::make_shared<Project> (p), s, 0.);
+        Card card (player);
+        player.play();
+        const auto at = card.begin();
+        for (int i = 0; i < 24; i++) { if (edits && i % 5 == 4) player.open (std::make_shared<Project> (p), s); card.run (.25, 3); }
+        player.stop();
+        if (edits) {
+          double off = 0; size_t where = 0;
+          for (size_t i = 0; i < 5 * (size_t) RATE; i++) if (const double d = std::abs (one.l[i] - card.heard.l[at + i]); d > off) { off = d; where = i; }
+          expectLessThan (off, .02, "at " + juce::String ((double) where / RATE, 3));
+        } else one.l.assign (card.heard.l.begin() + (std::ptrdiff_t) at, card.heard.l.end());
+        expectEquals (player.gaps(), 0);
+        card.run (.1);
+      }
+    }
+
+    void metronome() {
+      beginTest ("The metronome is on the beat, also after a loop and when the effects are late");
+      for (const bool late : { false, true }) {
+        const auto p = song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 20) }), late ? Json { { "effects", Json::array ({ effect ("e", "eq", { { "linear", "low" } }) }) } } : Json::object()) }), { { "bpm", 120 }, { "meter", Json::array ({ { { "bar", 0 }, { "beats", 4 }, { "unit", 4 } }, { { "bar", 1 }, { "beats", 3 }, { "unit", 8 } } }) } });
+        Player player; player.prepare (RATE, 300);
+        player.setMetronome (true); player.setLoop (true); player.setRange (1, 2.75);
+        player.open (std::make_shared<Project> (p), { { "x", sound (20, [] (int, int64_t) { return 0.f; }) } }, 0.);
+        Card card (player, 300);
+        while (! player.ready()) juce::Thread::sleep (1);
+        player.play (true); card.run (6);
+        std::vector<int> hits; // beats begin after at least 50 ms of silence, or right after the one before
+        for (size_t i = 1, quiet = 10000; i < card.heard.l.size(); i++) { if (card.heard.l[i] != 0) { if (quiet > 1000) hits.push_back ((int) i - 1); quiet = 0; } else quiet++; }
+        // a bar of quarters, and then the loop, which is half of the first bar and half of one of three eighths and a bit more
+        const std::vector<double> beats { 0, .5, 1, 1.5, 2, 2.5, 3, 3.25, 3.5, 3.75, 4.25, 4.75, 5, 5.25 };
+        expect (hits.size() >= beats.size(), juce::String ((int) hits.size()));
+        if (hits.size() >= beats.size()) for (size_t i = 0; i < beats.size(); i++) expectWithinAbsoluteError ((double) (hits[i] - hits[0]) / RATE, beats[i], 1.5 / RATE, "beat " + juce::String ((int) i + 1));
+        expect (! player.counting());
+      }
     }
 
     void disk() {
