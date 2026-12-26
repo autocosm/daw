@@ -40,7 +40,13 @@ void Press::paintButton (juce::Graphics& g, bool over, bool down) {
   if (framed) { g.setColour (lit && fill.isTransparent() ? c : lit ? fill : findColour (edge, true).withMultipliedAlpha (can ? 1.f : .6f)); g.strokePath (shape, juce::PathStrokeType (LINE)); }
   auto words = lit ? (fillInk.isTransparent() ? findColour (off, true) : fillInk) : ink.isTransparent() ? c : ink;
   if (! isEnabled()) words = faint ? theme().faint : words.withMultipliedAlpha (.4f);
-  if (icon != Icon::none) drawIcon (g, icon, r.withSizeKeepingCentre (iconSize, iconSize), words);
+  if (icon != Icon::none && prefix.isNotEmpty()) {
+    const auto f = font (11);
+    const float w = textWidth (f, prefix);
+    auto both = r.withSizeKeepingCentre (w + 4 + iconSize, iconSize);
+    g.setColour (words); g.setFont (f); g.drawText (prefix, both.removeFromLeft (w + 2), juce::Justification::centredLeft, false);
+    drawIcon (g, icon, both.removeFromRight (iconSize), words);
+  } else if (icon != Icon::none) drawIcon (g, icon, r.withSizeKeepingCentre (iconSize, iconSize), words);
   else {
     g.setColour (words); g.setFont (font (size, weight));
     g.drawFittedText (getButtonText(), getLocalBounds().reduced (3, 1), juce::Justification::centred, 1, .85f);

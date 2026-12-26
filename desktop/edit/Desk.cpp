@@ -50,7 +50,7 @@ Desk::Desk (Player& p, const juce::File& data) : player (p), pool (data.getChild
 Desk::~Desk() { worker.finish(); }
 
 // ---------- the song
-void Desk::edited() { tidy(); lastEdit = juce::Time::getMillisecondCounter(); kept = false; sync(); notify(); }
+void Desk::edited() { tidy(); lastEdit = juce::Time::getMillisecondCounter(); kept = false; if (! held) { pool.want (soundsOf (now)); sync(); } notify(); }
 
 bool Desk::change (const Edit& f) { return change ({}, f); }
 bool Desk::change (const std::function<void (Step&)>& about, const Edit& f) {
@@ -65,27 +65,29 @@ bool Desk::change (const std::function<void (Step&)>& about, const Edit& f) {
 }
 void Desk::turn (const Edit& f) { const Song before = now; f (now); if (! (now == before)) edited(); }
 
-void Desk::begin (const std::function<void (Step&)>& about) { if (held) end(); held = Hold { now, false, about }; }
+void Desk::begin (const std::function<void (Step&)>& about) { if (held) end(); held = Hold { now, now, false, about }; }
 void Desk::keep (const Edit& f) {
   if (! held) begin();
   Song next = held->from;
   f (next);
   if (next == now) return;
-  if (! held->step) { auto& s = history.mark (held->from); if (held->about) held->about (s); held->step = true; }
+  if (! held->step) { auto& s = history.mark (held->first); if (held->about) held->about (s); held->step = true; }
   now = std::move (next);
   edited();
 }
+void Desk::settle (const Edit& f) { keep (f); held->from = now; }
 void Desk::end() {
   if (! held) return;
-  if (held->step && now == held->from) history.forget();
+  const bool some = held->step;
+  if (some && now == held->first) history.forget();
   held.reset();
+  if (some) edited();
   notify();
 }
 void Desk::giveUp() {
   if (! held) return;
-  now = held->from;
+  now = held->first;
   end();
-  edited();
 }
 
 void Desk::step (bool back) {
@@ -126,8 +128,15 @@ void Desk::mark (const std::string& id, bool add, bool range) {
 }
 void Desk::pick (std::vector<std::string> ids) {
   if (ids.empty() && picks.empty()) return;
+  if (! ids.empty()) part.reset();
   picks = std::move (ids);
   if (! picks.empty()) { marks.clear(); if (const auto f = now.find (picks.back())) shown = f->track->id; }
+  notify();
+}
+void Desk::setArea (std::optional<Area> a) {
+  if (a == part) return;
+  if (a) { picks.clear(); marks.clear(); }
+  part = std::move (a);
   notify();
 }
 bool Desk::audible (const std::string& id) const {
@@ -149,6 +158,7 @@ void Desk::tidy() {
   silent.reset();
   std::erase_if (marks, [&] (const auto& id) { return ! now.strip (id); });
   if (! picks.empty()) { std::set<std::string_view> all; for (const auto& t : now.tracks) for (const auto& k : t->clips) all.insert (k.id); std::erase_if (picks, [&] (const auto& id) { return ! all.contains (id); }); }
+  if (part) { std::erase_if (part->ids, [&] (const auto& id) { return ! now.track (id); }); if (part->ids.empty()) part.reset(); }
   if (! now.strip (shown)) shown = now.tracks.empty() ? std::string() : now.tracks.front()->id;
 }
 

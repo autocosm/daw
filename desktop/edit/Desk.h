@@ -36,7 +36,9 @@ public:
   /* A change that goes on while the mouse is held: every call begins from the song as it was, and it is one step in the end. */
   void begin (const std::function<void (Step&)>& about = {});
   void keep (const Edit&);
-  void end();
+  /* The same for what must happen only once in it, such as cutting a block out: the calls after this begin from there. */
+  void settle (const Edit&);
+  void end();     // and now the player hears of it
   void giveUp(); // and everything is as it was
   bool holding() const { return held.has_value(); }
   void undo();
@@ -54,6 +56,10 @@ public:
   /* Marks a track alone, or adds it to the others or takes it out, or marks all from the one before to this one. */
   void mark (const std::string& trackId, bool add = false, bool range = false);
   void pick (std::vector<std::string> blockIds);
+  /* A stretch of time on some tracks, which commands are about instead of blocks. There is either this or chosen blocks. */
+  struct Area { double from = 0, to = 0; std::vector<std::string> ids; bool operator== (const Area&) const = default; };
+  const std::optional<Area>& area() const { return part; }
+  void setArea (std::optional<Area>);
   const Track* current() const { return now.strip (shown); }
   /* Whether a strip can be heard in the mix, after everybody's mute and solo. */
   bool audible (const std::string& stripId) const;
@@ -87,6 +93,11 @@ public:
   juce::File savedAt() const;
   /* Whether it has changes that no file has. */
   bool changed() const;
+  /* Where sounds go that are made here, until the project is saved. */
+  juce::File room() const { return rescue.room (now.id); }
+  /* Does something that takes time, and what the job gives back afterwards. */
+  void inBackground (Worker::Job j) { worker.add (std::move (j)); }
+  bool working() const { return worker.busy(); }
   void rename (const std::string&);
   /* What is going on, such as "Saving…", or empty. */
   const std::string& busy() const { return job; }
@@ -112,6 +123,7 @@ private:
   void tidy();
   std::string shown, anchor;
   std::vector<std::string> marks, picks;
+  std::optional<Area> part;
   mutable std::optional<std::set<std::string>> silent; // the strips that are not
   void take (Opened, std::optional<Song> saved);
   void bring (std::function<Opened()>);
@@ -122,11 +134,14 @@ private:
   Song now;
   History history;
   std::map<std::string, Link> links; // by the id of the project, so that undo after New or Open goes back to its file as well
-  struct Hold { Song from; bool step = false; std::function<void (Step&)> about; };
+  struct Hold { Song from, first; bool step = false; std::function<void (Step&)> about; };
   std::optional<Hold> held;
   std::optional<Song> sent;        // what the player has,
   std::optional<Song> bare;        // and that without what can be turned as it plays
   double rate = 0;
+public:
+  double cardRate() const { return rate > 0 ? rate : 48000; }
+private:
   std::string job;
   std::string opened;              // what to say once its sounds are there
   bool fresh = true, reading = false, opening = false;

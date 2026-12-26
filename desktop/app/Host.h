@@ -21,6 +21,12 @@ public:
   virtual void colors (const std::string& id, juce::Component& under) = 0;
   /* The editor of a time signature: of one that is there, or a new one at a bar. It opens under `under`, on the screen. */
   virtual void signature (const std::string& id, int bar, juce::Rectangle<int> under) = 0;
+  /* What can be done to the chosen blocks, `id` being the one that was clicked, to the part inside of the marquee, and to an empty place. */
+  virtual void blockMenu (const std::string& id) = 0;
+  virtual void areaMenu() = 0;
+  virtual void laneMenu (const std::string& track, double time) = 0;
+  virtual void openBlock (const std::string& id) = 0;
+  virtual void chooseFiles() = 0;
   virtual void loadExample() = 0;
   virtual void switchMode() = 0;
 };

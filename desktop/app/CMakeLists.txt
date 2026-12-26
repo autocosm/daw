@@ -8,7 +8,7 @@ juce_add_gui_app(daw-app
   MICROPHONE_PERMISSION_ENABLED TRUE
   MICROPHONE_PERMISSION_TEXT "To record from a microphone or line input."
   HARDENED_RUNTIME_ENABLED FALSE)
-target_sources(daw-app PRIVATE Audio.cpp Controls.cpp Example.cpp Main.cpp Ribbons.cpp Sheets.cpp Shell.cpp Theme.cpp Tracks.cpp)
+target_sources(daw-app PRIVATE Audio.cpp Controls.cpp Example.cpp Main.cpp Ribbons.cpp Sheets.cpp Commands.cpp Shell.cpp Theme.cpp Tools.cpp Tracks.cpp Trial.cpp)
 target_link_libraries(daw-app PRIVATE daw_edit daw_warnings)
 target_compile_definitions(daw-app PRIVATE JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:daw-app,JUCE_PRODUCT_NAME>" JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:daw-app,JUCE_VERSION>")
 

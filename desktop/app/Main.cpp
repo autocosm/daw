@@ -2,6 +2,7 @@
    again, writes pictures of what the window showed and a report into the folder, and ends. The automatic builds do that on every system. */
 #include "Example.h"
 #include "Shell.h"
+#include "Trial.h"
 
 using juce::String;
 
@@ -51,6 +52,43 @@ namespace {
       d.undo(); d.undo();
       if (! (d.song() == before)) { finish ("Undo did not bring everything back."); return; }
       d.redo(); d.redo();
+      d.undo(); d.undo();
+      if (const auto wrong = tryTools (shell, [this] (const String& n) { picture ("Tools, " + n.toLowerCase()); }); wrong.isNotEmpty()) { finish (wrong); return; }
+      told.add ("Every tool for blocks was used, and undone.");
+      auto& tools = shell.tracks()->tools;
+      const auto id = d.song().tracks[3]->clips[0].id;
+      tools.rename (id);
+      picture ("Tools, renaming");
+      auto* text = dynamic_cast<juce::TextEditor*> (tools.getChildComponent (0));
+      if (! text) { finish ("A block cannot be renamed."); return; }
+      text->setText ("Low end");
+      text->onReturnKey();
+      until ("A block was not renamed.", 10, [&d, id] { return d.song().find (id)->clip->name == "Low end"; }, [this, &d] { d.undo(); bring(); });
+    }
+    /* Brings files in, and answers what it asks. */
+    void bring() {
+      auto& d = shell.desk();
+      const auto tracks = d.song().tracks.size();
+      shell.importFiles (makeArrivals (folder.getChildFile ("Arrivals")), {}, 4);
+      const auto yes = [this] { if (auto* s = shell.asked()) s->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)); };
+      until ("It did not ask where the parts should go.", 30, [this] { return shell.asking(); }, [this, yes, tracks, &d] {
+        picture ("Import, parts"); earlier = shell.asked(); yes();
+        until ("It did not ask about left and right.", 30, [this] { return shell.asking() && shell.asked() != earlier; }, [this, yes, tracks, &d] {
+          picture ("Import, sides"); yes();
+          until ("The files were not brought in.", 30, [this, tracks, &d] { return ! shell.asking() && d.song().tracks.size() == tracks + 2 && ! d.loading(); }, [this, tracks, &d] {
+            const auto &room = *d.song().tracks[tracks], &notes = *d.song().tracks[tracks + 1];
+            if (room.name != "Room" || room.clips.size() != 1 || room.clips[0].start != 4 || ! room.strip.stereo || notes.clips.size() != 1 || notes.clips[0].notes->size() != 24) { finish ("The files are not where they should be."); return; }
+            told.add ("A pair of sounds and a MIDI file were brought in.");
+            picture ("Import, done");
+            change();
+          });
+        });
+      });
+    }
+    void change() {
+      auto& d = shell.desk();
+      const auto before = d.song();
+      d.change ([&] (daw::edit::Song& s) { auto& t = *s.edit (before.tracks[0]->id); t.name = "Renamed"; t.clips[0].start += 1; });
       d.mark (d.song().tracks[1]->id);
       shell.duplicate();
       d.setLoop (2, 8);
@@ -121,6 +159,7 @@ namespace {
     bool card = false;
     float loudest = 0;
     juce::uint32 began = 0;
+    const ui::Sheet* earlier = nullptr;
     String problem;
     struct { String otherwise; juce::uint32 end = 0; std::function<bool()> is; std::function<void()> next; } waiting;
   };

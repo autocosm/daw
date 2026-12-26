@@ -8,7 +8,7 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 1 | A test app: sound card, recording, delay, MIDI keyboard, folders, a big timeline | done, but no MIDI keyboard has been tried yet |
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
-| 4 | The first version to work in | being built, in five parts: 1. the window, the Tracks view, playing, opening and saving; 2. editing blocks; 3. the piano roll; 4. the Mixer and knobs for everything; 5. export. The first is there |
+| 4 | The first version to work in | being built, in five parts: 1. the window, the Tracks view, playing, opening and saving; 2. editing blocks; 3. the piano roll; 4. the Mixer and knobs for everything; 5. export. The first two are there |
 | 5 to 7 | Recording and gear, the pictures to edit in, installers | |
 
 ## Build and run
@@ -30,7 +30,7 @@ GitHub builds all three systems for every pull request that changes `desktop/` o
 
 `Homemade DAW` opens the projects of the Chrome version, from their folders or as a zip, and saves them again. It keeps what has not been saved in its own folder a second after each change, and goes on from there at the next start, also after a crash. That folder, with the settings, is called "Homemade DAW" and lies in `~/Library/Application Support`, `%APPDATA%` or `~/.config`.
 
-`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, changes it, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else.
+`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks, brings files in, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else.
 
 ### The test app
 
@@ -75,6 +75,7 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 - **Two effects that react to each other's tracks.** One of them has to hear the other a little late. Here it is always the second in the order of the tracks.
 - **Moving settings in an export.** Chrome sometimes begins a change up to 12 ms late. Here it is on time.
 - **MP3 files.** The last 20 ms of some differ a little, since another decoder reads them. M4A files open only on a Mac so far, which comes with a decoder for them.
+- **Joined blocks.** The very first hit of a sound stays as sharp as it is when it is played. Chrome softens it a little when it writes the new file.
 
 `daw-render --like-chrome` does the first two as Chrome does, and never takes the instruments of the Mac by itself. The tests use it.
 
@@ -100,10 +101,14 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `cli/` | `daw-render` |
 | `edit/Song`, `edit/History` | A project as it is edited. A song is a value whose copies share what they have in common, so an undo step is simply a copy |
 | `edit/Edits`, `edit/Blocks`, `edit/Meter` | What can be done to a song; what a block can have; bars and beats |
+| `edit/Bench`, `edit/Steering` | The commands for chosen blocks and for what is inside of the marquee; pedal and wheels of a block |
+| `edit/Import`, `edit/MidiFile` | Sound and MIDI files that become tracks and blocks |
 | `edit/Desk` | What the app has in hand: the open song, undo, what is chosen, its files and the player. It has no window, so that the tests can use it |
 | `edit/Store`, `edit/Pool` | Saving, opening and keeping what is not saved; the sounds and their pictures, read in the background |
-| `app/Shell` | The window: what lies where, commands and keys |
+| `app/Shell`, `app/Commands` | The window: what lies where, and the keys; what the commands do, their menus, and files that are brought in |
 | `app/Tracks`, `app/Ribbons`, `app/Sheets` | The Tracks view, the two ribbons at the top, the windows that ask something |
+| `app/Tools` | The nine tools, the handles of blocks, the marquee, the box for gain and fades |
+| `app/Trial` | What `--check` does with every tool, with a pretended mouse |
 | `app/Controls`, `app/Theme` | Buttons, knobs and fields; colors, type and icons |
 | `app/Audio` | The sound card, inputs and MIDI, which the test app uses as well |
 | `testapp/` | The test app |

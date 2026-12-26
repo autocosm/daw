@@ -10,20 +10,6 @@ using namespace daw::edit;
 
 namespace {
   constexpr int TOP = 54, RIBBON = 50;
-  juce::String count (size_t n, const char* what) { return juce::String (n) + " " + what + (n == 1 ? "" : "s"); }
-  juce::String names (const Song& s, const std::vector<std::string>& ids) {
-    juce::StringArray all;
-    for (const auto& id : ids) all.add (str (s.stripName (id)));
-    if (all.size() < 3) return all.joinIntoString (" and ");
-    return all.joinIntoString (", ", 0, all.size() - 1) + ", and " + all[all.size() - 1];
-  }
-  /* What stands beside a command in a menu, as this computer writes it. */
-  juce::String keys (int key, bool shift = false) { return juce::KeyPress (key, juce::ModifierKeys (juce::ModifierKeys::commandModifier | (shift ? juce::ModifierKeys::shiftModifier : 0)), 0).getTextDescriptionWithIcons(); }
-  void item (juce::PopupMenu& m, const juce::String& text, const juce::String& shortcut, bool active, std::function<void()> f) {
-    juce::PopupMenu::Item i (text);
-    i.shortcutKeyDescription = shortcut; i.isEnabled = active; i.action = std::move (f); i.itemID = m.getNumItems() + 1;
-    m.addItem (std::move (i));
-  }
 }
 
 Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio (&s), look (l), settings_ (s), data (data_), desk_ (audio.player, data_) {
@@ -40,11 +26,19 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
   audio.cardChanged = [this] { desk_.card (audio.sampleRate()); };
   auto& r = *ribbon;
   r.copy.onClick = [this] { duplicate(); }; r.paste.onClick = [this] { paste(); }; r.remove.onClick = [this] { remove(); };
-  rows->dropped = [this] (const juce::StringArray& f, const std::string&, double) {
+  r.split.onClick = [this] { rows->tools.bench.split(); };
+  r.tool.onClick = [this] { rows->tools.menu (ribbon->tool); }; r.too.onClick = [this] { rows->tools.menu (ribbon->too, true); };
+  rows->tools.changed = [this] { ribbon->show (rows->tools.tool(), rows->tools.second()); };
+  rows->tools.changed();
+  rows->dropped = [this] (const juce::StringArray& f, const std::string& row, double time) {
     const juce::File one (f[0]);
     const bool project = f.size() == 1 && (one.hasFileExtension ("zip") || one.getChildFile ("project.json").existsAsFile() || one.getFileName() == "project.json");
     if (project) leave ([this, one] { open (one.getFileName() == "project.json" ? one.getParentDirectory() : one); });
-    else say ("Drop a project folder or its zip here to open it. Sounds can be brought in here in a later version.");
+    else {
+      std::vector<juce::File> all;
+      for (const auto& p : f) all.emplace_back (p);
+      importFiles (all, row, std::ranges::any_of (desk_.song().tracks, [] (const auto& t) { return ! t->clips.empty(); }) ? time : 0);
+    }
   };
   addMouseListener (this, true);
   setSize (1440, 860);
@@ -85,8 +79,9 @@ void Shell::heard() {
   const auto& d = desk_;
   top->sync(); ribbon->sync(); rows->sync();
   auto& r = *ribbon;
-  const bool tracks_ = ! d.marked().empty(), blocks = ! d.blocks().empty();
-  r.copy.setEnabled (tracks_); r.remove.setEnabled (tracks_ || blocks); r.paste.setEnabled (! board.empty());
+  const auto& bench = rows->tools.bench;
+  const bool some = bench.any() || ! d.marked().empty();
+  r.copy.setEnabled (some); r.remove.setEnabled (some); r.paste.setEnabled (boardText().isNotEmpty()); r.split.setEnabled (bench.any());
   auto& s = settings_;
   s.setValue ("snap", d.snap); s.setValue ("count", d.countIn); s.setValue ("click", d.metronome);
   juce::StringArray list; for (const auto& f : d.recent) list.add (f.getFullPathName());
@@ -161,10 +156,10 @@ void Shell::projectMenu (juce::Component& under) {
   juce::PopupMenu m;
   const bool saved = desk_.folder() != juce::File();
   item (m, "New project\u2026"_u, {}, true, [this] { newProject(); });
-  item (m, "Open\u2026"_u, keys ('O'), true, [this] { openProject(); });
+  item (m, "Open\u2026"_u, keysOf ('O'), true, [this] { openProject(); });
   m.addSeparator();
-  item (m, "Save", keys ('S'), true, [this] { save(); });
-  item (m, "Save as\u2026"_u, keys ('S', true), true, [this] { saveAs(); });
+  item (m, "Save", keysOf ('S'), true, [this] { save(); });
+  item (m, "Save as\u2026"_u, keysOf ('S', true), true, [this] { saveAs(); });
   m.addSeparator();
   item (m, "Project options\u2026"_u, {}, true, [this] { options(); });
   item (m, "Show in folder", {}, saved, [this] { desk_.folder().revealToUser(); });
@@ -188,9 +183,9 @@ void Shell::removeTracks (const std::vector<std::string>& ids) {
   if (ids.empty()) return;
   size_t blocks = 0;
   for (const auto& id : ids) if (const auto* t = s.strip (id)) blocks += t->clips.size();
-  const auto who = names (s, ids);
+  const auto who = names (ids);
   const auto lost = ids.size() == 1 ? blocks == 0 ? juce::String ("The track is empty.") : "Its " + (blocks == 1 ? juce::String ("block") : juce::String (blocks) + " blocks") + " and effects go too."
-                                    : "Their " + (blocks == 0 ? juce::String() : count (blocks, "block") + " and ") + "effects go too.";
+                                    : "Their " + (blocks == 0 ? juce::String() : str (count (blocks)) + " and ") + "effects go too.";
   ask (std::make_unique<Question> ("Are you sure you want to delete " + who + "?", lost + " Undo can bring " + (ids.size() == 1 ? "it" : "them") + " back until you close the app.", std::vector<std::pair<juce::String, std::function<void()>>> {
     { "Cancel", nullptr }, { "Delete", [this, ids, who] {
       if (desk_.change ([&] (Song& x) { daw::edit::removeTracks (x, ids); })) say ("Deleted " + who + ". Undo brings " + (ids.size() == 1 ? "it" : "them") + " back.");
@@ -214,11 +209,11 @@ void Shell::trackMenu (const std::string& id) {
     juce::PopupMenu::Item i (text); i.isTicked = on_; i.itemID = 90; i.action = [turn, w = what] { turn (w); }; m.addItem (std::move (i));
   }
   m.addSeparator();
-  item (m, "Duplicate", keys ('D'), true, [this] { duplicate(); });
-  item (m, "Copy", keys ('C'), true, [this] { copy(); });
-  item (m, board.size() > 1 ? "Paste " + count (board.size(), "track") : juce::String ("Paste"), keys ('V'), ! board.empty(), [this] { paste(); });
+  item (m, "Duplicate", keysOf ('D'), true, [this] { duplicate(); });
+  item (m, "Copy", keysOf ('C'), true, [this] { copy(); });
+  item (m, boardText().isEmpty() ? juce::String ("Paste") : "Paste " + boardText(), keysOf ('V'), boardText().isNotEmpty(), [this] { paste(); });
   m.addSeparator();
-  item (m, many > 1 ? "Delete " + count (many, "track") + "\u2026"_u : "Delete\u2026"_u, {}, true, [this] { removeTracks (chosenTracks()); });
+  item (m, many > 1 ? "Delete " + str (count (many, "track")) + "\u2026"_u : "Delete\u2026"_u, {}, true, [this] { removeTracks (chosenTracks()); });
   m.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withMinimumWidth (170).withParentComponent (this));
 }
 void Shell::colors (const std::string& id, juce::Component& under) {
@@ -237,42 +232,6 @@ void Shell::signature (const std::string& id, int bar, juce::Rectangle<int> unde
   callout = &juce::CallOutBox::launchAsynchronously (std::make_unique<SignEditor> (*this, id, bar), getLocalArea (nullptr, under), this);
 }
 void Shell::soundCard() { ask (std::make_unique<CardSheet> (audio, [this] (juce::String t) { say (t); })); }
-
-// ---------- editing
-void Shell::undo (bool redo) { auto& d = desk_; if (redo ? ! d.canRedo() : ! d.canUndo()) return; say (redo ? "Redone" : "Undone"); if (redo) d.redo(); else d.undo(); }
-void Shell::copy() {
-  const auto ids = chosenTracks();
-  if (ids.empty()) return;
-  board.clear();
-  for (const auto& id : ids) board.push_back (*desk_.song().track (id));
-  say ("Copied " + names (desk_.song(), ids) + ". Paste adds " + (ids.size() == 1 ? "it" : "them") + " as new.");
-  heard();
-}
-void Shell::addCopies (const std::vector<Track>& list, const juce::String& did) {
-  if (list.empty()) return;
-  const auto ids = chosenTracks();
-  const auto after = ids.empty() ? desk_.track() : ids.back();
-  int at = desk_.song().place (after) + 1;
-  if (at == 0) at = (int) desk_.song().tracks.size();
-  std::vector<std::string> made;
-  desk_.change ([&] (Song& s) { for (const auto& t : list) made.push_back (addCopy (s, t, at++)); });
-  desk_.mark (made[0]);
-  for (size_t i = 1; i < made.size(); i++) desk_.mark (made[i], true);
-  desk_.show (made[0]);
-  desk_.tick(); rows->reveal (made[0]);
-  say (did + " " + count (made.size(), "track") + ": " + names (desk_.song(), made) + ".");
-}
-void Shell::paste() { if (board.empty()) say ("Nothing has been copied yet."); else addCopies (board, "Pasted"); }
-void Shell::duplicate() { std::vector<Track> list; for (const auto& id : chosenTracks()) list.push_back (*desk_.song().track (id)); addCopies (list, "Duplicated"); }
-void Shell::remove() {
-  const auto ids = desk_.blocks();
-  if (ids.empty()) { removeTracks (chosenTracks()); return; }
-  juce::StringArray iced;
-  for (const auto& id : ids) if (const auto f = desk_.song().find (id); f && f->track->isFrozen()) iced.addIfNotAlreadyThere (str (f->track->name));
-  if (! iced.isEmpty()) { say (iced[0] + " is frozen. Unfreeze it to change its notes."); return; }
-  desk_.change ([&] (Song& s) { for (const auto& id : ids) if (const auto f = s.find (id)) { auto& clips = s.edit (f->track->id)->clips; std::erase_if (clips, [&] (const auto& k) { return k.id == id; }); } });
-  say ("Deleted " + count (ids.size(), "block") + ". Undo brings " + (ids.size() == 1 ? "it" : "them") + " back.");
-}
 
 // ---------- the window
 void Shell::mode (bool dark) { setDark (dark); look.refresh(); sendLookAndFeelChange(); heard(); repaint(); }
@@ -314,7 +273,10 @@ bool Shell::keyPressed (const juce::KeyPress& k) {
       case 'y': undo (true); return true;
       case 'd': duplicate(); return true;
       case 'c': copy(); return true;
-      case 'x': if (! chosenTracks().empty()) say ("Tracks can be copied, but not cut."); return true;
+      case 'x': cut(); return true;
+      case 'e': rows->tools.bench.split(); return true;
+      case 'j': rows->tools.bench.join(); return true;
+      case 'a': rows->tools.bench.selectAll(); return true;
       case 'v': paste(); return true;
       case 'l': d.loopOn (! d.song().loop.on); return true;
       default: break;
@@ -326,9 +288,15 @@ bool Shell::keyPressed (const juce::KeyPress& k) {
     return false;
   }
   if (k.isKeyCode (juce::KeyPress::spaceKey)) { if (shift) d.stop(); else d.playPause(); return true; }
-  if (k.isKeyCode (juce::KeyPress::deleteKey) || k.isKeyCode (juce::KeyPress::backspaceKey)) { if (! d.blocks().empty()) remove(); return true; } // a track has its own question, from its X
-  if (k.isKeyCode (juce::KeyPress::escapeKey)) { if (d.holding()) d.giveUp(); else if (d.player.playing()) d.player.stop(); else { d.pick ({}); if (d.marked().size() > 1) d.mark (d.track()); } return true; }
+  if (k.isKeyCode (juce::KeyPress::deleteKey) || k.isKeyCode (juce::KeyPress::backspaceKey)) { if (rows->tools.bench.any()) remove (shift); return true; } // a track has its own question, from its X
+  if (k.isKeyCode (juce::KeyPress::escapeKey)) { if (rows->tools.busy()) rows->tools.drop(); else if (d.holding()) d.giveUp(); else if (d.player.playing()) d.player.stop(); else if (! rows->tools.escape()) { d.pick ({}); if (d.marked().size() > 1) d.mark (d.track()); } return true; }
+  if (const int by = k.isKeyCode (juce::KeyPress::rightKey) ? 1 : k.isKeyCode (juce::KeyPress::leftKey) ? -1 : 0) { if (d.blocks().empty()) return false; rows->tools.nudge (by, shift); return true; }
+  if (! m.isAnyModifierKeyDown()) {
+    if (rows->tools.letter (k.getKeyCode())) return true;
+    if (c == 't') { rows->tools.menu (ribbon->tool); return true; }
+  }
   return false;
 }
+void Shell::modifierKeysChanged (const juce::ModifierKeys& m) { if (! sheet && ! rows->tools.busy()) rows->tools.hold (m.isCommandDown() && ! m.isAltDown()); }
 
 } // namespace ui

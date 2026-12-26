@@ -5,7 +5,15 @@
 #include "Sheets.h"
 #include "Tracks.h"
 
+#include <variant>
+
 namespace ui {
+
+/* "This, that, and the other" */
+juce::String listed (const juce::StringArray&);
+/* What stands beside a command in a menu, as this computer writes it. */
+juce::String keysOf (int key, bool shift = false);
+void item (juce::PopupMenu&, const juce::String& text, const juce::String& shortcut, bool active, std::function<void()>, bool on = false);
 
 class Shell : public juce::Component, public Host, private juce::Timer {
 public:
@@ -29,6 +37,11 @@ public:
   void trackMenu (const std::string& id) override;
   void colors (const std::string& id, juce::Component& under) override;
   void signature (const std::string& id, int bar, juce::Rectangle<int> under) override;
+  void blockMenu (const std::string& id) override;
+  void areaMenu() override;
+  void laneMenu (const std::string& track, double time) override;
+  void openBlock (const std::string& id) override;
+  void chooseFiles() override;
   void loadExample() override;
   void switchMode() override;
 
@@ -39,12 +52,17 @@ public:
   void saveAs (std::function<void()> then = {});
   void options();
   void undo (bool redo);
-  void copy();
-  void paste();
+  bool copy();
+  void cut();
+  void paste (std::optional<double> time = {});
   void duplicate();
-  void remove();
+  void remove (bool close = false); // `close` has what comes after deleted blocks move up
+  /* Brings files in, on a track if one is given. */
+  void importFiles (const std::vector<juce::File>&, const std::string& row, double time);
 
   void ask (std::unique_ptr<Sheet>);
+  Sheet* asked() const { return sheet.get(); }
+  const juce::String& said() const { return line; }
   bool asking() const { return sheet != nullptr; }
   void mode (bool dark);
   void follow() { top->follow(); ribbon->follow(); rows->follow(); }
@@ -52,6 +70,7 @@ public:
   void resized() override;
   void paint (juce::Graphics&) override;
   bool keyPressed (const juce::KeyPress&) override;
+  void modifierKeysChanged (const juce::ModifierKeys&) override;
   void mouseDown (const juce::MouseEvent&) override;
   bool keyStateChanged (bool) override { return false; }
 
@@ -69,6 +88,13 @@ private:
   juce::File home() const;
   std::vector<std::string> chosenTracks() const;
   void addCopies (const std::vector<daw::edit::Track>&, const juce::String& did);
+  juce::String boardText() const;
+  juce::String names (const std::vector<std::string>& ids) const;
+  void open (juce::PopupMenu&, int width);
+  struct Incoming;
+  void partsOf (std::shared_ptr<Incoming>);
+  void sidesOf (std::shared_ptr<Incoming>);
+  void arrive (std::shared_ptr<Incoming>);
   juce::Rectangle<int> foot() const { return getLocalBounds().removeFromBottom (26); }
 
   Look& look;
@@ -80,7 +106,8 @@ private:
   std::unique_ptr<Tracks> rows;
   std::unique_ptr<Sheet> sheet;
   juce::Component::SafePointer<juce::CallOutBox> callout;
-  std::vector<daw::edit::Track> board; // the tracks that were copied last
+  std::variant<std::monostate, std::vector<daw::edit::Track>, daw::edit::Copied> board; // the tracks or the blocks that were copied last
+  std::unique_ptr<juce::FileChooser> chooser;
   juce::String line, card;
   juce::uint32 saidAt = 0;
   std::unique_ptr<juce::VBlankAttachment> frames;

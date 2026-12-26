@@ -64,6 +64,12 @@ namespace {
       case Icon::stop: return { "M4.5 4.5h15v15h-15z", 0, true };
       case Icon::record: return { "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0z", 0, true };
       case Icon::write: return { "M3 18l6-9 6 6 6-10M11.6 9a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0zM17.6 15a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0z", 1.9f, false };
+      case Icon::pencil: return { "M4.5 19.5l1-4L16 5l3 3L8.5 18.5zM14 7l3 3", 1.9f, false };
+      case Icon::eraser: return { "M8.5 19.5 4 15 14 4.5l6 6-8.5 9zM9 9.8l6 6M8.5 19.5H20", 1.9f, false };
+      case Icon::glue: return { "M8.5 10.5h7l1.5 10H7zM10 10.5V7.5l2-4 2 4v3", 1.9f, false };
+      case Icon::hush: return { "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9.5l5 5M20.5 9.5l-5 5", 1.9f, false };
+      case Icon::fade: return { "M3.5 19 20.5 5v14z", 1.9f, false };
+      case Icon::slip: return { "M4 5v14M20 5v14M8 12h8M10.5 9 7.5 12l3 3M13.5 9l3 3-3 3", 1.9f, false };
       case Icon::none: break;
     }
     return { "", 0, false };
@@ -110,12 +116,16 @@ juce::Font font (float size, Weight w) {
 }
 float textWidth (const juce::Font& f, const juce::String& s) { return juce::GlyphArrangement::getStringWidth (f, s); }
 
-void drawIcon (juce::Graphics& g, Icon i, juce::Rectangle<float> r, Colour c) {
-  if (i == Icon::none) return;
+const juce::Path& iconPath (Icon i) {
   static std::map<Icon, juce::Path> all;
   auto& p = all[i];
+  if (p.isEmpty()) p = juce::Drawable::parseSVGPath (drawn (i).path);
+  return p;
+}
+void drawIcon (juce::Graphics& g, Icon i, juce::Rectangle<float> r, Colour c) {
+  if (i == Icon::none) return;
+  const auto& p = iconPath (i);
   const auto d = drawn (i);
-  if (p.isEmpty()) p = juce::Drawable::parseSVGPath (d.path);
   const float size = std::min (r.getWidth(), r.getHeight()), k = size / 24;
   const auto to = juce::AffineTransform::scale (k).translated (r.getCentreX() - size / 2, r.getCentreY() - size / 2);
   g.setColour (c);
@@ -147,7 +157,7 @@ void Look::getIdealPopupMenuItemSize (const juce::String& text, bool separator, 
   if (separator) { w = 40; h = 9; return; }
   w = (int) textWidth (font(), text) + 54; h = 25;
 }
-void Look::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool separator, bool active, bool lit, bool ticked, bool sub, const juce::String& text, const juce::String& keys, const juce::Drawable*, const Colour*) {
+void Look::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool separator, bool active, bool lit, bool ticked, bool sub, const juce::String& text, const juce::String& keys, const juce::Drawable* picture, const Colour*) {
   const auto& t = theme();
   auto r = area.reduced (6, 0);
   if (separator) { g.setColour (t.line); g.fillRect (r.withSizeKeepingCentre (r.getWidth(), 1)); return; }
@@ -157,6 +167,10 @@ void Look::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& are
   g.setColour (ink); g.setFont (font());
   auto x = r.reduced (8, 0);
   if (ticked) { juce::Path p; const auto c = x.removeFromLeft (14).toFloat().getCentre(); p.startNewSubPath (c.x - 5, c.y); p.lineTo (c.x - 2, c.y + 4); p.lineTo (c.x + 4, c.y - 4); g.strokePath (p, juce::PathStrokeType (1.8f)); } else x.removeFromLeft (14);
+  if (const auto* p = dynamic_cast<const juce::DrawablePath*> (picture)) { // an icon, in the ink of its line
+    const auto c = x.removeFromLeft (22).toFloat().getCentre();
+    g.strokePath (p->getPath(), juce::PathStrokeType (1.9f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), juce::AffineTransform::scale (17 / 24.f).translated (c.x - 8.5f - 2, c.y - 8.5f));
+  }
   if (sub) { juce::Path p; const auto c = x.removeFromRight (10).toFloat().getCentre(); p.startNewSubPath (c.x - 2, c.y - 4); p.lineTo (c.x + 2, c.y); p.lineTo (c.x - 2, c.y + 4); g.strokePath (p, juce::PathStrokeType (1.6f)); }
   if (keys.isNotEmpty()) { g.setFont (font (12, Weight::light)); g.drawText (keys, x, juce::Justification::centredRight, true); g.setFont (font()); }
   g.drawText (text, x, juce::Justification::centredLeft, true);

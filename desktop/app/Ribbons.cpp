@@ -10,6 +10,12 @@ namespace {
   const Colour PALE { 0xffbdbac9 };
 }
 
+void Controls::show (Tool a, Tool b) {
+  tool.icon = Tools::kind (a).icon; tool.name ("Tool: " + juce::String (Tools::kind (a).text));
+  too.icon = Tools::kind (b).icon; too.name ("Tool while a key is held: " + juce::String (Tools::kind (b).text));
+  tool.repaint(); too.repaint();
+}
+
 // ---------- the display
 void Display::Project::paintButton (juce::Graphics& g, bool over, bool down) {
   const auto r = getLocalBounds().toFloat();
@@ -105,8 +111,15 @@ void Display::paint (juce::Graphics& g) {
 
 // ---------- the controls
 Controls::Controls (Host& h) : host (h), tempo ("Tempo", 20, 300, [this] { return host.desk().song().bpm; }, [this] (double v) { host.desk().setBpm (v); }) {
-  for (juce::Component* c : std::initializer_list<juce::Component*> { &undo, &redo, &copy, &paste, &remove, &sign, &tempo, &play, &stop, &loop, &click, &count, &snap, &mode }) addAndMakeVisible (c);
-  for (auto* b : { &undo, &redo, &copy, &paste, &remove }) b->faint = true;
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &tool, &too, &undo, &redo, &split, &copy, &paste, &remove, &bring, &sign, &tempo, &play, &stop, &loop, &click, &count, &snap, &mode }) addAndMakeVisible (c);
+  for (auto* b : { &undo, &redo, &split, &copy, &paste, &remove }) b->faint = true;
+  
+ #if JUCE_MAC
+  too.prefix = "\u2318"_u;
+ #else
+  too.prefix = "Ctrl";
+ #endif
+  bring.onClick = [this] { host.chooseFiles(); };
   sign.size = 15; sign.weight = Weight::bold; count.size = 12; count.weight = Weight::bold;
   play.iconSize = stop.iconSize = 19;
   auto& d = host.desk();
@@ -145,7 +158,9 @@ void Controls::resized() {
   play.setBounds (mid - 39, (getHeight() - 34) / 2, 37, 34); stop.setBounds (mid + 2, play.getY(), 37, 34);
   join ({ &loop, &click, &count, &snap }, { stop.getRight() + 14, y, 142, 29 }, { 33, 33, 43, 33 });
   mode.setBounds (r.getRight() - 29, y, 29, 29);
-  join ({ &undo, &redo, &copy, &paste, &remove }, { r.getX(), y, 165, 29 });
+  join ({ &tool, &too }, { r.getX(), y, 88, 29 }, { 34, 54 });
+  join ({ &undo, &redo, &split, &copy, &paste, &remove }, { too.getRight() + 10, y, 198, 29 });
+  bring.setBounds (mode.getX() - 10 - 60, y, 60, 29);
   tempo.setBounds (play.getX() - 14 - 78, y, 78, 29);
   const int sw = std::max (42, signWide + 18);
   sign.setBounds (tempo.getX() - (names ? 57 : 7) - sw, y, sw, 29);
