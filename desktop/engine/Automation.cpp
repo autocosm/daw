@@ -74,6 +74,14 @@ Moves movesOf (const Channel& c, double rate, double from, double until, bool wi
   std::vector<double> sends;
   for (const auto& s : c.sends) sends.push_back (s.level);
   m.sends.resize (sends.size());
+  std::vector<double> ways;
+  for (const auto& w : c.ways) {
+    /* What moves in the drum machine stands still while it is frozen. */
+    const auto first = [&] (const std::string& id, double other) { const auto* l = c.frozen ? c.lane ("snd.drums." + w.pad + id) : nullptr; return l ? l->points.front().value : other; };
+    ways.push_back (first (".send." + w.to, w.level));
+    m.volumes.push_back (gainOf (first (".volume", w.volume)));
+  }
+  m.ways.resize (ways.size());
 
   std::vector<Line> lines, level;
   std::vector<double*> places;
@@ -87,14 +95,19 @@ Moves movesOf (const Channel& c, double rate, double from, double until, bool wi
     else if (l.id == "trimL") { place = &strip.trimL; knob = &Knob::trim; }
     else if (l.id == "trimR") { place = &strip.trimR; knob = &Knob::trim; }
     else if (l.id == "snd.audio.level") { level.push_back ({ &l, &Knob::level }); continue; }
-    else { knob = &Knob::volume; for (size_t i = 0; i < sends.size(); i++) if (l.id == "send." + c.sends[i].to) place = &sends[i]; }
+    else { knob = &Knob::volume; for (size_t i = 0; i < sends.size(); i++) if (l.id == "send." + c.sends[i].to) place = &sends[i];
+      if (! c.frozen) for (size_t i = 0; i < ways.size(); i++) if (! c.ways[i].main && l.id == "snd.drums." + c.ways[i].pad + ".send." + c.ways[i].to) place = &ways[i];
+    }
     if (place) { lines.push_back ({ &l, knob }); places.push_back (place); }
   }
   std::vector<Curve*> curves { &m.ll, &m.rl, &m.lr, &m.rr, &m.fader };
   for (auto& s : m.sends) curves.push_back (&s);
+  for (auto& w : m.ways) curves.push_back (&w);
   follow (lines, rate, from, until,
     [&] (size_t i, double v) { *places[i] = v <= OFF && lines[i].knob == &Knob::trim ? -200 : v; }, // all the way down is off
-    [&] { const auto x = (wide ? strip.widened() : strip).matrix(); std::vector<double> out { x.ll, x.rl, x.lr, x.rr, gainOf (strip.volume) }; for (double s : sends) out.push_back (gainOf (s)); return out; }, curves);
+    [&] { const auto x = (wide ? strip.widened() : strip).matrix(); std::vector<double> out { x.ll, x.rl, x.lr, x.rr, gainOf (strip.volume) }; for (double s : sends) out.push_back (gainOf (s));
+          for (size_t i = 0; i < ways.size(); i++) out.push_back (c.ways[i].main ? 1 : gainOf (ways[i]) * (c.ways[i].pre ? 1 : gainOf (strip.volume)));
+          return out; }, curves);
 
   double loud = c.level;
   if (! level.empty() && (c.type != "audio" || c.frozen)) { loud = level.back().lane->points.front().value; level.clear(); } // what it moves is not in use

@@ -15,6 +15,8 @@ inline constexpr double FOREVER = std::numeric_limits<double>::infinity();
 struct Moves {
   Curve ll, rl, lr, rr, fader, level; // `level` is that of the audio track's sound source
   std::vector<Curve> sends;           // in the order of Channel::sends
+  std::vector<Curve> ways;            // of the drums that go their own way, in the order of Channel::ways
+  std::vector<double> volumes;        // of those drums, for one that is frozen
 };
 /* Changes from `until` on are left out. `wide`: a mono strip that was folded before its effects, which may have made it stereo. */
 Moves movesOf (const Channel&, double rate, double from = 0, double until = FOREVER, bool wide = false);

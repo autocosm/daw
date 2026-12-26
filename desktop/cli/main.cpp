@@ -56,7 +56,7 @@ namespace {
       daw::ProjectFile file (path (names[0]));
       const auto& p = file.project;
       int tracks = 0, blocks = 0, buses = 0;
-      for (const auto& c : p.channels) { if (c.kind == daw::Channel::Kind::bus) ++buses; else ++tracks; blocks += (int) c.blocks.size() + c.notes; }
+      for (const auto& c : p.channels) { if (c.kind == daw::Channel::Kind::bus) ++buses; else ++tracks; blocks += (int) c.blocks.size() + (int) c.notes.size(); }
       std::cout << p.name << ": " << tracks << (tracks == 1 ? " track, " : " tracks, ") << blocks << (blocks == 1 ? " block, " : " blocks, ") << buses << (buses == 1 ? " bus, " : " buses, ") << juce::String (p.end(), 1) << " seconds\n";
       for (const auto& m : p.missing()) std::cout << "  " << m << "\n";
       if (set.contains ("info")) return 0;

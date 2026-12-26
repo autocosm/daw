@@ -1,13 +1,14 @@
 #pragma once
-/* The part of a strip that is made of audio blocks: its effects. The rest of it, which is only gains and delays, is in Graph.
+/* The part of a strip that is made of audio blocks: its instrument and its effects. The rest of it, which is only gains and delays, is in Graph.
 
-     what comes in → what holds it back → effects → tap → pan and fader, in Graph
+     what comes in, and the instrument → what holds it back → effects → tap → pan and fader, in Graph
 
    A rack has a clock of its own, which begins LEAD seconds before the song does, so that gains and filters have settled by then. It is used
    from two sides (see audio/Node.h): whoever plans ahead hands over what changes, and the sound's thread makes the sound. */
 #include "Lanes.h"
 #include "Sounds.h"
 #include "effects/Effect.h"
+#include "instruments/Instrument.h"
 
 namespace daw {
 
@@ -31,13 +32,14 @@ public:
   /* `channel` is a place in the project, or -1 for the master. `held` is what holds it back, in samples, and `waits` says how much longer the
      sound of another track has to wait to be in time for an effect of this one. */
   using Waits = std::function<int64_t (size_t effect, const std::string& id)>;
-  Rack (const Project&, int channel, double rate, int64_t held, const fx::Clock&, const Waits&);
+  Rack (const Project&, int channel, double rate, int64_t held, const fx::Clock&, const Waits&, const inst::Files&);
 
   bool idle = false;    // there is nothing for it to do but to be late
   bool wide = false;    // a mono strip whose effects make stereo. It is folded before them, and not after, see Strip.sense
   bool works() const;   // whether an effects bus does anything with what is sent to it
   struct Ear { std::string id; audio::Inlet* inlet; };
   std::vector<Ear> ears; // the tracks that its effects react to
+  std::vector<audio::Node*> ways; // where drums come out by themselves, for each of Channel::ways
 
   // ----- for whoever plans ahead. Times are those in the song
   void begin (double from);        // before anything else
@@ -49,12 +51,17 @@ public:
   void commit() { ctx.commit(); }
 
   // ----- for the sound's thread
-  /* Whole quanta. `sent` is what comes by way of sends, and may be missing. `heard` are the sounds for `ears`. The result is in `sound`. */
-  void run (Stereo& sound, const Stereo* sent, const Stereo* const* heard, int n) noexcept;
+  /* Whole quanta. `sent` is what comes by way of sends, and may be missing. `heard` are the sounds for `ears`. The result is in `sound`, and `apart`
+     gets what comes out at `ways`. */
+  void run (Stereo& sound, const Stereo* sent, const Stereo* const* heard, Stereo* const* apart, int n) noexcept;
 
 private:
   void place (double t, std::optional<double> onClock);
-  void apply (const std::string& group);
+  struct Told { std::string group; std::vector<std::string> keys; };
+  void move (const Line&, const Value&);
+  void apply (const Told&);
+  void on (const Hit&, double start);
+  void sendOffs (double t);
   void sense();
   double when (double t) const;
   fx::Effect* effect (std::string_view group);
@@ -72,6 +79,13 @@ private:
   std::map<std::string, double> sent;
   double entered = 0;
   std::vector<Pass> passes;
+
+  std::string type;                // of the instrument
+  std::unique_ptr<inst::Instrument> player;
+  std::vector<NoteBlock> blocks;
+  std::vector<Hit> notes;          // all of them, the first ones first
+  struct Off { double at; int note; inst::How how; std::string slot; };
+  std::vector<Off> offs;           // the ends of those that are held now
 };
 
 } // namespace daw

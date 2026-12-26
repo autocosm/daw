@@ -359,7 +359,7 @@ public:
       for (const auto& b : c.blocks) { g.setColour (color.withMultipliedAlpha (b.mute ? .35f : 1)); g.fillRect (NAMES + (float) (b.start / end) * wide, y, std::max (1.f, (float) (b.length / end) * wide - 1), h - 1); }
       if (h >= 12) {
         g.setColour (color); g.drawText (String::fromUTF8 (c.name.c_str()), juce::Rectangle<float> (10, y, NAMES - 18, h - 1), juce::Justification::centredLeft, true);
-        if (c.notes && c.blocks.empty()) { g.setColour (look::soft); g.drawText ("Notes, not played yet", juce::Rectangle<float> ((float) NAMES, y, wide, h - 1), juce::Justification::centredLeft, true); }
+        if (! c.notes.empty() && c.blocks.empty()) { g.setColour (look::soft); g.drawText ("Notes, not played yet", juce::Rectangle<float> ((float) NAMES, y, wide, h - 1), juce::Justification::centredLeft, true); }
       }
     }
     g.setColour (look::lamp); g.fillRect (NAMES + (float) std::clamp (panel.all.audio.player.position() / end, 0.0, 1.0) * wide, 0.f, 2.f, (float) getHeight());

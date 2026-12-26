@@ -31,7 +31,7 @@ namespace {
     Block b;
     b.id = text (d, "id"); b.name = text (d, "name"); b.fileId = text (d, "fileId");
     b.start = number (d, "start"); b.offset = number (d, "offset"); b.length = number (d, "length");
-    b.mute = flag (d, "mute"); b.frozen = frozen;
+    b.mute = flag (d, "mute"); b.frozen = frozen; b.pad = frozen ? text (d, "pad") : "";
     b.gain = hundredths (std::clamp (number (d, "gain"), -36.0, 24.0));
     b.fadeIn = std::clamp (number (d, "fadeIn"), 0.0, LONGEST); b.fadeOut = std::clamp (number (d, "fadeOut"), 0.0, LONGEST);
     if ((b.fadeIn = std::min (b.fadeIn, b.length - b.fadeOut)) < LEAST) b.fadeIn = 0; // the two never meet
@@ -64,6 +64,7 @@ namespace {
     if (id == "pan" || id == "left" || id == "right") return &Knob::pan;
     if (id == "trimL" || id == "trimR") return &Knob::trim;
     if (id == "snd.audio.level") return &Knob::level;
+    if (id.starts_with ("snd.drums.")) for (const auto& w : strip->ways) if (id == "snd.drums." + w.pad + ".volume" || id == "snd.drums." + w.pad + ".send." + w.to) return &Knob::volume;
     if (id.starts_with ("send.")) for (const auto& s : strip->sends) if (s.to == id.substr (5)) return &Knob::volume;
     return nullptr;
   }
@@ -166,8 +167,9 @@ Project Project::from (const Json& d) {
     effectsFrom (c, at (x, "effects"));
     if (kind == Channel::Kind::track) {
       c.type = text (x, "type", "synth");
-      for (const auto& k : at (x, "clips")) { if (text (k, "kind") == "audio") c.blocks.push_back (blockFrom (k, false)); else ++c.notes; }
+      for (const auto& k : at (x, "clips")) { if (text (k, "kind") == "audio") c.blocks.push_back (blockFrom (k, false)); else c.notes.push_back (NoteBlock::from (k)); }
       for (const auto& k : at (x, "frozen")) { c.blocks.push_back (blockFrom (k, true)); c.frozen = true; }
+      if (at (at (x, "sources"), c.type.c_str()).is_object()) c.source = at (at (x, "sources"), c.type.c_str());
       c.level = number (at (at (at (x, "sources"), "audio"), "params"), "level", 1);
     }
     p.channels.push_back (std::move (c)); saved.push_back (&x);
@@ -194,6 +196,15 @@ Project Project::from (const Json& d) {
         sends.push_back ({ to, std::clamp (number (s, "level", -12), -60.0, 6.0), flag (s, "pre") });
     c.sends = std::move (sends);
   }
+  for (auto& c : p.channels) if (c.type == "drums") for (const auto& x : at (c.source, "pads")) {
+    const auto bus = [&] (const std::string& id) { const int b = p.find (id); return b >= 0 && p.channels[(size_t) b].kind == Channel::Kind::bus; };
+    const auto id = text (x, "id"), out = text (x, "out");
+    const double volume = std::clamp (number (x, "volume"), -60., 6.);
+    if (out == "none" || bus (out)) c.away.push_back (id); // "none" is what an export writes to leave a drum out
+    if (bus (out)) c.ways.push_back ({ id, out, true, false, 0, volume });
+    std::set<std::string> had;
+    for (const auto& s : at (x, "sends")) if (const auto to = text (s, "to"); bus (to) && had.insert (to).second) c.ways.push_back ({ id, to, false, flag (s, "pre"), std::clamp (number (s, "level", -12), -60., 6.), volume });
+  }
   for (size_t i = 0; i < p.channels.size(); i++) lanesFrom (p.channels[i], &p.channels[i], at (*saved[i], "lanes"));
 
   const Json& master = at (d, "master");
@@ -201,6 +212,15 @@ Project Project::from (const Json& d) {
   effectsFrom (p.master, at (master, "effects"));
   lanesFrom (p.master, nullptr, at (master, "lanes"));
   return p;
+}
+
+std::vector<std::string> Channel::files() const {
+  std::vector<std::string> out;
+  if (kind != Kind::track || frozen || notes.empty()) return out;
+  if (type == "audio") out.push_back (text (source, "fileId"));
+  if (type == "drums") for (const auto& x : at (source, "pads")) if (text (x, "kind") == "file") out.push_back (text (at (x, "file"), "fileId"));
+  std::erase (out, std::string());
+  return out;
 }
 
 double Project::end() const {
@@ -214,21 +234,16 @@ int Project::find (std::string_view id) const {
 }
 
 std::vector<std::string> Project::missing() const {
-  static const std::map<std::string, std::string> names { { "eq", "EQ" }, { "graphic", "Graphic EQ" }, { "gain", "Gain Stage" }, { "width", "Width" }, { "compressor", "Compressor" }, { "multiband", "Multiband" },
-    { "maximizer", "Maximizer" }, { "reverb", "Reverb" }, { "saturation", "Saturation" }, { "distortion", "Distortion" }, { "phaser", "Phaser" }, { "flanger", "Flanger" }, { "chorus", "Chorus" }, { "delay", "Delay" },
-    { "ring", "Ring Modulator" }, { "rotary", "Rotary" }, { "space", "Advanced Reverb" }, { "phase", "Phase Control" } };
+  static const std::set<std::string> known { "eq", "graphic", "gain", "width", "compressor", "multiband", "maximizer", "reverb", "saturation", "distortion", "phaser", "flanger", "chorus", "delay", "ring", "rotary", "space", "phase" },
+    plays { "audio", "midi", "waveform", "synth", "additive", "drums" };
+  std::set<std::string> silent, past;
+  const auto look = [&] (const Chain& c) { for (const auto& e : c.effects) if (! known.contains (e.type)) past.insert (e.type); };
+  for (const auto& c : channels) { look (c); if (! c.notes.empty() && ! c.frozen && ! plays.contains (c.type)) silent.insert (c.name); }
+  look (master);
+  const auto list = [] (const std::set<std::string>& all) { std::string out; for (const auto& x : all) out += (out.empty() ? "" : ", ") + x; return out; };
   std::vector<std::string> out;
-  std::map<std::string, int> effects;
-  std::string silent, past;
-  const auto count = [&] (const std::vector<Effect>& list) { for (const auto& e : list) if (! e.idle()) effects[names.count (e.type) ? names.at (e.type) : e.type]++; };
-  for (const auto& c : channels) {
-    if (c.notes && ! c.frozen) silent += (silent.empty() ? "" : ", ") + c.name;
-    count (c.effects);
-  }
-  count (master.effects);
-  for (const auto& [effect, n] : effects) past += (past.empty() ? "" : ", ") + effect + (n > 1 ? " (" + std::to_string (n) + ")" : "");
-  if (! silent.empty()) out.push_back ("Silent, since instruments come later: " + silent + ".");
-  if (! past.empty()) out.push_back ("Not heard, since effects come later: " + past + ".");
+  if (! silent.empty()) out.push_back ("Silent, since this version has no such instrument: " + list (silent) + ".");
+  if (! past.empty()) out.push_back ("Not heard, since this version has no such effect: " + list (past) + ".");
   return out;
 }
 

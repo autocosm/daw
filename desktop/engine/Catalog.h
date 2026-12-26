@@ -22,6 +22,8 @@ struct Setting {
   double min = 0, max = 1;
   double step = 0;    // 0 for none
   bool log = false;   // its knob turns by ratios, not by steps of one size
+  bool fader = false; // its knob is finer towards the top
+  bool words = false; // any text at all
   bool fixed = false; // stays the same through a song
   bool hidden = false, late = false;
   std::vector<std::string> choices;
@@ -36,6 +38,7 @@ public:
   int find (std::string_view id) const;
   static const Schema& effect (std::string_view type);  // an empty one if there is none by that name
   static const Schema& source (std::string_view type);
+  static Setting setting (const nlohmann::ordered_json&); // as the catalog describes it
   static const nlohmann::ordered_json& catalog();
 private:
   static const Schema& of (const char* part, std::string_view type);
@@ -47,6 +50,7 @@ class Settings {
 public:
   explicit Settings (const Schema& s) : schema (&s) { for (const auto& x : s.all) values.push_back (x.standard); }
   void read (const nlohmann::ordered_json& params);
+  void take (const nlohmann::ordered_json& params); // the same, but what is missing stays as it is
   double operator[] (std::string_view id) const { return at (id).number; }
   const std::string& text (std::string_view id) const { return at (id).text; }
   bool is (std::string_view id, std::string_view choice) const { return at (id).text == choice; }

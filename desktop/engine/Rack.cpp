@@ -1,5 +1,6 @@
 #include "Rack.h"
 #include "Mix.h"
+#include "instruments/Drums.h"
 
 #include <algorithm>
 
@@ -14,7 +15,7 @@ void Stereo::add (const Stereo& x, int n) {
   mix::add (r.data(), x.r.data(), n);
 }
 
-Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::Clock& c, const Waits& waits)
+Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::Clock& c, const Waits& waits, const inst::Files& files)
   : ctx (rate), hand (ctx), clock (c), main (ctx.make<audio::Inlet>()), input (ctx.make<audio::Gain>()), tap (ctx.make<audio::Gain>()) {
   const auto* strip = channel < 0 ? nullptr : &p.channels[(size_t) channel];
   const Chain& chain = strip ? *strip : p.master;
@@ -36,6 +37,24 @@ Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::
 
   input.sides (2);
   main.connect (input);
+  if (strip && strip->kind == Channel::Kind::track && ! strip->frozen && ! strip->notes.empty()) {
+    type = strip->type;
+    blocks = strip->notes;
+    notes = hits (blocks);
+    const auto begins = "snd." + type + ".";
+    std::vector<Line> mine;
+    for (const auto& m : chain.motions) if (m.id.starts_with (begins)) {
+      const auto key = m.id.substr (begins.size());
+      if (const auto s = inst::settingOf (type, strip->source, key))
+        if (auto l = lineOf (m, begins + std::string (inst::groupOf (type, key)), key, *s, type == "drums" ? "synth" : type)) mine.push_back (std::move (*l));
+    }
+    if (! notes.empty()) player = inst::make (hand, type, inst::steady (type, strip->source, mine), clock, files);
+    if (player) {
+      player->output.connect (input);
+      if (auto* drums = dynamic_cast<inst::Drums*> (player.get())) for (const auto& w : strip->ways) ways.push_back (drums->way (w.pad, w.pre));
+      moving["snd"] = std::move (mine);
+    }
+  }
   audio::Node* last = &input;
   if (held > 0) { auto& hold = ctx.make<audio::DelayLine> (1.); hold.sides (2); hold.time.set ((double) held / rate); last = &last->connect (hold); }
   auto& feed = ctx.make<audio::Gain>();
@@ -80,7 +99,7 @@ Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::
   last->connect (tap);
   for (auto& [_, list] : moving) for (auto& l : list) lines.push_back (std::move (l));
 
-  idle = std::ranges::none_of (effects, [] (auto& e) { return e->engaged(); });
+  idle = ! player && std::ranges::none_of (effects, [] (auto& e) { return e->engaged(); });
   if (strip) {
     wide = ! strip->strip.stereo && std::ranges::any_of (effects, [] (auto& e) { return e->widens(); });
     if (wide) input.sides (1);
@@ -106,20 +125,27 @@ void Rack::sense() {
   shut = ! shut;
   hand.aim (gate->gain, shut ? 0 : 1, .01);
 }
-void Rack::apply (const std::string& group) {
-  if (auto* e = group.starts_with ("fx.") ? effect (group) : nullptr) { e->apply(); e->settle(); }
+void Rack::move (const Line& l, const Value& v) {
+  now[l.id] = v;
+  if (l.group.starts_with ("fx.")) { if (auto* e = effect (l.group)) e->move (l.key, v); }
+  else if (player) player->move (l.key, v);
+}
+void Rack::apply (const Told& t) {
+  if (t.group.starts_with ("fx.")) { if (auto* e = effect (t.group)) { e->apply(); e->settle(); } }
+  else if (player) player->moved (std::string_view (t.group).substr (5 + type.size()), t.keys);
   sense();
 }
 
 /* Puts everything where it belongs at a time in the song: now, or at a time on the clock. */
 void Rack::place (double t, std::optional<double> onClock) {
-  std::vector<std::string> groups;
+  std::vector<Told> groups;
   for (const auto& l : lines) {
     const auto v = l.at (t);
     if (const auto had = now.find (l.id); had != now.end() && had->second == v) continue;
-    now[l.id] = v;
-    if (auto* e = effect (l.group)) e->move (l.key, v);
-    if (std::ranges::find (groups, l.group) == groups.end()) groups.push_back (l.group);
+    move (l, v);
+    auto told = std::ranges::find (groups, l.group, &Told::group);
+    if (told == groups.end()) told = groups.insert (groups.end(), { l.group, {} });
+    told->keys.push_back (l.key);
   }
   if (onClock) { hand.ahead = *onClock; hand.before = *onClock - JUMP; }
   for (const auto& g : groups) apply (g);
@@ -143,27 +169,61 @@ void Rack::enter (const Pass& pass) {
   if (! passes.empty()) { sent.clear(); entered = pos; place (pos, (double) pass.clock / ctx.rate); }
   passes.push_back (pass);
   if (passes.size() > 64) passes.erase (passes.begin(), passes.end() - 32); // long over
+  // starting in the middle of a held note sounds what is left of it
+  if (player) for (const auto& h : notes) { if (h.start >= pos) break; if (h.end > pos + .05 && ! player->struck ({ h.note->part })) on (h, pos); }
+}
+
+/* Plays a note from a time in the song on. */
+void Rack::on (const Hit& h, double start) {
+  inst::How how { h.note->part, &h.note->bend, &h.note->vol, start - h.start, {} };
+  how.wheels = h.block->wheels (h.note->t + how.into, h.end - start);
+  const auto slot = player->slot (h.note->note, how);
+  if (const auto clash = std::ranges::find (offs, slot, &Off::slot); clash != offs.end()) offs.erase (clash); // the instrument ends the earlier note by itself
+  player->on (h.note->note, h.note->vel, when (start), how);
+  offs.push_back ({ h.end, h.note->note, std::move (how), slot });
+}
+/* Lets go of what ends until a time in the song. */
+void Rack::sendOffs (double t) {
+  std::vector<Off> due;
+  std::erase_if (offs, [&] (Off& o) { if (o.at > t) return false; due.push_back (std::move (o)); return true; });
+  std::ranges::stable_sort (due, {}, &Off::at);
+  for (const auto& o : due) player->off (o.note, when (o.at), o.how);
 }
 
 void Rack::plan (double from, double to) {
-  for (const auto& c : changes (lines, from, to)) {
-    const auto last = sent.find (c.group);
-    const double ahead = when (c.time), before = std::min (ahead, when (std::max ({ last == sent.end() ? -FOREVER : last->second, c.time - c.near, entered })));
-    hand.ahead = ahead; hand.before = before;
-    for (const auto& [line, v] : c.moves) { now[line->id] = v; if (auto* e = effect (c.group)) e->move (line->key, v); }
-    apply (c.group);
-    hand.ahead.reset();
-    sent[c.group] = c.time;
-  }
+  const auto steps = changes (lines, from, to);
+  size_t i = 0;
+  const auto until = [&] (double t) {
+    for (; i < steps.size() && steps[i].time <= t; i++) {
+      const auto& c = steps[i];
+      if (player) sendOffs (c.time);
+      const auto last = sent.find (c.group);
+      const double ahead = when (c.time), before = std::min (ahead, when (std::max ({ last == sent.end() ? -FOREVER : last->second, c.time - c.near, entered })));
+      hand.ahead = ahead; hand.before = before;
+      Told told { c.group, {} };
+      for (const auto& [line, v] : c.moves) { move (*line, v); told.keys.push_back (line->key); }
+      apply (told);
+      hand.ahead.reset();
+      sent[c.group] = c.time;
+    }
+    if (player) sendOffs (t);
+  };
+  if (player) for (auto h = std::ranges::lower_bound (notes, from, {}, &Hit::start); h != notes.end() && h->start < to; ++h) { until (h->start); on (*h, h->start); } // a note that begins with a change has it already
+  until (to);
 }
-void Rack::leave (double) {}
+void Rack::leave (double at) {
+  if (! player) return;
+  for (auto& o : offs) o.at = std::min (o.at, at);
+  sendOffs (at);
+}
 
 void Rack::advance (int64_t frame) {
   hand.run ((double) frame / ctx.rate + 1e-6);
   ctx.setNow (frame);
+  if (player) player->sweep();
 }
 
-void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, int n) noexcept {
+void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, Stereo* const* apart, int n) noexcept {
   /* A quantum of nothing but zeros is silence, however long the block around it is. */
   const auto give = [] (audio::Inlet& to, const Stereo* x, int at) {
     auto& bus = to.bus();
@@ -172,7 +232,15 @@ void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, i
     std::copy_n (x->l.data() + at, QUANTUM, bus.side (0)); std::copy_n (x->r.data() + at, QUANTUM, bus.side (1));
     bus.silent = false;
   };
+  /* The other way round. What was silent so far is filled up with zeros. */
+  const auto take = [] (Stereo& to, const audio::Bus& bus, int at) {
+    if (bus.silent && to.silent) return;
+    if (to.silent) { std::fill_n (to.l.data(), at, 0.f); std::fill_n (to.r.data(), at, 0.f); to.silent = false; }
+    if (bus.silent) { std::fill_n (to.l.data() + at, QUANTUM, 0.f); std::fill_n (to.r.data() + at, QUANTUM, 0.f); return; }
+    std::copy_n (bus.side (0), QUANTUM, to.l.data() + at); std::copy_n (bus.side (bus.count > 1 ? 1 : 0), QUANTUM, to.r.data() + at);
+  };
   bool silent = true;
+  for (size_t i = 0; i < ways.size(); i++) apart[i]->silent = true;
   for (int at = 0; at < n; at += QUANTUM) {
     ctx.begin();
     give (main, &sound, at);
@@ -181,6 +249,7 @@ void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, i
     const auto& out = tap.pull();
     if (out.silent) { std::fill_n (sound.l.data() + at, QUANTUM, 0.f); std::fill_n (sound.r.data() + at, QUANTUM, 0.f); }
     else { silent = false; std::copy_n (out.side (0), QUANTUM, sound.l.data() + at); std::copy_n (out.side (out.count > 1 ? 1 : 0), QUANTUM, sound.r.data() + at); }
+    for (size_t i = 0; i < ways.size(); i++) if (ways[i]) take (*apart[i], ways[i]->pull(), at);
     ctx.end();
   }
   sound.silent = silent;

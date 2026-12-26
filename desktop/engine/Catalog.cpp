@@ -20,6 +20,7 @@ namespace {
 }
 
 Value Setting::read (const Json& v) const {
+  if (words) return v.is_string() ? Value { 0, v.get<std::string>() } : standard;
   if (! choices.empty()) {
     if (! v.is_primitive() || v.is_null()) return standard;
     auto x = choice (v);
@@ -35,6 +36,18 @@ const Json& Schema::catalog() {
   return all;
 }
 
+Setting Schema::setting (const Json& d) {
+  Setting x;
+  x.id = d.at ("id"); x.label = d.value ("label", ""); x.min = d.value ("min", -1e9); x.max = d.value ("max", 1e9);
+  const auto curve = d.value ("curve", "");
+  x.log = curve == "log"; x.fader = curve == "fader";
+  x.step = d.value ("step", 0.); x.fixed = d.value ("fixed", false); x.hidden = d.value ("hidden", false); x.late = d.value ("late", false);
+  if (const auto options = d.find ("options"); options != d.end()) for (const auto& o : *options) x.choices.push_back (choice (o[0]).text);
+  x.words = d.at ("def").is_string() && x.choices.empty();
+  x.standard = d.at ("def").is_number() && x.choices.empty() ? Value { d.at ("def").get<double>(), {} } : choice (d.at ("def"));
+  return x;
+}
+
 const Schema& Schema::of (const char* part, std::string_view type) {
   static std::mutex lock;
   static std::map<std::string, Schema> all;
@@ -46,11 +59,7 @@ const Schema& Schema::of (const char* part, std::string_view type) {
   const auto found = list.find (std::string (type));
   if (found == list.end()) return s;
   if (const auto settings = found->find ("settings"); settings != found->end()) for (const auto& d : *settings) {
-    Setting x;
-    x.id = d.at ("id"); x.label = d.value ("label", ""); x.min = d.value ("min", 0.); x.max = d.value ("max", 1.); x.log = d.value ("curve", "") == "log";
-    x.step = d.value ("step", 0.); x.fixed = d.value ("fixed", false); x.hidden = d.value ("hidden", false); x.late = d.value ("late", false);
-    if (const auto options = d.find ("options"); options != d.end()) for (const auto& o : *options) x.choices.push_back (choice (o[0]).text);
-    x.standard = d.at ("def").is_number() && x.choices.empty() ? Value { d.at ("def").get<double>(), {} } : choice (d.at ("def"));
+    Setting x = setting (d);
     s.places.emplace (x.id, (int) s.all.size());
     s.all.push_back (std::move (x));
   }
@@ -65,6 +74,13 @@ void Settings::read (const Json& params) {
     const auto& s = schema->all[i];
     const auto it = params.is_object() ? params.find (s.id) : params.end();
     values[i] = params.is_object() && it != params.end() ? s.read (*it) : s.standard;
+  }
+}
+void Settings::take (const Json& params) {
+  if (params.is_object()) for (const auto& [id, v] : params.items()) if (const int i = schema->find (id); i >= 0) {
+    auto s = schema->all[(size_t) i];
+    s.standard = values[(size_t) i];
+    values[(size_t) i] = s.read (v);
   }
 }
 const Value& Settings::at (std::string_view id) const {

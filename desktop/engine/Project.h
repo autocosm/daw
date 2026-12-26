@@ -2,6 +2,7 @@
 /* A project as the engine reads it: tracks with blocks of sound, buses, the master, and what moves through the song.
    It is made from the same JSON as in the Chrome version (Project.toJSON in src/project.js), and mends what is impossible in the same
    way. The JSON itself is kept, with everything the engine does not know yet, so that saving loses nothing. */
+#include "Notes.h"
 #include "Units.h"
 
 #include <nlohmann/json.hpp>
@@ -32,6 +33,7 @@ struct Block {
   double gain = 0, fadeIn = 0, fadeOut = 0, bendIn = 0, bendOut = 0;
   bool mute = false;
   bool frozen = false; // a recording of the track's notes, so the level of its instrument is in it already
+  std::string pad;     // of a single drum, when it goes its own way
 
   double end() const { return start + length; }
   bool plain() const { return gain == 0 && fadeIn == 0 && fadeOut == 0; }
@@ -42,6 +44,9 @@ struct Block {
 };
 
 struct Send { std::string to; double level = -12; bool pre = false; };
+
+/* A way that a drum goes by itself: the bus that it plays into, or one that it sends to. */
+struct DrumWay { std::string pad, to; bool main = false, pre = false; double level = 0, volume = 0; };
 
 struct Effect {
   std::string id, type, key;
@@ -73,8 +78,12 @@ struct Channel : Chain {
   Strip strip;
   std::vector<Send> sends;
   std::vector<Block> blocks;
-  int notes = 0; // how many blocks of notes there are, which no instrument plays yet
-  bool frozen = false;
+  std::vector<NoteBlock> notes;
+  Json source;             // the settings of what plays them, as they are in the file
+  std::vector<DrumWay> ways;
+  std::vector<std::string> away; // the drums that are not heard in the machine
+  bool frozen = false;     // a recording plays in place of the notes
+  std::vector<std::string> files() const; // the sounds that its instrument plays
   bool fx = false; // an effects bus: what is sent there is only heard while one of its effects works, see Bus in src/core.js
   double level = 1; // of an audio track's sound source
 };

@@ -3,9 +3,9 @@
    into it. It is made from a project and a place in the song to play from, and is used once. When the project changes, or plays from
    somewhere else, another one is made and takes its place.
 
-     blocks → what holds it back → effects → pan → fader → what lines it up → mute → the next bus, or the master
+     blocks and notes → what holds it back → effects → pan → fader → what lines it up → mute → the next bus, or the master
 
-   What is made of audio blocks, which are the effects, is in the racks (Rack.h). Everything else is here.
+   What is made of audio blocks, which are the instruments and effects, is in the racks (Rack.h). Everything else is here.
 
    Several threads can work on one block of sound. Each track adds up what comes in in the same order whoever is faster, so the result
    is the same to the last bit with one core or eight. */
@@ -37,7 +37,7 @@ private:
 struct Route {
   struct Way {
     int64_t held = 0, latency = 0, align = 0, arrive = 0; // samples. `latency` is that of the effects
-    std::vector<int64_t> sends;
+    std::vector<int64_t> sends, ways;
     std::vector<std::map<std::string, int64_t>> waits; // for each effect, how long the sound of a track that it reacts to has to wait
   };
   std::vector<Way> channels;
@@ -48,7 +48,7 @@ struct Route {
 
 /* What can be heard, after everybody's mute and solo. */
 struct Gates {
-  struct Gate { bool open = true, wanted = true; std::vector<bool> sends; }; // `wanted`: it comes through to the master
+  struct Gate { bool open = true, wanted = true; std::vector<bool> sends, ways; }; // `wanted`: it comes through to the master
   std::vector<Gate> channels;
   explicit Gates (const Project&);
 };

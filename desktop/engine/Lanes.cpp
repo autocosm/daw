@@ -7,10 +7,10 @@
 namespace daw {
 
 namespace {
-  double position (const Setting& s, double v) { v = std::clamp (v, s.min, s.max); return std::clamp (s.log ? std::log (v / s.min) / std::log (s.max / s.min) : (v - s.min) / (s.max - s.min), 0., 1.); }
+  double position (const Setting& s, double v) { v = std::clamp (v, s.min, s.max); if (s.fader) return 1 - std::sqrt ((s.max - v) / (s.max - s.min)); return std::clamp (s.log ? std::log (v / s.min) / std::log (s.max / s.min) : (v - s.min) / (s.max - s.min), 0., 1.); }
   double valueOf (const Setting& s, double x) {
     x = std::clamp (x, 0., 1.);
-    const double v = s.log ? s.min * std::pow (s.max / s.min, x) : s.min + x * (s.max - s.min);
+    const double v = s.fader ? s.max - (s.max - s.min) * ((1 - x) * (1 - x)) : s.log ? s.min * std::pow (s.max / s.min, x) : s.min + x * (s.max - s.min);
     return s.step != 0 ? whole (v / s.step) * s.step : v;
   }
   /* The last point at or before a time, or -1. */

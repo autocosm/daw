@@ -270,7 +270,7 @@ protected:
 private:
   bool finish (int from);
   SamplePtr sample;
-  bool loop = false, grain = false;
+  bool loop = false, grain = false, begun = false;
   double loopStart = 0, loopEnd = 0, offset = 0, length = 0, at = 0;
 };
 

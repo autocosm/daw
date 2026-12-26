@@ -34,6 +34,8 @@ namespace {
     // for the round that is playing now
     int64_t round = -1, when = 0, offset = 0, length = 0; // samples
     double into = 0, rise = 0, fall = 0; // seconds into the block, and samples that its edges take
+    struct To { Stereo* sound; float gain; };
+    std::vector<To> to {}; // where it plays. The recording of a single drum may go several ways
 
     void place (const Stretch& s, double rate) {
       round = s.round; length = 0;
@@ -89,7 +91,8 @@ namespace {
 
 struct Graph::Node {
   struct Out { Curve level; bool open = false; bool pre = false; Delay hold; Stereo sound; };
-  struct Feed { const Node* node; int send; }; // -1 for all of it, or the number of a send
+  struct Way { Curve level; bool open = false; Delay hold; Stereo raw, sound; }; // of a drum by itself. `raw` is before its level
+  struct Feed { const Stereo* sound; bool sent; }; // `sent`: by way of a send
 
   std::vector<Take> takes;
   std::vector<Feed> feeds;
@@ -101,6 +104,8 @@ struct Graph::Node {
   std::unique_ptr<Rack> rack; // what is made of audio blocks, which holds the sound back by itself. Otherwise `late` does
   Delay late, align;
   std::vector<Out> sends;
+  std::vector<Way> ways;
+  std::vector<Stereo*> apart; // what the rack gives of each of them
   std::vector<const Stereo*> heard; // for the ears of the rack
   Stereo in, aux, out;     // `aux`: what is sent to an effects bus
   bool heeded = false;     // an effect of another strip reacts to this one,
@@ -116,12 +121,15 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
   const auto place = [&] (const std::string& id) { const int b = p.find (id); return b < 0 ? n : (size_t) b; }; // where there is none, it is the master
 
   /* Who plays into whom, and who has to be there: what comes through to the master, and what an effect of those reacts to. */
-  struct Way { size_t from; int send; };
+  struct Way { size_t from; int send, drum; bool sent; }; // the number of a send, or of a drum's way, or -1
   std::vector<std::vector<Way>> into (n + 1);
   for (int kind = 0; kind < 2; kind++) for (size_t i = 0; i < n; i++) {
     const auto& c = p.channels[i];
-    if (kind == 0) { if (gates.channels[i].open) into[place (c.to)].push_back ({ i, -1 }); }
-    else for (size_t k = 0; k < c.sends.size(); k++) if (gates.channels[i].sends[k]) into[place (c.sends[k].to)].push_back ({ i, (int) k });
+    if (kind == 0) { if (gates.channels[i].open) into[place (c.to)].push_back ({ i, -1, -1, false }); }
+    else {
+      for (size_t k = 0; k < c.sends.size(); k++) if (gates.channels[i].sends[k]) into[place (c.sends[k].to)].push_back ({ i, (int) k, -1, true });
+      for (size_t k = 0; k < c.ways.size(); k++) if (gates.channels[i].ways[k]) into[place (c.ways[k].to)].push_back ({ i, -1, (int) k, ! c.ways[k].main });
+    }
   }
   std::vector<bool> needed (n + 1);
   const std::function<void (size_t)> need = [&] (size_t i) {
@@ -132,6 +140,27 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
   };
   need (n);
 
+  /* A sound of the project for an instrument, all of it in one piece. */
+  const inst::Files files = [&] (const std::string& id) -> audio::SamplePtr {
+    static std::mutex lock;
+    static std::map<const Sound*, std::pair<std::weak_ptr<Sound>, std::weak_ptr<const audio::Sample>>> made;
+    const auto it = sounds.find (id);
+    if (it == sounds.end() || ! it->second || it->second->length <= 0) return nullptr;
+    auto& s = *it->second;
+    const std::scoped_lock held (lock);
+    std::erase_if (made, [] (const auto& x) { return x.second.first.expired(); });
+    auto& kept = made[&s];
+    if (auto had = kept.second.lock()) return had;
+    auto out = std::make_shared<audio::Sample>();
+    out->rate = s.rate;
+    for (int c = 0; c < s.sides; c++) {
+      auto& d = out->sides.emplace_back();
+      d.reserve ((size_t) s.length);
+      for (int i = 0; i < s.count(); i++) if (const auto* piece = s.need (i)) d.insert (d.end(), piece->side (c), piece->side (c) + std::min<int64_t> (Sound::SIZE, s.length - (int64_t) i * Sound::SIZE));
+    }
+    kept = { it->second, out };
+    return out;
+  };
   const fx::Clock clock { 60 / p.bpm, LEAD, from };
   for (size_t i = 0; i <= n; i++) {
     auto& x = *nodes.emplace_back (std::make_unique<Node>());
@@ -139,11 +168,11 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
     x.late = Delay (way (i).held + way (i).latency);
     if (! needed[i]) continue;
     const auto& c = chain (i);
-    if (! c.effects.empty()) {
-      auto rack = std::make_unique<Rack> (p, i == n ? -1 : (int) i, rate, way (i).held, clock, [&] (size_t e, const std::string& id) { const auto& w = way (i).waits[e]; const auto it = w.find (id); return it == w.end() ? 0 : it->second; });
+    if (! c.effects.empty() || (i < n && ! p.channels[i].notes.empty() && ! p.channels[i].frozen)) {
+      auto rack = std::make_unique<Rack> (p, i == n ? -1 : (int) i, rate, way (i).held, clock, [&] (size_t e, const std::string& id) { const auto& w = way (i).waits[e]; const auto it = w.find (id); return it == w.end() ? 0 : it->second; }, files);
       if (! rack->idle) { rack->begin (from); built.push_back (rack.get()); x.rack = std::move (rack); }
-      else if (i < n && p.channels[i].fx && ! rack->works()) std::erase_if (into[i], [] (auto& w) { return w.send >= 0; });
-    } else if (i < n && p.channels[i].fx) std::erase_if (into[i], [] (auto& w) { return w.send >= 0; }); // an effects bus gets nothing while its effects do nothing
+      else if (i < n && p.channels[i].fx && ! rack->works()) std::erase_if (into[i], [] (auto& w) { return w.sent; });
+    } else if (i < n && p.channels[i].fx) std::erase_if (into[i], [] (auto& w) { return w.sent; }); // an effects bus gets nothing while its effects do nothing
   }
   auto& master = *nodes.back();
   master.master = true;
@@ -159,6 +188,8 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
     for (const auto& b : c.blocks) if (const auto s = sounds.find (b.fileId); ! b.mute && s != sounds.end() && s->second) {
       const auto some = [&] (auto fn) { return std::ranges::any_of (c.blocks, fn); };
       x.takes.push_back ({ b, s->second, some ([&] (auto& k) { return k.joins (b); }), some ([&] (auto& k) { return b.joins (k); }) });
+      auto& to = x.takes.back().to;
+      if (std::ranges::find (c.away, b.pad) == c.away.end()) to.push_back ({ &x.in, 1 });
       if (s->second->streamed && std::ranges::count (streamed, s->second) == 0) streamed.push_back (s->second);
     }
     for (size_t s = 0; s < c.sends.size(); s++) {
@@ -167,12 +198,23 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
       x.sends.push_back ({ x.moves.sends[s], open, c.sends[s].pre, Delay (way (i).sends[s]), {} });
       x.sends.back().sound.size (open ? maxBlock : 0);
     }
+    for (size_t w = 0; w < c.ways.size(); w++) {
+      const auto to = place (c.ways[w].to);
+      const bool open = needed[to] && std::ranges::any_of (into[to], [&] (auto& k) { return k.from == i && k.drum == (int) w; });
+      x.ways.push_back ({ x.moves.ways[w], open, Delay (way (i).ways[w]), {}, {} });
+      x.ways.back().raw.size (maxBlock); x.ways.back().sound.size (open ? maxBlock : 0);
+    }
+    for (size_t w = 0; w < c.ways.size(); w++) {
+      x.apart.push_back (&x.ways[w].raw);
+      for (auto& t : x.takes) if (t.block.pad == c.ways[w].pad) t.to.push_back ({ &x.ways[w].raw, c.ways[w].pre ? (float) (1 / std::max (.001, x.moves.volumes[w])) : 1 }); // its volume is in the recording
+    }
   }
 
   /* Whoever needs something comes after it. */
   const auto after = [&] (Node& first, Node& second) { if (std::ranges::find (first.next, &second) == first.next.end()) { first.next.push_back (&second); second.comers++; } };
   for (size_t to = 0; to <= n; to++) if (needed[to]) for (const auto& w : into[to]) {
-    nodes[to]->feeds.push_back ({ nodes[w.from].get(), w.send });
+    auto& x = *nodes[w.from];
+    nodes[to]->feeds.push_back ({ w.send >= 0 ? &x.sends[(size_t) w.send].sound : w.drum >= 0 ? &x.ways[(size_t) w.drum].sound : &x.out, w.sent });
     after (*nodes[w.from], *nodes[to]);
   }
   const std::function<bool (const Node&, const Node&)> reaches = [&] (const Node& a, const Node& b) { return std::ranges::any_of (a.next, [&] (const Node* x) { return x == &b || reaches (*x, b); }); };
@@ -234,13 +276,17 @@ void Graph::play (Node& x, const Stretch& s) noexcept {
       if (steady) { if (x.level[0] != 1) mix::scale (gain, x.level[0], n); }
       else mix::scale (gain, x.level.data() + (to - s.at), n);
     }
-    if (x.in.silent) { std::fill_n (x.in.l.data(), size, 0.f); std::fill_n (x.in.r.data(), size, 0.f); x.in.silent = false; }
+    for (auto& out : take.to) if (auto& s_ = *out.sound; s_.silent) { std::fill_n (s_.l.data(), size, 0.f); std::fill_n (s_.r.data(), size, 0.f); s_.silent = false; }
     for (int i = 0; i < n; ) {
       const int64_t from = take.offset + a + i;
       const int piece = (int) (from >> Sound::BITS), in = (int) (from & (Sound::SIZE - 1)), run = std::min (n - i, Sound::SIZE - in);
       if (const auto* data = wait ? take.sound->need (piece) : take.sound->at (piece)) {
-        mix::add (x.in.l.data() + to + i, data->side (0) + in, gain + i, run);
-        mix::add (x.in.r.data() + to + i, data->side (take.sound->sides - 1) + in, gain + i, run);
+        float had = 1;
+        for (const auto& out : take.to) {
+          if (out.gain != had) { mix::scale (gain + i, out.gain / had, run); had = out.gain; }
+          mix::add (out.sound->l.data() + to + i, data->side (0) + in, gain + i, run);
+          mix::add (out.sound->r.data() + to + i, data->side (take.sound->sides - 1) + in, gain + i, run);
+        }
       } else missed.fetch_add (1, std::memory_order_relaxed);
       i += run;
     }
@@ -250,9 +296,10 @@ void Graph::play (Node& x, const Stretch& s) noexcept {
 void Graph::render (Node& x) noexcept {
   const int jump = (int) (JUMP * rate);
   x.in.silent = x.aux.silent = true;
+  for (auto& w : x.ways) w.raw.silent = true;
   for (int i = 0; i < count; i++) play (x, stretches[i]);
-  for (const auto& f : x.feeds) (f.send < 0 || ! x.rack ? x.in : x.aux).add (f.send < 0 ? f.node->out : f.node->sends[(size_t) f.send].sound, size);
-  if (x.rack) x.rack->run (x.in, &x.aux, x.heard.data(), size); else x.late.run (x.in, size);
+  for (const auto& f : x.feeds) (f.sent && x.rack ? x.aux : x.in).add (*f.sound, size);
+  if (x.rack) x.rack->run (x.in, &x.aux, x.heard.data(), x.apart.data(), size); else x.late.run (x.in, size);
   if (x.heeded) { x.tap.silent = true; x.tap.add (x.in, size); }
 
   /* Multiplies one or both sides by a gain that may move. With `add` it comes on top of what is there. */
@@ -289,6 +336,11 @@ void Graph::render (Node& x) noexcept {
   for (auto& s : x.sends) if (s.pre) send (s);
   if (! silent) turn (x.moves.fader, { { l, l }, { r, r } });
   for (auto& s : x.sends) if (! s.pre) send (s);
+  for (auto& w : x.ways) if (w.open) {
+    w.sound.silent = w.raw.silent;
+    if (! w.raw.silent) turn (w.level, { { w.raw.l.data(), w.sound.l.data() }, { w.raw.r.data(), w.sound.r.data() } });
+    w.hold.run (w.sound, size);
+  }
   x.align.run (x.out, size);
   if (! x.passes) x.out.silent = true;
 }
