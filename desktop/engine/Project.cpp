@@ -1,4 +1,5 @@
 #include "Project.h"
+#include "Upgrade.h"
 
 #include <algorithm>
 #include <functional>
@@ -53,7 +54,7 @@ namespace {
   }
 
   void effectsFrom (Chain& c, const Json& list) {
-    for (const auto& d : list) if (d.is_object())
+    for (const auto& saved : list) for (const auto& d : upgraded (saved)) if (d.is_object())
       c.effects.push_back ({ text (d, "id"), text (d, "type"), text (d, "key"), flag (d, "on", true), d });
   }
 
@@ -71,7 +72,8 @@ namespace {
   void lanesFrom (Chain& c, const Channel* strip, const Json& list) {
     if (! list.is_array()) return;
     for (const auto& d : list) {
-      const auto id = d.is_object() ? text (d, "id") : std::string();
+      auto id = d.is_object() ? text (d, "id") : std::string();
+      if (id.starts_with ("fx.")) for (const auto& e : c.effects) if (const auto begins = "fx." + e.id + "."; id.starts_with (begins)) id = begins + renamed (e.data, id.substr (begins.size()));
       const Knob* knob = knobOf (strip, id);
       if ((id.starts_with ("fx.") || (strip && id.starts_with ("snd."))) && at (d, "points").is_array()) c.motions.push_back ({ id, at (d, "points") });
       const Json& points = at (d, "points");

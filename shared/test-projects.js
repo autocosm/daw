@@ -298,6 +298,20 @@ const tests = () => {
       {program: 48, regions: [{wave: 1, root: 60, loop: [2000, 8000], art: [[FIX, ATTACK, -3000], [FIX, HOLD, -3600], [FIX, DECAY, 0], [FIX, SUSTAIN, 800], [FIX, RELEASE, -1200], [LFO, PITCH, 30], [FIX, RATE_, -700], [FIX, WAIT, -2400], [VIB, PITCH, 10], [FIX, CUTOFF, 7000], [EG, CUTOFF, 2400], [EG, PITCH, -100], [FIX, ATTACK2, -1200], [FIX, DECAY2, 1200], [FIX, SUSTAIN2, 400]]}]},
       {drum: true, regions: [{keys: [36, 36], wave: 0, root: 84}, {keys: [38, 38], wave: 3, root: 38, art: [[FIX, PAN, -300]]}, {keys: [42, 42], wave: 2, root: 42, art: [[FIX, DECAY, -3600], [FIX, SUSTAIN, 0]]}, {keys: [46, 46], wave: 2, root: 40}]}]));
 
+  /* What older versions of the Chrome app have saved. */
+  const band = (type, freq, gain, more) => ({type, freq, gain, q: type === 'bell' ? 1.4 : .8, slope: 24, duck: 0, on: true, ...more}), old = (id, bands, more) => ({id, type: 'eq', on: true, gain: 2, preset: '', bands, ...more});
+  const thirds = (id, more) => ({id, type: 'width', on: true, key: '', preset: 'Wide', params: {low: .2, mid: 1.4, high: 1.8, lowSplit: 180, highSplit: 4200, all: 1.1, ...more}});
+  add('older', 'Settings as they were saved before EQ bands had fixed kinds, before the Width effect had four bands, and before pan had two sides or tracks several instruments.', three,
+    {...project('older', [
+      channel('Eight of any kind', [clip('a', 0, 4)], {effects: [old('q1', [band('bell', 90, 5), band('lowcut', 60, 0), band('bell', 300, -6), band('highshelf', 7000, 4), band('bell', 900, 3), band('bell', 2500, -4), band('notch', 4000, 0), band('bell', 6000, 6)])]}),
+      channel('Left and right', [clip('b', 0, 4)], {strip: {volume: -9}, effects: [old('q2', [band('bell', 200, 6, {place: 'left'}), band('bell', 260, -6, {place: 'right'}), band('bell', 1000, 5, {place: 'mid'}), band('bell', 3000, 8, {place: 'side'}), band('lowcut', 80, 0, {place: 'left'}), band('lowcut', 200, 0, {place: 'side'}), band('bell', 5000, 0), band('highcut', 9000, 0)])]}),
+      channel('Listens', [clip('c', 0, 4)], {strip: {volume: -6}, effects: [old('q3', [band('bell', 400, 0, {duck: 10}), band('bell', 1500, 3), band('highshelf', 5000, 0, {duck: 6, threshold: -20})], {key: 'Hits', ducking: {threshold: -40, attack: .01, release: .2}})]}),
+      channel('Hits', [clip('hits', 0, 4)], {strip: {volume: -12}}),
+      channel('Wide', [clip('a', 0, 4)], {strip: {volume: -9}, effects: [thirds('w1'), thirds('w2', {all: .8})], lanes: [{id: 'fx.w2.low', points: [[0, 0], [2, 2]]}, {id: 'fx.w2.highSplit', points: [[1, 3000], [3, 9000]]}]}),
+      {...channel('Spread', [clip('b', 0, 4)]), strip: {volume: -20, spread: .4, mute: false, solo: false}},
+      {...player('One instrument', 'midi', {params: {program: 4, octave: 1, tune: 0, vibrato: 0, attack: 0, release: 1, tone: 6000, level: .7}, preset: 'Electric piano 1'}, up(6, 3, 48, .5)), lanes: undefined}]), version: 3},
+    [effects]);
+
   return list;
 };
 

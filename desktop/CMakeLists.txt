@@ -64,7 +64,7 @@ add_library(daw_engine STATIC
   engine/instruments/Additive.cpp engine/instruments/Cables.cpp engine/instruments/Calm.cpp engine/instruments/Dls.cpp engine/instruments/Drums.cpp engine/instruments/Instrument.cpp engine/instruments/Keys.cpp
   engine/instruments/Midi.cpp engine/instruments/Synth.cpp engine/instruments/Tone.cpp engine/instruments/Waveform.cpp
   engine/Automation.cpp engine/Catalog.cpp engine/Crew.cpp engine/Curve.cpp engine/Graph.cpp engine/Lanes.cpp engine/Limiter.cpp engine/Names.cpp engine/Notes.cpp engine/Player.cpp
-  engine/Project.cpp engine/ProjectFile.cpp engine/Rack.cpp engine/Render.cpp engine/Route.cpp engine/Show.cpp engine/Sounds.cpp)
+  engine/Project.cpp engine/ProjectFile.cpp engine/Rack.cpp engine/Render.cpp engine/Route.cpp engine/Show.cpp engine/Sounds.cpp engine/Upgrade.cpp)
 if(NOT MSVC)
   target_compile_options(daw_engine PUBLIC -ffp-contract=off) # no a * b + c in one step, which rounds once and not twice, and only where the compiler sees fit
 endif()
