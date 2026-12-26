@@ -29,9 +29,6 @@ const chord = (seconds, notes, {rate = RATE, sides = 2, level = .4} = {}) => {
 };
 /* The same with silence in front. */
 const after = (silence, sound) => ({...sound, sides: sound.sides.map(d => { const lead = Math.round(silence * sound.rate), out = new Float32Array(lead + d.length); out.set(d, lead); return out; })});
-/* The same with silence at the end. The Chrome version plays the last moment of a stereo sound in mono on a track that is held back,
-   since a DelayNode turns what is still in it into mono as soon as nothing comes in. The desktop version does not. */
-const before = (silence, sound) => ({...sound, sides: sound.sides.map(d => { const out = new Float32Array(d.length + Math.round(silence * sound.rate)); out.set(d); return out; })});
 
 /* WAV bytes. `bits` is 8, 16, 24 or 32, which is floating point. */
 const wav = ({rate, sides}, bits = 24) => {
@@ -151,7 +148,7 @@ const tests = () => {
     project('depths', [8, 16, 24, 32].map((bits, i) => channel(`${bits} bits`, [clip('b' + bits, i, .8)]))));
 
   add('late', 'Tracks that are late, because of an equalizer with linear phase, line up with the others again. One of them goes over two buses.',
-    [sound('a', before(.9, noise(1.1, 60))), sound('b', before(.9, noise(1.1, 61)))], // quiet at the end: see `before`
+    [sound('a', noise(1.1, 60)), sound('b', noise(1.1, 61))],
     project('late', [channel('Late', [clip('a', .1, 1.5)], {effects: [flat('e1', 'medium')], sends: [{to: 'two', level: -6, pre: false}]}), channel('Later', [clip('b', .1, 1.5)], {to: 'one', effects: [flat('e2', 'low'), flat('e3', 'high')]}), channel('Not late', [clip('a', .1, 1.5)], {strip: {volume: -3}, sends: [{to: 'one', level: -3, pre: true}]})],
       {buses: [bus('one', {to: 'two', effects: [flat('e4', 'low')]}), bus('two')], master: {effects: [flat('e5', 'low')]}}));
 
@@ -162,4 +159,4 @@ const tests = () => {
   return list;
 };
 
-module.exports = {tests, random, noise, chord, after, before, wav, sound, clip, channel, bus, project, flat, RATE, EXACT};
+module.exports = {tests, random, noise, chord, after, wav, sound, clip, channel, bus, project, flat, RATE, EXACT};

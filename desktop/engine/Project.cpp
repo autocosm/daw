@@ -206,14 +206,21 @@ int Project::find (std::string_view id) const {
 }
 
 std::vector<std::string> Project::missing() const {
+  static const std::map<std::string, std::string> names { { "eq", "EQ" }, { "graphic", "Graphic EQ" }, { "gain", "Gain Stage" }, { "width", "Width" }, { "compressor", "Compressor" }, { "multiband", "Multiband" },
+    { "maximizer", "Maximizer" }, { "reverb", "Reverb" }, { "saturation", "Saturation" }, { "distortion", "Distortion" }, { "phaser", "Phaser" }, { "flanger", "Flanger" }, { "chorus", "Chorus" }, { "delay", "Delay" },
+    { "ring", "Ring Modulator" }, { "rotary", "Rotary" }, { "space", "Advanced Reverb" }, { "phase", "Phase Control" } };
   std::vector<std::string> out;
   std::map<std::string, int> effects;
+  std::string silent, past;
+  const auto count = [&] (const std::vector<Effect>& list) { for (const auto& e : list) if (! e.idle()) effects[names.count (e.type) ? names.at (e.type) : e.type]++; };
   for (const auto& c : channels) {
-    if (c.notes && ! c.frozen) out.push_back (c.name + " plays notes, and there are no instruments yet, so they are silent.");
-    for (const auto& e : c.effects) if (! e.idle()) effects[e.type]++;
+    if (c.notes && ! c.frozen) silent += (silent.empty() ? "" : ", ") + c.name;
+    count (c.effects);
   }
-  for (const auto& e : master.effects) if (! e.idle()) effects[e.type]++;
-  for (const auto& [type, n] : effects) out.push_back ("There is no " + type + " effect yet, so the sound goes past " + (n > 1 ? "all " + std::to_string (n) + " of them." : "it."));
+  count (master.effects);
+  for (const auto& [effect, n] : effects) past += (past.empty() ? "" : ", ") + effect + (n > 1 ? " (" + std::to_string (n) + ")" : "");
+  if (! silent.empty()) out.push_back ("Silent, since instruments come later: " + silent + ".");
+  if (! past.empty()) out.push_back ("Not heard, since effects come later: " + past + ".");
   return out;
 }
 

@@ -59,7 +59,6 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 
 - **16-bit and 8-bit files.** Chrome makes the positive half of a wave louder by 1/32768 than the negative half. Here both are the same.
 - **Automation at the end of an export.** Chrome leaves out a change that falls on the last moment.
-- **The end of a stereo sound on a track that is held back** to line up with a slow effect elsewhere. In Chrome, its last fraction of a second turns mono.
 - **MP3 files.** The last 20 ms of some differ a little, since another decoder reads them. M4A files open only on a Mac so far, which comes with a decoder for them.
 
 `daw-render --like-chrome` does the first two as Chrome does. The tests use it.
