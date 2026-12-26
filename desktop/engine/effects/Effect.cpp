@@ -13,13 +13,14 @@ Effect::Effect (Hand& h, const daw::Effect& saved)
   wet.connect (output);
 }
 
-void Effect::start (const daw::Effect& saved, Moved m) {
-  moved = std::move (m);
+void Effect::start (const daw::Effect& saved, Moved m, const Clock& c, Walk w) {
+  moved = std::move (m); walk = std::move (w); clock = c;
   key = saved.key;
   on = saved.on;
   read (saved.data);
   apply();
   settle();
+  follow (c);
 }
 
 void Effect::move (std::string_view k, Value v) { if (k == "on") on = v.number != 0; }
@@ -48,14 +49,15 @@ void Effect::listen (const std::function<Node* (const std::string&)>& tap) {
   keyed();
 }
 
-std::unique_ptr<Effect> make (Hand& hand, const daw::Effect& saved, Moved moved) {
+std::unique_ptr<Effect> make (Hand& hand, const daw::Effect& saved, const Clock& clock, Moved moved, Walk walk) {
   using Maker = std::unique_ptr<Effect> (*) (Hand&, const daw::Effect&);
   static const std::map<std::string, Maker, std::less<>> kinds {
-    { "eq", makeEq }, { "compressor", makeCompressor }, { "gain", makeGain }, { "graphic", makeGraphic }, { "reverb", makeReverb }, { "saturation", makeSaturation } };
+    { "eq", makeEq }, { "compressor", makeCompressor }, { "gain", makeGain }, { "graphic", makeGraphic }, { "reverb", makeReverb }, { "saturation", makeSaturation },
+    { "distortion", makeDistortion }, { "phaser", makePhaser }, { "flanger", makeFlanger }, { "chorus", makeChorus }, { "delay", makeDelay }, { "ring", makeRing }, { "rotary", makeRotary } };
   const auto kind = kinds.find (saved.type);
   if (kind == kinds.end()) return nullptr;
   auto e = kind->second (hand, saved);
-  e->start (saved, std::move (moved));
+  e->start (saved, std::move (moved), clock, std::move (walk));
   return e;
 }
 

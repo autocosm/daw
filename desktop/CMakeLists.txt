@@ -58,8 +58,9 @@ set_target_properties(daw_data PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(daw_engine STATIC
   engine/audio/Blocks.cpp engine/audio/Fft.cpp engine/audio/Node.cpp engine/audio/Param.cpp
-  engine/effects/Compressor.cpp engine/effects/Effect.cpp engine/effects/Eq.cpp engine/effects/GainStage.cpp engine/effects/Graphic.cpp
-  engine/effects/Hand.cpp engine/effects/Parts.cpp engine/effects/Reverb.cpp engine/effects/Saturation.cpp
+  engine/effects/Compressor.cpp engine/effects/Delay.cpp engine/effects/Distortion.cpp engine/effects/Effect.cpp engine/effects/Eq.cpp engine/effects/GainStage.cpp engine/effects/Graphic.cpp
+  engine/effects/Hand.cpp engine/effects/Modulation.cpp engine/effects/Parts.cpp engine/effects/Reverb.cpp engine/effects/Ring.cpp engine/effects/Rotary.cpp
+  engine/effects/Saturation.cpp
   engine/Automation.cpp engine/Catalog.cpp engine/Crew.cpp engine/Curve.cpp engine/Graph.cpp engine/Names.cpp engine/Player.cpp
   engine/Project.cpp engine/ProjectFile.cpp engine/Render.cpp engine/Route.cpp engine/Sounds.cpp)
 if(NOT MSVC)

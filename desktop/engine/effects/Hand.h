@@ -16,6 +16,9 @@ public:
   std::optional<double> ahead; // seconds on the clock of `ctx`,
   double before = 0;           // and when the change before that was
 
+  /* Where the song is at a time on the clock, or nothing while it stands still. */
+  std::function<std::optional<double> (double)> songTime = [] (double) { return std::optional<double>(); };
+
   double now() const { return ahead ? *ahead : ctx.now(); }
   /* Moves a setting: at once and softly, or under automation in a straight line from the last change. */
   void aim (audio::Param&, double value, double soft = .012);

@@ -19,23 +19,30 @@ namespace daw::fx {
 using Moved = std::optional<std::set<std::string, std::less<>>>;
 
 /* Where the song is, for what goes with it: at the time `t0` of the clock it is at `pos` seconds. `beat` is a quarter note in seconds. */
-struct Clock { double beat = .5, t0 = 0, pos = 0; };
+struct Clock { double beat = .5, t0 = 0, pos = 0; bool operator== (const Clock&) const = default; };
+
+/* Goes through the song up to a time in small steps: calls back with the settings at each, and the seconds that it lasts. The last is where
+   it arrives and lasts no time. For what depends on all that came before, such as how often a wave has gone round (Lanes.walk). */
+using Walk = std::function<void (double until, const std::function<void (const Settings&, double)>& step)>;
 
 class Effect {
 public:
   Effect (Hand&, const daw::Effect& saved);
   virtual ~Effect() = default;
 
-  /* Reads its settings from the project and begins. `moved` comes with it, since it decides what has to be there. */
-  void start (const daw::Effect& saved, Moved moved);
+  /* Reads its settings from the project and begins. The rest comes with it, since it decides what has to be there: what moves, and where
+     the song is. `walk` is only there when automation moves something of `pace`. */
+  void start (const daw::Effect& saved, Moved moved, const Clock& clock, Walk walk);
+  /* The settings that decide how fast its waves go. */
+  virtual std::vector<std::string_view> pace() const { return {}; }
   /* Moves a setting, as a lane does. `apply` and `settle` come after the last one. */
   virtual void move (std::string_view key, Value v);
   virtual void apply() {}
   virtual void settle();
   /* Gives it the sound of another track by its id, or nullptr. */
   virtual void listen (const std::function<Node* (const std::string&)>& tap);
-  /* Playing begins somewhere, or the tempo is another. */
-  virtual void follow (const Clock&) {}
+  /* Playing begins somewhere else. */
+  virtual void follow (const Clock& c) { clock = c; }
 
   virtual bool active() const { return on; }        // whether it changes the sound at all
   virtual double tail() const { return .05; }       // seconds that it sounds on after its input ends
@@ -69,6 +76,8 @@ protected:
   std::vector<Node*> ends; // what plays into `meets` besides `dry`
   Node* meets = &output;
   Moved moved;
+  Clock clock;
+  Walk walk;
   const double held;
   const double born;
   std::string key;
@@ -91,6 +100,6 @@ protected:
 };
 
 /* A new effect of the project, or nullptr if there is none of its type. */
-std::unique_ptr<Effect> make (Hand&, const daw::Effect& saved, Moved moved = {});
+std::unique_ptr<Effect> make (Hand&, const daw::Effect& saved, const Clock& = {}, Moved moved = {}, Walk walk = {});
 
 } // namespace daw::fx
