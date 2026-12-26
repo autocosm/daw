@@ -1,9 +1,11 @@
 #include "Sounds.h"
 #include "Units.h"
+#include "WindowsDecoder.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <numbers>
 #include <numeric>
@@ -25,6 +27,7 @@ void Source::read (float* const* out, int64_t start, int n) {
 
 namespace {
   std::runtime_error unreadable (const juce::File& f) { return std::runtime_error (f.getFileName().toStdString() + " could not be read as audio."); }
+  std::runtime_error noRoom (const juce::File& f) { return std::runtime_error ("There is no room to unpack " + f.getFileName().toStdString() + "."); }
 
   /* A sound file as it is. */
   class FileSource : public Source {
@@ -254,32 +257,116 @@ namespace {
     return m;
   }
 
-  /* Writes a packed sound out in full, since formats such as MP3 cannot be read from the middle to the exact sample. */
-  juce::File unpacked (const juce::File& file, juce::AudioFormatReader& reader, const Mp3& cut, const juce::File& cache) {
-    const auto to = cache.getChildFile (juce::String::toHexString ((file.getFullPathName() + file.getLastModificationTime().toString (true, true)).hashCode64()) + ".wav");
+  /* Where a packed sound is written out in full, since formats such as MP3 cannot be read from the middle to the exact sample. `write` gets a
+     file to fill, and is not asked if that has been done before. */
+  juce::File unpacked (const juce::File& file, const juce::File& cache, const std::function<void (const juce::File&)>& write) {
+    const auto to = cache.getChildFile (juce::String::toHexString ((file.getFullPathName() + " " + juce::String (file.getLastModificationTime().toMilliseconds()) + " " + juce::String (file.getSize())).hashCode64()) + ".wav");
     if (to.existsAsFile()) return to;
     const auto part = to.withFileExtension ("part");
     cache.createDirectory(); part.deleteFile();
-    {
-      std::unique_ptr<juce::OutputStream> out = part.createOutputStream();
-      if (! out) throw std::runtime_error ("There is no room to unpack " + file.getFileName().toStdString() + ".");
-      const auto options = juce::AudioFormatWriterOptions().withSampleRate (reader.sampleRate).withNumChannels ((int) std::min (2u, reader.numChannels)).withBitsPerSample (32)
-                                                           .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint);
-      const auto writer = juce::WavAudioFormat().createWriterFor (out, options);
-      const int64_t all = cut.is ? cut.skip + cut.length : reader.lengthInSamples;
-      if (cut.is) reader.lengthInSamples = all; // its own is a guess
-      juce::AudioBuffer<float> some ((int) std::min (2u, reader.numChannels), 1 << 14);
-      bool fine = writer != nullptr;
-      for (int64_t at = 0; fine && at < all; at += some.getNumSamples()) { // from the very start, since only that is exact
-        const int n = (int) std::min<int64_t> (some.getNumSamples(), all - at), skip = (int) std::clamp<int64_t> (cut.skip - at, 0, n);
-        reader.read (some.getArrayOfWritePointers(), some.getNumChannels(), at, n);
-        const float* from[2] { some.getReadPointer (0, skip), some.getReadPointer (some.getNumChannels() - 1, skip) };
-        if (n > skip) fine = writer->writeFromFloatArrays (from, some.getNumChannels(), n - skip);
-      }
-      if (! fine) throw std::runtime_error ("There is no room to unpack " + file.getFileName().toStdString() + ".");
-    }
-    if (! part.moveFileTo (to)) throw std::runtime_error ("There is no room to unpack " + file.getFileName().toStdString() + ".");
+    try { write (part); } catch (...) { part.deleteFile(); throw; }
+    if (! part.moveFileTo (to)) throw noRoom (file);
     return to;
+  }
+  std::unique_ptr<juce::AudioFormatWriter> plain (const juce::File& to, double rate, int sides) {
+    std::unique_ptr<juce::OutputStream> out = to.createOutputStream();
+    if (! out) return {};
+    return juce::WavAudioFormat().createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (sides).withBitsPerSample (32).withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+  }
+  void unpack (const juce::File& file, juce::AudioFormatReader& reader, const Mp3& cut, const juce::File& to) {
+    const int sides = (int) std::min (2u, reader.numChannels);
+    const auto writer = plain (to, reader.sampleRate, sides);
+    const int64_t all = cut.is ? cut.skip + cut.length : reader.lengthInSamples;
+    if (cut.is) reader.lengthInSamples = all; // its own is a guess
+    juce::AudioBuffer<float> some (sides, 1 << 14);
+    bool fine = writer != nullptr;
+    for (int64_t at = 0; fine && at < all; at += some.getNumSamples()) { // from the very start, since only that is exact
+      const int n = (int) std::min<int64_t> (some.getNumSamples(), all - at), skip = (int) std::clamp<int64_t> (cut.skip - at, 0, n);
+      reader.read (some.getArrayOfWritePointers(), sides, at, n);
+      const float* from[2] { some.getReadPointer (0, skip), some.getReadPointer (sides - 1, skip) };
+      if (n > skip) fine = writer->writeFromFloatArrays (from, sides, n - skip);
+    }
+    if (! fine) throw noRoom (file);
+  }
+
+  /* An M4A, or something else in the same kind of box. JUCE reads it on a Mac only, with what the system has. */
+  bool isM4a (const juce::File& f) { juce::FileInputStream in (f); char head[8] {}; return in.openedOk() && in.read (head, 8) == 8 && std::memcmp (head + 4, "ftyp", 4) == 0; }
+  /* Its encoder adds silence at the start, and fills up the last packet. The file says how much of what is in it to play, and at how many units a
+     second it counts. Without that, `length` is 0. */
+  struct Boxes { double skip = 0, length = 0; };
+  Boxes boxesOf (const juce::File& f) {
+    juce::FileInputStream in (f);
+    if (! in.openedOk()) return {};
+    double movie = 0, scale = 0, media = 0, from = -1, span = 0;
+    int tracks = 0;
+    const std::function<void (int64_t, int64_t, int)> walk = [&] (int64_t at, int64_t end, int deep) {
+      while (at + 8 <= end && in.setPosition (at)) {
+        int64_t size = (uint32_t) in.readIntBigEndian(), head = 8;
+        char kind[5] {}; in.read (kind, 4);
+        const std::string_view is (kind);
+        if (size == 1) { size = in.readInt64BigEndian(); head = 16; } else if (size == 0) size = end - at;
+        if (size < head || size > end - at) return;
+        if (is == "trak") ++tracks;
+        const bool first = tracks == 1;
+        const int version = is == "mvhd" || is == "mdhd" || is == "elst" ? in.readIntBigEndian() >> 24 : 0;
+        const auto number = [&] { return version == 1 ? (double) in.readInt64BigEndian() : (double) (uint32_t) in.readIntBigEndian(); };
+        if (is == "mvhd") { number(); number(); movie = (uint32_t) in.readIntBigEndian(); }
+        else if (is == "mdhd" && first) { number(); number(); scale = (uint32_t) in.readIntBigEndian(); media = number(); }
+        else if (is == "elst" && first) { if (in.readIntBigEndian() == 1) { span = number(); from = version == 1 ? (double) in.readInt64BigEndian() : (double) in.readIntBigEndian(); } }
+        else if (deep < 4 && (is == "moov" || is == "trak" || is == "mdia" || is == "edts")) walk (at + head, at + size, deep + 1);
+        at += size;
+      }
+    };
+    walk (0, in.getTotalLength(), 0);
+    if (movie <= 0 || scale <= 0 || from < 0 || span <= 0) return {};
+    const double rest = (media - from) / scale, said = span / movie; // the second is often in thousandths of a second, and the first exact
+    return { from / scale, std::abs (rest - said) <= 1.5 / movie ? rest : said };
+  }
+
+  /* Writes the sound into a WAV file. True if the silence at the start may still be in it. */
+ #if JUCE_WINDOWS
+  bool decode (const juce::File& file, const juce::File& to) {
+    std::unique_ptr<juce::AudioFormatWriter> writer;
+    std::vector<float> side[2];
+    int sides = 0;
+    bool room = true;
+    const bool fine = decodeWithWindows (file.getFullPathName().toWideCharPointer(), [&] (int n, double rate) { sides = n; writer = plain (to, rate, std::min (2, n)); return room = writer != nullptr; }, [&] (const float* x, int n) {
+      const float* from[2] {};
+      for (int c = 0; c < std::min (2, sides); c++) { side[c].resize ((size_t) n); for (int i = 0; i < n; i++) side[c][(size_t) i] = x[i * sides + c]; from[c] = side[c].data(); }
+      return room = n == 0 || writer->writeFromFloatArrays (from, std::min (2, sides), n);
+    });
+    writer.reset();
+    if (! room) throw noRoom (file);
+    if (! fine) throw unreadable (file);
+    return true;
+  }
+ #elif JUCE_LINUX
+  bool decode (const juce::File& file, const juce::File& to) {
+    const auto ways = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("PATH", "/usr/bin:/bin"), ":", {});
+    if (! std::any_of (ways.begin(), ways.end(), [] (const juce::String& p) { return juce::File::isAbsolutePath (p) && juce::File (p).getChildFile ("ffmpeg").existsAsFile(); }))
+      throw std::runtime_error (file.getFileName().toStdString() + " could not be read. To open M4A files, install ffmpeg on this computer first.");
+    juce::ChildProcess it;
+    if (! it.start (juce::StringArray { "ffmpeg", "-v", "error", "-nostdin", "-y", "-i", "file:" + file.getFullPathName(), "-map", "0:a:0", "-c:a", "pcm_f32le", "-f", "wav", "file:" + to.getFullPathName() })) throw unreadable (file);
+    it.readAllProcessOutput(); // which waits for its end
+    if (it.getExitCode() != 0) throw unreadable (file);
+    return false;
+  }
+ #else
+  bool decode (const juce::File& file, const juce::File&) { throw unreadable (file); }
+ #endif
+  void unpackM4a (const juce::File& file, const juce::File& to) {
+    const juce::TemporaryFile raw (to);
+    const bool whole = decode (file, raw.getFile());
+    const std::unique_ptr<juce::AudioFormatReader> reader (juce::WavAudioFormat().createReaderFor (raw.getFile().createInputStream().release(), true));
+    if (! reader || reader->sampleRate <= 0 || reader->numChannels < 1) throw unreadable (file);
+    const auto [skip, length] = boxesOf (file);
+    Mp3 cut { true, 0, reader->lengthInSamples };
+    if (length > 0) {
+      const auto a = (int64_t) std::llround (skip * reader->sampleRate), n = (int64_t) std::llround (length * reader->sampleRate);
+      if (whole && reader->lengthInSamples >= a + n) cut.skip = a;
+      cut.length = std::min<int64_t> (n, reader->lengthInSamples - cut.skip);
+    }
+    unpack (file, *reader, cut, to);
   }
 }
 
@@ -301,11 +388,12 @@ std::unique_ptr<Source> openFile (const juce::File& file, const Reading& how) {
     if (cut.is) packed = true;
     else if (reader) for (auto* f : formats()) if (f->getFormatName() == reader->getFormatName()) packed = f->isCompressed() && ! reader->getFormatName().containsIgnoreCase ("FLAC");
   }
-  if (! reader || reader->sampleRate <= 0 || reader->numChannels < 1) throw unreadable (file);
-  if (packed) {
-    const auto plain = unpacked (file, *reader, cut, how.cache);
+  const bool foreign = ! reader && isM4a (file);
+  if (! foreign && (! reader || reader->sampleRate <= 0 || reader->numChannels < 1)) throw unreadable (file);
+  if (foreign || packed) {
+    const auto whole = unpacked (file, how.cache, [&] (const juce::File& to) { if (foreign) unpackM4a (file, to); else unpack (file, *reader, cut, to); });
     const std::lock_guard lock (one);
-    reader.reset (formats().createReaderFor (plain));
+    reader.reset (formats().createReaderFor (whole));
     if (! reader) throw unreadable (file);
   }
   return std::make_unique<FileSource> (std::move (reader), how.likeChrome);

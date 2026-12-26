@@ -60,7 +60,7 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_26.6.app && xcodebuild -version && (command -v ninja || brew install ninja)
       - name: Install what JUCE needs
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ninja-build xvfb jackd2 libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev libgl1-mesa-dev
+        run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ninja-build ffmpeg xvfb jackd2 libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev libgl1-mesa-dev
 
       - name: Configure
         run: cmake -S desktop -B build ${{ matrix.generator && format('-G {0}', matrix.generator) }} ${{ matrix.options }} -DCMAKE_BUILD_TYPE=Release

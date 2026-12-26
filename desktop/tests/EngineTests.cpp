@@ -499,11 +499,11 @@ namespace {
       const auto tone = [] (int64_t i) { const double t = (double) i / RATE; return i < 0 || t >= 1 ? 0.f : .5f * (float) std::sin (2 * std::numbers::pi * (200 * t + 2900 * t * t)); };
       struct Case { const char* name; int64_t length; int late; float most; };
       std::vector<Case> cases { { "tagged.mp3", 44100, 0, .1f }, { "bare.mp3", 46080, 1105, .1f }, { "varied.mp3", 46080, 1105, .1f }, { "low.mp3", 44100, 0, .1f }, { "chirp.ogg", 44100, 0, .1f }, { "chirp.flac", 44100, 0, 2e-5f }, { "chirp.opus", 44100, 0, .1f } };
-     #if JUCE_MAC
-      cases.push_back ({ "chirp.m4a", 44100, 0, .1f });
+     #if JUCE_LINUX
+      if (juce::File ("/usr/bin/ffmpeg").existsAsFile() || juce::File ("/usr/local/bin/ffmpeg").existsAsFile()) cases.push_back ({ "chirp.m4a", 44100, 0, .1f });
+      else logMessage ("M4A was not tried, since there is no ffmpeg here.");
      #else
-      beginTest ("Says that it cannot read an M4A, and does not make noise of it"); // only a Mac comes with a decoder that JUCE can use
-      try { openFile (folder.getChildFile ("chirp.m4a"), {}); expect (false, "it was read"); } catch (const std::runtime_error& e) { expect (juce::String (e.what()).contains ("chirp.m4a"), e.what()); }
+      cases.push_back ({ "chirp.m4a", 44100, 0, .1f });
      #endif
       const auto temporary = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("daw-test", {}, false);
       for (const auto& k : cases) {
