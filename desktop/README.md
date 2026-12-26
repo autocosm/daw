@@ -61,7 +61,7 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 
 - **16-bit and 8-bit files.** Chrome makes the positive half of a wave louder by 1/32768 than the negative half. Here both are the same.
 - **Automation at the end of an export.** Chrome leaves out a change that falls on the last moment.
-- **The end of a sound.** When nothing goes into an effect any more, Chrome starts it anew: it cuts off what a bend still holds, plays what is left of a stereo sound in mono in some places, and clicks in a Distortion that uses Lean. Here everything rings out.
+- **The end of a sound.** When nothing goes into an effect any more, Chrome starts it anew: it cuts off what a bend still holds, and plays what is left of a stereo sound in mono in some places. Here everything rings out.
 - **Two effects that react to each other's tracks.** One of them has to hear the other a little late. Here it is always the second in the order of the tracks.
 - **Moving settings in an export.** Chrome sometimes begins a change up to 12 ms late. Here it is on time.
 - **MP3 files.** The last 20 ms of some differ a little, since another decoder reads them. M4A files open only on a Mac so far, which comes with a decoder for them.

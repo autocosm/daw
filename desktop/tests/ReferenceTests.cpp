@@ -157,9 +157,8 @@ namespace {
           const auto project = Project::from ({ { "version", Project::VERSION }, { "volume", 1 }, { "bpm", 120 }, { "channels", Json::array ({ x.channel }) } });
           RenderOptions o;
           o.likeChrome = true; o.to = 5; o.threads = 1;
-          /* When a sound ends, Chrome cuts off what a bend still holds, or clicks when the bend has its middle elsewhere (Lean). Ours lets it
-             ring out, so these two are compared up to shortly before the end of the sound. */
-          const size_t until = x.type == "effects/saturation" || x.type == "effects/distortion" ? (size_t) (2.98 * 44100) : SIZE_MAX;
+          /* When a sound ends, Chrome cuts off what a bend still holds. Ours lets it ring out, so Saturation is compared up to shortly before that. */
+          const size_t until = x.type == "effects/saturation" ? (size_t) (2.98 * 44100) : SIZE_MAX;
           double most = 0, sum = 0, loud = 0;
           size_t at = 0, where = 0;
           const auto began = juce::Time::getMillisecondCounterHiRes();
