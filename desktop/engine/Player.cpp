@@ -134,7 +134,7 @@ bool Player::past (const std::pair<uint64_t, uint32_t>& since) const { return bl
 // ---------- the planner's thread
 void Player::plan() {
   const auto now = juce::Time::getMillisecondCounter();
-  std::vector<std::shared_ptr<Act>> gone, here;
+  std::vector<std::shared_ptr<Act>> gone, here; // `gone` is let go of at the very end, as nobody should wait for that
   {
     const juce::ScopedLock sl (lock);
     std::erase_if (acts, [&] (auto& a) {
@@ -146,8 +146,7 @@ void Player::plan() {
     });
     here = acts;
   }
-  gone.clear();
-  if (built != turn) if (auto x = build()) here.push_back (std::move (x));
+  if (built != turn) if (auto x = build()) { here.push_back (std::move (x)); reader.notify(); } // the disk begins at once,
   for (const auto& a : here) if (! a->left) while (a->show.ready() - a->show.made() < (int64_t) (PLANNED * rate) && ! planner.threadShouldExit()) a->show.plan();
   if (pending && (pending->fetched > 0 || juce::Time::getMillisecondCounter() - pending->made > PATIENCE)) { // not `now`: it may have been made after that
     incoming.store (pending.get(), std::memory_order_release);
@@ -211,6 +210,7 @@ void Player::read() {
   /* What is due soon comes first, and is read even if there is a newer song meanwhile: somebody who turns a knob makes one after the other. */
   std::erase_if (here, [] (const auto& x) { return x->show.graph.streams().empty(); });
   for (const auto& x : here) fetch (*x, -.2, FIRST, true);
+  { const juce::ScopedLock sl (lock); if (pending) planner.notify(); } // and nobody finds out later than need be that it can be played
   for (const auto& x : here) fetch (*x, FIRST, AHEAD, false);
 
   /* What was not wanted for a while goes, but not before the sound card's thread has surely let go of it. */
