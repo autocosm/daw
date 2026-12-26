@@ -1,0 +1,39 @@
+/* Ask Claude: the window for requests, the Import and Review windows, the notice when an answer is ready, and the account. */
+#songs-open{display:flex;align-items:center;gap:7px;position:relative;overflow:hidden}
+#songs-state{font-size:12px;font-variant-numeric:tabular-nums}#songs-state:empty{display:none}
+#songs-open.busy::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--done);background:currentColor}
+#songs-open.news{background:var(--ink);color:var(--case);border-color:var(--ink)}
+#songs,#bring,#mixing{width:min(500px,94vw);max-width:none;max-height:min(760px,92dvh)}
+#songs[open]{display:flex;flex-direction:column;overflow:hidden}
+#song-form{flex:none;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#song-ask{font:inherit;font-size:14px;line-height:1.4;color:inherit;background:light-dark(#fff,#24252b);border:1.5px solid var(--line);border-radius:7px;padding:8px 10px;resize:vertical;min-height:70px;max-height:220px}
+#song-ask::placeholder{color:var(--soft);opacity:1}
+#song-options,#bring-options{display:grid;gap:8px}
+:is(#songs,#bring) .choice{margin:0;display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px}:is(#songs,#bring) .choice>span{font-size:13px}
+:is(#songs,#bring) .choice>div{border-color:var(--line);justify-self:start}
+:is(#songs,#bring) .choice [aria-checked=true]{background:var(--ink);color:var(--case)}
+#song-note,#bring-note{margin:0;color:var(--soft)}#song-note:empty,#bring-note:empty{display:none}
+#song-list{flex:0 1 auto;min-height:0;overflow:auto;list-style:none;margin:16px -20px -19px;padding:0;border-top:1.5px solid var(--line)}#song-list:empty{display:none}
+#song-list li{display:flex;align-items:center;gap:12px;padding:10px 20px}#song-list li+li{border-top:1px solid var(--line)}
+#song-list li>div{flex:1}#song-list b{display:block;overflow-wrap:anywhere}#song-list p{margin:1px 0 0;font-size:12px;color:var(--soft)}
+#song-list progress{display:block;width:100%;height:7px;margin-top:6px;accent-color:var(--ink)}
+#song-list span{flex:none;display:flex;align-items:center;gap:6px}#song-list button:not(.main){border-color:var(--line)}#song-list .close{align-self:center}
+.bring-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.bring-top button{min-height:26px;padding:2px 10px;border-color:var(--line)}
+#bring-tracks{border:1.5px solid var(--line);border-radius:7px;max-height:270px;overflow:auto;margin-bottom:14px}
+#bring-tracks label{display:grid;grid-template-columns:auto minmax(0,1.1fr) minmax(0,1fr) auto;align-items:center;gap:9px;padding:6px 10px;cursor:pointer}#bring-tracks label+label{border-top:1px solid var(--line)}
+#bring-tracks input{margin:0;width:15px;height:15px;accent-color:var(--ink)}#bring-tracks :is(span,small){font-size:12px;color:var(--soft)}
+#bring-note{margin-top:12px}#bring .ends{margin-top:15px}
+#song-news{position:fixed;right:14px;top:112px;z-index:8;display:flex;align-items:center;gap:18px;max-width:min(460px,94vw);padding:11px 12px 11px 15px;border-radius:10px;background:var(--ink);color:var(--case);box-shadow:0 6px 24px #0007}
+#song-news p{margin:0}#song-news span{display:flex;gap:6px;flex:none}#song-news .main{background:var(--case);color:var(--ink);border-color:var(--case)}#song-news :focus-visible{outline-color:var(--case)}
+.song-top{display:flex;justify-content:space-between;align-items:center;gap:14px}.song-top h2{margin:0;flex:none}.song-top>div{display:flex;align-items:center;gap:8px;min-width:0}
+#song-who{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px;color:var(--soft)}#song-who>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#song-account{flex:none;min-height:26px;padding:2px 9px;font-size:12px;border-color:var(--line)}
+.face{flex:none;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:var(--ink);color:var(--case);font-size:12px;font-weight:600;line-height:1}.face img{width:100%;height:100%;object-fit:cover;display:block}
+header #account-open{padding:2px;border-radius:50%;border-color:transparent;background:none;min-width:0;min-height:0;display:grid}
+#account{width:min(430px,94vw);max-width:none}#account h2{margin-bottom:12px}#account-who{display:flex;align-items:center;gap:12px;margin-bottom:12px}#account-who .face{font-size:17px}#account-who b{display:block;overflow-wrap:anywhere}#account-who p{margin:0;font-size:12px;color:var(--soft);overflow-wrap:anywhere}
+#account h3{font-size:13px;margin:16px 0 4px}#account>p{margin:0 0 6px}#account ol{margin:0 0 10px;padding-left:19px}#account li{margin:3px 0}#account .soft{font-size:12px;color:var(--soft)}#account .ends{margin-top:16px;align-items:center}#account a{text-decoration:none}
+#mixing[open]{display:flex;flex-direction:column}#mixing-text{margin:0 0 12px}#mixing-text:empty,#mixing-note:empty{display:none}
+#mixing-list{flex:0 1 auto;min-height:0;overflow:auto;border:1.5px solid var(--line);border-radius:7px}#mixing-list section+section{border-top:1px solid var(--line)}
+#mixing-list h3{margin:0;padding:8px 10px 1px;font-size:13px}#mixing-list label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px;padding:4px 10px;cursor:pointer}#mixing-list label:last-child{padding-bottom:9px}
+#mixing-list input{margin:1px 0 0;width:15px;height:15px;accent-color:var(--ink)}#mixing-list small{display:block;font-size:12px;color:var(--soft)}#mixing-list label:has(:disabled){opacity:.5;cursor:default}
+#mixing-note{margin:12px 0 0;color:var(--soft)}#mixing .ends{margin-top:15px}

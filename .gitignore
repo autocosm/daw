@@ -1,0 +1,8 @@
+# Excon comes from the Fontshare API; its license does not allow the file here
+*.woff2
+*.woff
+*.ttf
+*.otf
+
+.DS_Store
+node_modules/

@@ -1,0 +1,88 @@
+/* The Mixer: a painted strip for each channel, and at the right end the buses and the master (src/mixer.js) */
+#shelf{flex:none;display:flex;align-items:flex-end;gap:12px;padding:0 12px}
+#shelf #modules{padding:0;flex:0 1 auto}
+#shelf>.join{margin:0 0 4px;flex:none}#shelf>.join button{min-height:24px;padding:1px 12px;border-color:var(--line);font-weight:600}
+#shelf>.join .toggle[aria-pressed=true]{border-color:var(--ink)}
+.console-on #piano{display:none}.console-on .dock{margin-bottom:0}
+.marking :is(.zoom,#fit){display:none}.marking .corner .main{padding-inline:6px;letter-spacing:-.01em}
+[data-type=bus]{--paint:var(--bus)}
+
+#mixer{--trough:light-dark(#b4b6c0,#131318);flex:none;height:var(--mix-panel,clamp(290px,100dvh - 336px,420px));display:flex;background:var(--trough);border-top:1.5px solid var(--line)}
+.console{display:flex;gap:2px;padding:0 2px;min-width:0;overflow:auto hidden;overscroll-behavior:contain;scrollbar-color:light-dark(#53555f,#85878f) transparent;scrollbar-width:thin}
+.console:not(.last){flex:1}.console.last{flex:none;overflow:hidden;padding-left:0;box-shadow:-6px 0 10px -4px #0006;z-index:1}
+.console.sums{flex:0 1 auto;max-width:46%;box-shadow:-6px 0 10px -4px #0006;z-index:1}.sums+.last{box-shadow:none}
+.desk-strip{position:relative;flex:none;width:72px;height:100%;min-height:0;display:flex;flex-direction:column;gap:5px;padding:5px 4px 7px;background:var(--paint);color:var(--on);font-size:12px}
+.desk-strip[data-mode=split]{width:111px}
+.last .desk-strip{width:80px}
+.desk-strip :focus-visible{outline-color:var(--on)}
+.desk-strip.on::after,.desk-strip.picked::after{content:"";position:absolute;inset:0;border:3px solid var(--on);pointer-events:none}
+.desk-strip.picked::after{border-style:double;border-width:6px}
+.desk-strip.silent :is(.throw,.levels,.pans){opacity:.45}
+.cap-row{flex:none;display:flex;align-items:center;gap:2px;height:16px;font-weight:700;font-size:11.5px;white-space:nowrap;overflow:hidden}
+.cap-row .icon{width:12px;height:12px;margin-left:auto}.cap-row .close .icon{margin:0}
+.desk-strip .close{color:var(--on);margin-left:-2px;align-self:center}.desk-strip .close:hover{background:var(--on);color:var(--off)}
+/* where the next bus will stand */
+.ghosts{flex:none;width:72px;height:100%;display:flex;flex-direction:column;gap:3px}
+.ghost{flex:1 1 0;width:72px;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:4px;border:1.5px dashed light-dark(#5f616c,#85878f);border-radius:4px;color:light-dark(#33353e,#c9cad1);font-size:12px;font-weight:600;line-height:1.2;text-align:center;white-space:normal}
+.ghost .icon{width:24px;height:24px}.ghost:hover{border-style:solid;background:light-dark(#ffffff59,#ffffff1f)}.ghost:focus-visible{outline-offset:-4px}
+/* effects */
+.slots{flex:0 1 calc(var(--slots)*22px - 2px);min-height:20px;overflow:hidden auto;display:flex;flex-direction:column;gap:2px;scrollbar-width:none}
+.slot{flex:none;display:flex;align-items:center;height:20px;border-radius:4px;background:#17161c;color:#fff}
+.desk-strip[data-type=bus] .slot{--paint:#c3c6d1}
+.slot button{min-height:0;height:20px;padding:0;border:0;border-radius:4px}
+.slot button:last-child{flex:1;text-align:left;font-size:11.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.slot .power{flex:none;width:16px;display:grid;place-items:center}
+.slot .power::before{content:"";width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--paint-lamp)}.slot .power[aria-pressed=true]::before{background:var(--paint-lamp)}
+.slot .power{--paint-lamp:color-mix(in srgb,var(--paint) 72%,#fff)}
+.slot.off{background:#17161c66}
+.slot{transition:transform .13s}.slot.held{position:relative;z-index:1;transition:none;box-shadow:0 0 0 1.5px #fff,0 3px 9px #0009}.slot.off.held{background:#5b5966}
+.slots :focus-visible{outline-offset:-3px;outline-color:#fff}
+select.slot.add,.out-to{appearance:none;width:100%;height:20px;padding:0 4px;border:1.5px solid color-mix(in srgb,var(--on) 36%,#0000);border-radius:4px;background:none;font-size:11.5px;font-weight:600;text-overflow:ellipsis}
+select.slot.add{color:var(--on)}select.slot.add:focus-visible{outline-color:var(--on)}
+/* sends: outlined like the output below them, since they are ways out too */
+.sends{flex:0 1 calc(var(--sends)*22px - 2px);min-height:20px;overflow:hidden auto;display:flex;flex-direction:column;gap:2px;scrollbar-width:none}
+.tap{flex:none;display:flex;align-items:center;height:20px;border-radius:4px;background:var(--well);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--on) 45%,#0000)}
+.tap.now{box-shadow:inset 0 0 0 2px var(--on)}.tap.off{opacity:.5}
+.tap button{flex:1;min-width:0;min-height:0;height:20px;padding:0 2px 0 1px;border:0;border-radius:4px;color:var(--on);text-align:left;font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tap .knob{flex:none}.tap .knob>:not(.dial){display:none}.desk-strip .tap .dial{position:relative;width:20px;height:20px}
+.tap .cap{display:none}.tap .track,.tap .val{stroke-width:8}.tap .hand{stroke:var(--on);stroke-width:8;stroke-dasharray:20 0}
+.tap.pre .hand{display:none}.tap.pre .dial::after{content:"P";position:absolute;inset:0;font-size:9px;font-weight:700;line-height:20px;text-align:center;pointer-events:none}
+.sends :focus-visible{outline-offset:-3px}
+.out-to{flex:none;border-color:var(--on);color:var(--on);background:linear-gradient(45deg,#0000 50%,var(--on) 0) right 8px center/4px 4px no-repeat,linear-gradient(-45deg,#0000 50%,var(--on) 0) right 4px center/4px 4px no-repeat,var(--well);padding-right:14px}
+/* pan: one knob, or one for each side */
+.pans{flex:none;height:51px;display:flex;justify-content:center;gap:4px}
+.desk-strip .knob{font-size:11.5px;white-space:nowrap}.desk-strip .knob>span{display:none}.desk-strip .knob output i{font-weight:500}
+.desk-strip .dial,.desk-strip .both{width:38px;height:36px;margin:0}
+.desk-strip .node{background:#fff;border-color:#17161c;color:#17161c}.desk-strip .node.right{background:#17161c;color:#fff}
+[data-mode=split] .pans{gap:0}[data-mode=split] .pans .knob{flex:1 1 0}
+.side-pan .dial{position:relative}.side-pan .dial::after{content:attr(data-side);position:absolute;inset:12.5px 0 0;color:var(--off);font-size:9.5px;font-weight:700;line-height:11px;text-align:center;pointer-events:none}
+.side-pan .hand{stroke-width:4.5;stroke-linecap:butt;stroke-dasharray:3.5 9}
+/* fader, scale and meter share one scale: --at runs from 0 at the bottom of the throw to 1 at the top */
+.throw{--cap:30px;flex:1 1 104px;min-height:84px;display:flex;justify-content:center;gap:2px;container-type:size}
+.fader{position:relative;width:28px;cursor:ns-resize;touch-action:none;border-radius:6px}
+.fader::before{content:"";position:absolute;left:calc(50% - 2px);top:calc(var(--cap)/2 - 4px);bottom:calc(var(--cap)/2 - 4px);width:4px;border-radius:3px;background:#17161c}
+.fader i{position:absolute;left:1px;right:1px;height:var(--cap);bottom:calc(var(--at)*(100% - var(--cap)));border-radius:5px;background:linear-gradient(#17161c 0 7px,#4a4756 7px 8px,#17161c 8px 11px,#4a4756 11px 12px,#17161c 12px 13.5px,#fff 13.5px 16.5px,#17161c 16.5px 18px,#4a4756 18px 19px,#17161c 19px 22px,#4a4756 22px 23px,#17161c 23px);box-shadow:0 0 0 1.5px var(--paint),0 3px 5px 1px #0006}
+.marks{position:relative;width:17px;font-size:10px;font-weight:500;font-variant-numeric:tabular-nums;text-align:right;line-height:12px}
+.marks span{position:absolute;right:0;bottom:calc(var(--cap)/2 - 6px + var(--at)*(100% - var(--cap)))}
+.meter{flex:none;width:15px;height:calc(100% - var(--cap) + 4px);margin:calc(var(--cap)/2 - 2px) 0;border-radius:3px;background:#17161c}
+@container(max-height:135px){.marks span:nth-child(3){display:none}}@container(max-height:96px){.marks span:nth-child(5){display:none}}
+.levels{flex:none;display:flex;gap:2px;align-items:center;height:19px;font-weight:700;font-size:11.5px;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap}
+.levels>*{flex:1 1 0}.levels .typed{width:100%;height:18px;padding:0}
+.peak{min-height:0;height:18px;padding:0;border:0;border-radius:4px;background:#17161c;color:#fff;font-weight:600}
+.levels .peak{flex:0 0 32px}
+.peak.hot{background:#c4161c}
+.flags{flex:none;height:22px;display:flex;justify-content:center;gap:2px}
+.flags>*{position:relative;flex:1 1 0;height:22px;min-height:22px;padding:0;border:1.5px solid var(--on);border-radius:5px;font-weight:700}
+.flags .mode{flex:0 0 25px}.flags .mode .icon{width:19px;height:16px}
+.flags .mute[aria-pressed=true]{background:var(--on);color:var(--off)}.flags .solo[aria-pressed=true]{background:#ffe066;color:#17161c}
+/* a low console gives its room to the effects and the sends */
+#mixer{container:mixer/size}
+@container mixer (max-height:372px){.desk-strip{gap:3px;padding-block:3px 4px}.throw{min-height:78px}}
+/* the name, on a strip of tape */
+.tape{flex:none;width:calc(100% + 2px);margin:0 -1px;height:23px;padding:0 3px;border:0;border-radius:2px;background:#fbf7ea;color:#17161c;font-weight:700;font-size:12px;line-height:23px;text-align:center;text-overflow:ellipsis;box-shadow:0 1px 2px #0005}
+.filler{flex:none;height:76px} /* the master has no output or pan */
+/* the bus in the bottom panel */
+body[data-type=bus] .send-knobs{--dial:44px;grid-template-columns:repeat(auto-fill,72px);padding-top:8px}
+body[data-type=bus] .group{flex:0 1 auto;min-width:220px;max-width:none}
+.feeds{padding-top:3px}.feeds button{min-height:29px}body[data-type=bus] .group .choice{padding-top:3px}
+@media(max-width:760px){#mixer{height:440px}#shelf{flex-wrap:wrap}}
