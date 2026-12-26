@@ -1,0 +1,8 @@
+# Licensed files that may not be published here, see fonts/README.md
+fonts/*.woff2
+fonts/*.woff
+fonts/*.ttf
+fonts/*.otf
+
+.DS_Store
+node_modules/

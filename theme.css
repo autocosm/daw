@@ -1,0 +1,8 @@
+/* The mode set by src/theme.js. It wins over the computer's setting and over the data-theme that claude.ai puts on the page. */
+:root[data-mode=light]{color-scheme:light!important}
+:root[data-mode=dark]{color-scheme:dark!important}
+/* the button shows the mode it leads to */
+#controls #mode{display:grid;place-items:center;width:29px;padding:0}
+#mode svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:root[data-mode=light] #mode .sun,:root[data-mode=dark] #mode .moon{display:none}
+@media(max-width:1000px){#controls{gap:6px}#controls .left,#controls .right{gap:4px}#controls .views button,#controls .right>:is(button,.button):not(#mode,#account-open){padding-inline:5px}} /* room for it on one line at 960 */

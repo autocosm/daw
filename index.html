@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Homemade DAW</title>
+<meta name="claude:search" content="A homemade digital audio workstation that installs as a desktop app. Channels are rows on a timeline that shows audio waveforms and MIDI notes. Play, pause, stop, record notes and scrub; a piano roll to view and edit notes; a Mastering view that bounces the mix to one file or to stems with trims, runs it through a chain of effects with a loudness-matched before and after, tells which stems changed in the mix and updates only those, keeps three versions (A, B, C), compares with a reference song at matched loudness, asks Claude for a suggested chain, loads and saves whole mastering chains as presets with ready-made ones, shows loudness meters (LUFS, true peak) and exports the master as WAV or MP3; a Maximizer (look-ahead limiter) that reaches a loudness goal; a loop range, count-in and metronome; automation of volume, pan and any sound or effect setting, recorded or drawn in lanes, with sustain pedal, pitch bend and modulation wheel; time signatures that can change during the song; each channel has volume, mono or stereo pan, mute and solo, an effects chain (visual parametric EQ with sidechain ducking, graphic EQ, gain stage with mono switch and polarity, compressor, stereo width in up to four bands with spread, pan and a mono check, multiband compressor with upward and downward compression and expansion in up to six bands, reverb, saturation, guitar-style distortion with cabinets, phaser, flanger, chorus, delay, ring modulator, rotary speaker, advanced reverb), and one of four sound sources: audio file, General MIDI (up to 16 instruments on one track), waveform oscillator or synth. Several MIDI tracks can be consolidated onto one. A mixer shows every track as a console strip with a fader, meter, pan, mute, solo and effects, and tracks can be routed to buses with their own effects, pan and fader. Sends on every strip share one reverb or delay between tracks, on an effects bus. A left and a right audio file can share one stereo track, a stereo strip can be split into two faders and two pans, and MIDI tracks can be frozen, or bounced in place to audio. The Field, a visualizer, shows each sound in its own color by frequency, pan and loudness, and sounds can be dragged to change their pan and EQ. Looks like painted synthesizer faceplates, in a light or a dark mode. Exports the mix to WAV or MP3 at one of three mastering loudness levels, or a file for each bus. Tracks have colors from a matrix of hues, and right-click menus hold the common commands. A Write with Claude window takes a description in words and writes a whole song or a number of MIDI tracks in the background, to import into the open project or a new one. Stage lanes hold cues for the live show: light changes with a picture of the stage, sign messages, set list page turns and MIDI messages, which a second screen can follow. Projects have names, which exported mixes take, and are saved with their sounds as folders on the computer. Also: AI song generator, text to MIDI, multitrack editor, music sequencer, mixing console, submix, group bus, aux send, return, shared reverb.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications"]}</script>
+<link rel="preload" href="fonts/Excon-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="visualizer.css">
+<link rel="stylesheet" href="mixer.css">
+<link rel="stylesheet" href="drums.css">
+<link rel="stylesheet" href="songs.css">
+<link rel="stylesheet" href="project.css">
+<link rel="stylesheet" href="load.css">
+<link rel="stylesheet" href="cues.css">
+<link rel="stylesheet" href="automation.css">
+<link rel="stylesheet" href="tools.css">
+<link rel="stylesheet" href="mastering.css">
+<link rel="stylesheet" href="theme.css">
+<script src="src/theme.js"></script>
+</head>
+<body>
+<header>
+  <h1 class="unseen">Homemade DAW</h1>
+  <section id="hud" aria-label="Project, position and level">
+    <button id="project" aria-haspopup="menu"></button>
+    <div class="clock">
+      <div class="cell"><span>Bar</span><output id="bar" aria-live="off">1</output></div>
+      <div class="cell"><span>Beat</span><output id="beat" aria-live="off">1</output></div>
+      <div class="cell"><span>Time</span><output id="time" aria-live="off">0:00.000</output></div>
+    </div>
+    <div class="gauges">
+      <button id="load" popovertarget="load-box" aria-expanded="false"><span>Load</span><span class="bar"><i></i></span></button>
+      <label class="out"><span>Master</span>
+        <span class="duo"><span id="meter" role="img" aria-label="Master level"><i></i></span><input type="range" id="master" aria-label="Master volume" min="0" max="1" step="0.002" value="0.65"></span>
+      </label>
+    </div>
+  </section>
+  <div id="controls">
+    <div class="left">
+      <div class="join views" role="group" aria-label="Main area">
+        <button id="view-tracks" class="toggle" aria-pressed="true">Tracks</button>
+        <button id="view-mix" class="toggle" aria-pressed="false">Field</button>
+      </div>
+      <div class="join handy" role="group" aria-label="Tools"><button id="tool" aria-haspopup="menu"></button><button id="tool-too" aria-haspopup="menu"></button></div>
+      <div class="join edit" role="group" aria-label="Edit">
+        <button id="undo" aria-label="Undo" data-icon="undo"></button>
+        <button id="redo" aria-label="Redo" data-icon="redo"></button>
+        <button id="split" aria-label="Split at the playhead" data-icon="cut"></button>
+        <button id="copy" aria-label="Duplicate" data-icon="copy"></button>
+        <button id="paste" aria-label="Paste" data-icon="paste" disabled></button>
+        <button id="remove" aria-label="Delete" data-icon="trash"></button>
+      </div>
+      <div class="join compare" role="group" aria-label="Compare"><button id="before" class="toggle" aria-pressed="false">Before</button><button id="after" class="toggle" aria-pressed="true">After</button><button id="reference" class="toggle" aria-pressed="false">Reference</button></div>
+      <span id="matched" role="status"></span>
+      <div class="timing">
+        <div class="cell"><span id="signature-label">Signature</span><button id="signature" aria-labelledby="signature-label signature">4<i class="light">/4</i></button></div>
+        <label class="cell"><span>Tempo</span><input id="bpm" type="number" min="20" max="300" step="0.01" value="120"></label>
+      </div>
+    </div>
+    <div class="transport" role="group" aria-label="Transport">
+      <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path class="go" d="M6 3.5v17L21 12z"/><path class="hold" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
+      <button id="stop" aria-label="Stop"><svg viewBox="0 0 24 24"><path d="M4.5 4.5h15v15h-15z"/></svg></button>
+      <button id="record" aria-label="Record notes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
+      <button id="write" aria-label="Write automation" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 18l6-9 6 6 6-10"/><circle cx="9" cy="9" r="2.6"/><circle cx="15" cy="15" r="2.6"/></svg></button>
+    </div>
+    <div class="right">
+      <div class="join aids" role="group" aria-label="Playing and editing aids">
+        <button id="loop-on" class="toggle" aria-pressed="false" aria-label="Loop" data-icon="loop"></button>
+        <button id="click" class="toggle" aria-pressed="false" aria-label="Metronome click" data-icon="click"></button>
+        <button id="count" class="toggle" aria-pressed="false" aria-label="Count-in">1234</button>
+        <button id="snap" class="toggle" aria-pressed="true" aria-label="Snap to grid" data-icon="snap"></button>
+      </div>
+      <div class="join versions" role="group" aria-label="Version"></div>
+      <button id="master-ask"><span>Ask Claude</span><b id="master-ask-state"></b></button>
+      <button id="songs-open"><span>Ask Claude</span><b id="songs-state"></b></button>
+      <label class="button" for="import">Import</label><input id="import" class="file" type="file" multiple accept="audio/*,.wav,.mp3,.mid,.midi">
+      <button id="export-open">Export</button>
+      <button id="install" class="main" hidden></button>
+      <button id="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2.5v2M12 19.5v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/><path class="moon" d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg></button>
+      <button id="account-open" aria-haspopup="dialog"></button>
+    </div>
+  </div>
+</header>
+
+<section id="timeline" aria-label="Timeline">
+  <div id="scroller">
+    <div id="sheet">
+      <div id="ruler"><div class="corner"><div class="adds"><button id="add" aria-label="Add channel" data-icon="add"></button><button id="no-mute" class="mute">M</button><button id="no-solo" class="solo">S</button><button id="lanes" aria-label="Show automation" aria-pressed="false" data-icon="lanes"></button><button id="consolidate" class="main" hidden></button><button id="join" class="main" hidden>Join as L and R</button><button id="bus-them" class="main" hidden></button></div><span><label class="zoom" id="zoom-wide" data-icon="wide"></label><label class="zoom" id="zoom-high" data-icon="high"></label><button id="fit" aria-label="Fit the whole song" data-icon="fit"></button></span></div><div id="loopstrip"><p>Drag here to set a loop</p><div id="loop" tabindex="0" role="group" hidden><span>Loop</span><i class="edge l" tabindex="0" role="slider" aria-label="Loop start"></i><i class="edge r" tabindex="0" role="slider" aria-label="Loop end"></i></div></div><canvas></canvas></div>
+      <div id="global"></div>
+      <div id="rows"></div>
+      <div id="playhead"><i></i></div>
+    </div>
+  </div>
+  <div id="empty" hidden><p>Drop WAV, MP3 or MIDI files here</p><button id="example">Load an example</button><div id="empty-song" hidden><p></p><progress max="1" aria-label="Writing"></progress><button type="button"></button></div></div>
+  <div id="mix" class="map" hidden></div>
+</section>
+
+<div id="sizer" role="separator" aria-orientation="horizontal" aria-label="Resize the sound panel" tabindex="0"></div>
+<div id="shelf">
+  <div class="join" role="group" aria-label="Bottom panel">
+    <button id="view-details" class="toggle" aria-pressed="true">Details</button>
+    <button id="view-mixer" class="toggle" aria-pressed="false">Mixer</button>
+    <button id="view-stage" class="toggle" aria-pressed="false">Stage</button>
+  </div>
+  <nav id="modules" role="tablist" aria-label="Sound and effects"></nav>
+</div>
+<main id="panel" role="tabpanel">
+  <aside id="library">
+    <input type="search" id="search" placeholder="Find an instrument" aria-label="Find an instrument">
+    <div id="list"></div>
+  </aside>
+  <div id="desk">
+    <div class="head">
+      <div class="title"><h2 id="preset"></h2><p id="about"></p></div>
+      <form id="save" hidden><input id="save-name" maxlength="40" placeholder="Name this preset" aria-label="Preset name"><button>Save preset</button></form>
+      <div id="synth-views" hidden></div>
+      <canvas id="scope" role="img" aria-label="Oscilloscope showing this channel's sound"></canvas>
+    </div>
+    <div id="editor"></div>
+  </div>
+</main>
+<section id="roll" role="tabpanel" aria-labelledby="tab-notes" hidden></section>
+<section id="effects" role="tabpanel" aria-labelledby="tab-effects" hidden>
+  <div id="chain"></div>
+  <div id="fx-view"></div>
+</section>
+<section id="mixer" aria-label="Mixer" hidden></section>
+<section id="stage" aria-label="Stage" hidden></section>
+<section id="mastering" aria-label="Mastering" hidden></section>
+<footer>
+  <div class="dock">
+    <button id="typing" role="switch" aria-checked="false"><i></i><span>Play from keyboard</span></button>
+    <div class="step" role="group" aria-label="Octave"><button id="oct-down" aria-label="Octave down">−</button><output id="oct"></output><button id="oct-up" aria-label="Octave up">+</button></div>
+    <div class="step" role="group" aria-label="Velocity"><button id="vel-down" aria-label="Velocity down">−</button><output id="vel"></output><button id="vel-up" aria-label="Velocity up">+</button></div>
+    <button id="hardware">Connect a MIDI keyboard</button>
+    <p id="log" role="status"></p>
+  </div>
+  <div class="keybed"><div id="hands" role="group" aria-label="Pedal and wheels"></div><div id="piano" aria-label="Piano keys"></div></div>
+</footer>
+<dialog id="export" aria-labelledby="export-title"><form id="export-form">
+  <h2 id="export-title">Export the mix</h2>
+  <fieldset id="export-options"><label class="choice"><span>Name</span><input id="export-name" maxlength="80" spellcheck="false"></label></fieldset>
+  <progress id="export-bar" max="1" value="0" aria-label="Export progress" hidden></progress>
+  <p id="export-note" role="status"></p>
+  <div class="ends"><button type="button" id="export-close">Close</button><button class="main" id="export-go">Export</button></div>
+</form></dialog>
+<dialog id="master-out" aria-labelledby="master-title"><form id="master-form"><h2 id="master-title">Export the master</h2>
+  <fieldset id="master-options"><label class="choice"><span>Name</span><input id="master-name" maxlength="80" spellcheck="false"></label></fieldset>
+  <progress id="master-bar" max="1" value="0" aria-label="Export progress" hidden></progress><p id="master-note" role="status"></p>
+  <div class="ends"><button type="button" id="master-close">Close</button><button class="main" id="master-go">Export</button></div></form></dialog>
+<dialog id="bounce" aria-labelledby="bounce-title"><form id="bounce-form"><h2 id="bounce-title"></h2><p id="bounce-text"></p><div id="bounce-options"></div><p id="bounce-more"></p><progress id="bounce-bar" max="1" value="0" aria-label="Bounce progress" hidden></progress><p id="bounce-note" role="status"></p><div class="ends"><button type="button" id="bounce-close">Cancel</button><button type="button" id="bounce-on" hidden>Keep working</button><button class="main" id="bounce-go">Bounce</button></div></form></dialog>
+<dialog id="update" aria-labelledby="update-title"><h2 id="update-title">Update from the mix</h2><p id="update-text"></p><ul id="update-list"></ul><label class="check"><input type="checkbox" id="update-keep"><span id="update-kept"></span></label><p id="update-note" role="status"></p><form method="dialog" class="ends"><button type="button" id="update-no">Not now</button><button class="main" value="yes" id="update-go" autofocus></button></form></dialog>
+<dialog id="master-wish" aria-labelledby="wish-title"><form id="wish-form"><h2 id="wish-title">Ask Claude for a mastering chain</h2><p id="wish-text"></p><textarea id="wish-ask" rows="3" maxlength="2000" aria-label="What it should sound like" placeholder="Optional: warm and wide, but keep the punch of the drums"></textarea><p id="wish-note" role="status"></p><div class="ends"><button type="button" id="wish-close">Cancel</button><button class="main" id="wish-go">Ask</button></div></form></dialog>
+<dialog id="parts" aria-labelledby="parts-title"><h2 id="parts-title"></h2><p>Every part keeps its own instrument, volume and pitch bends.</p><div id="parts-options"></div><form method="dialog" class="ends"><button value="no" formnovalidate>Cancel</button><button class="main" value="yes" autofocus>Import</button></form></dialog>
+<dialog id="sides" aria-labelledby="sides-title"><h2 id="sides-title"></h2><p id="sides-text"></p><div id="sides-options"></div><form method="dialog" class="ends"><button value="no" id="sides-no"></button><button class="main" value="yes" autofocus>One stereo track</button></form></dialog>
+<dialog id="keep" aria-labelledby="keep-title"><h2 id="keep-title"></h2><p>The recorded sound becomes audio blocks, and the notes and instrument settings leave the track. Undo can bring them back until you close the app.</p><form method="dialog" class="ends"><button value="no" autofocus>Cancel</button><button class="main" value="yes">Accept the freeze</button></form></dialog>
+<dialog id="merge" aria-labelledby="merge-title"><h2 id="merge-title"></h2><div id="merge-lost"></div><form method="dialog" class="ends"><button value="no">Keep them separate</button><button class="main" value="yes">Consolidate</button></form></dialog>
+<dialog id="kit" aria-labelledby="kit-title"><form id="kit-form"><h2 id="kit-title">Save this kit</h2><label class="choice"><span>Name</span><input id="kit-name" maxlength="40" spellcheck="false"></label><p id="kit-note" role="status"></p><div class="ends"><button type="button" id="kit-close">Cancel</button><button class="main" id="kit-go">Save</button></div></form></dialog>
+<dialog id="chains" aria-labelledby="chains-title"><form id="chains-form"><h2 id="chains-title">Chain presets</h2><div class="chains-both"><div id="chains-list" role="listbox" aria-label="Chains"></div><section id="chains-about"><h3 id="chains-name"></h3><p id="chains-text"></p><ol id="chains-effects"></ol><label class="choice"><span>Set the loudness to</span><select id="chains-goal"></select></label><div id="chains-own"><button type="button" id="chains-out">Save as a file</button><button type="button" id="chains-delete">Delete…</button></div></section></div><p id="chains-note" role="status"></p><p id="chains-lost"></p><div class="ends"><label class="button" for="chains-file">Add from a file…</label><input id="chains-file" class="file" type="file" accept=".json,application/json"><span></span><button type="button" id="chains-close">Cancel</button><button class="main" id="chains-go">Use this chain</button></div></form></dialog>
+<dialog id="chain-save" aria-labelledby="chain-title"><form id="chain-form"><h2 id="chain-title">Save this chain</h2><label class="choice"><span>Name</span><input id="chain-name" maxlength="60" spellcheck="false"></label><p id="chain-note" role="status"></p><div class="ends"><button type="button" id="chain-close">Cancel</button><button class="main" id="chain-go">Save</button></div></form></dialog>
+<dialog id="sure" aria-labelledby="sure-title"><h2 id="sure-title"></h2><p id="sure-lost"></p><form method="dialog" class="ends"><button value="no" autofocus>Cancel</button><button class="main" value="yes">Delete</button></form></dialog>
+<dialog id="songs" aria-labelledby="songs-title"><form id="song-form">
+  <div class="song-top"><h2 id="songs-title">Ask Claude</h2><div><span id="song-who"></span><button type="button" id="song-account">Switch account</button></div></div>
+  <textarea id="song-ask" rows="3" maxlength="4000" aria-label="Describe what you want"></textarea>
+  <div id="song-options"></div>
+  <p id="song-note" role="status"></p>
+  <div class="ends"><button type="button" id="song-close">Close</button><button class="main" id="song-go">Write it</button></div>
+</form><ul id="song-list" aria-label="Your requests"></ul></dialog>
+<div id="load-box" popover="auto" role="dialog" aria-labelledby="load-title"></div>
+<dialog id="bring" aria-labelledby="bring-title"><div class="bring-top"><h2 id="bring-title"></h2><span id="bring-all"></span></div><div id="bring-tracks" role="group" aria-label="Tracks to import"></div><div id="bring-options"></div><p id="bring-note" role="status"></p><form method="dialog" class="ends"><button value="no">Cancel</button><button class="main" value="yes" id="bring-go" autofocus>Import</button></form></dialog>
+<dialog id="mixing" aria-labelledby="mixing-title"><div class="bring-top"><h2 id="mixing-title"></h2><span id="mixing-all"></span></div><p id="mixing-text"></p><div id="mixing-list"></div><p id="mixing-note" role="status"></p><form method="dialog" class="ends"><button value="no" id="mixing-no">Cancel</button><button class="main" value="yes" id="mixing-go" autofocus></button></form></dialog>
+<dialog id="account" aria-labelledby="account-title"><h2 id="account-title">Claude account</h2><div id="account-who"></div>
+<p>Everything you ask Claude for in the DAW runs on this account and counts toward its usage limits.</p>
+<h3>Switch account</h3>
+<p>The DAW follows the account that is signed in to claude.ai in this browser, so you switch there:</p>
+<ol><li>Save your project first.</li><li>Open claude.ai and click your initials at the bottom left. Pick another account, or log out and log in with another email address.</li><li>Come back here and reload the page.</li></ol>
+<p class="soft">The other account needs access to the DAW too. To keep two accounts signed in at once, give each its own Chrome profile.</p>
+<div class="ends"><form method="dialog"><button>Close</button></form><a class="button main" href="https://claude.ai/" target="_blank" rel="noopener">Open claude.ai</a></div></dialog>
+<div id="song-news" role="status" hidden></div>
+<dialog id="project-box" aria-labelledby="project-title"><form id="project-form" novalidate><h2 id="project-title"></h2><div id="project-rows"></div><p id="project-note" role="status"></p><div class="ends"><button type="button" id="project-cancel">Cancel</button><button class="main" id="project-go"></button></div></form></dialog>
+<dialog id="leave" aria-labelledby="leave-title"><h2 id="leave-title"></h2><p id="leave-text"></p><form method="dialog" class="ends"><button value="no">Cancel</button><button value="drop">Don’t save</button><button class="main" value="yes" autofocus>Save</button></form></dialog>
+<dialog id="open-box" aria-labelledby="open-title"><h2 id="open-title">Open a project</h2><ul id="open-list"></ul><p id="open-note" role="status"></p><div class="ends"><span id="open-help"></span><button type="button" id="open-close">Cancel</button><label class="button" for="open-zip">Zip file…</label><input id="open-zip" class="file" type="file" accept=".zip,application/zip"><button type="button" id="open-folder">Another folder…</button></div></dialog>
+<dialog id="trouble" aria-labelledby="trouble-title"><h2 id="trouble-title">That did not work</h2><p id="trouble-text"></p><form method="dialog" class="ends"><button class="main" value="yes" autofocus>OK</button></form></dialog>
+<script src="src/core.js"></script>
+<script src="src/voice.js"></script>
+<script src="src/routing.js"></script>
+<script src="src/dls.js"></script>
+<script src="src/gm.js"></script>
+<script src="src/effects.js"></script>
+<script src="src/graphic.js"></script>
+<script src="src/gain.js"></script>
+<script src="src/width.js"></script>
+<script src="src/compressor.js"></script>
+<script src="src/multiband.js"></script>
+<script src="src/limiter.js"></script>
+<script src="src/maximizer.js"></script>
+<script src="src/reverb.js"></script>
+<script src="src/saturation.js"></script>
+<script src="src/distortion.js"></script>
+<script src="src/modulation.js"></script>
+<script src="src/delay.js"></script>
+<script src="src/ring.js"></script>
+<script src="src/rotary.js"></script>
+<script src="src/space.js"></script>
+<script src="src/phase.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/midi.js"></script>
+<script src="src/waveform.js"></script>
+<script src="src/synth.js"></script>
+<script src="src/additive.js"></script>
+<script src="src/midifile.js"></script>
+<script src="src/meter.js"></script>
+<script src="src/colors.js"></script>
+<script src="src/drums.js"></script>
+<script src="src/kits.js"></script>
+<script src="src/reel.js"></script>
+<script src="src/cues.js"></script>
+<script src="src/automation.js"></script>
+<script src="src/project.js"></script>
+<script src="src/clipboard.js"></script>
+<script src="src/blocks.js"></script>
+<script src="src/transport.js"></script>
+<script src="src/rest.js"></script>
+<script src="src/load.js"></script>
+<script src="src/prints.js"></script>
+<script src="src/controls.js"></script>
+<script src="src/menu.js"></script>
+<script src="src/fx-views.js"></script>
+<script src="src/modulation-view.js"></script>
+<script src="src/delay-view.js"></script>
+<script src="src/ring-view.js"></script>
+<script src="src/rotary-view.js"></script>
+<script src="src/space-view.js"></script>
+<script src="src/phase-view.js"></script>
+<script src="src/graphic-view.js"></script>
+<script src="src/gain-view.js"></script>
+<script src="src/width-view.js"></script>
+<script src="src/distortion-view.js"></script>
+<script src="src/multiband-view.js"></script>
+<script src="src/ear.js"></script>
+<script src="src/maximizer-view.js"></script>
+<script src="src/synth-view.js"></script>
+<script src="src/eq-view.js"></script>
+<script src="src/cue-lane.js"></script>
+<script src="src/project-track.js"></script>
+<script src="src/automation-view.js"></script>
+<script src="src/timeline.js"></script>
+<script src="src/tools.js"></script>
+<script src="src/piano-roll.js"></script>
+<script src="src/placement.js"></script>
+<script src="src/visualizer.js"></script>
+<script src="src/mixer.js"></script>
+<script src="src/load-view.js"></script>
+<script src="src/desktop.js"></script>
+<script src="vendor/lamejs.js"></script>
+<script src="src/loudness.js"></script>
+<script src="src/export.js"></script>
+<script src="src/freeze.js"></script>
+<script src="src/marks.js"></script>
+<script src="src/reference.js"></script>
+<script src="src/mastering.js"></script>
+<script src="src/drum-view.js"></script>
+<script src="src/songwriter.js"></script>
+<script src="src/mix-writer.js"></script>
+<script src="src/account.js"></script>
+<script src="src/song-view.js"></script>
+<script src="src/master-meters.js"></script>
+<script src="src/master-export.js"></script>
+<script src="src/master-writer.js"></script>
+<script src="src/chain-presets.js"></script>
+<script src="src/chain-presets-view.js"></script>
+<script src="src/mastering-view.js"></script>
+<script src="src/project-file.js"></script>
+<script src="src/project-view.js"></script>
+<script src="src/cue-play.js"></script>
+<script src="src/stage-view.js"></script>
+<script src="src/display.js"></script>
+<script>
+/* With #stage at the end of the address this is a second screen, and the app does not start. */
+{
+  const start = () => { const s = document.createElement('script'); s.src = 'src/app.js'; document.body.append(s); };
+  if (location.hash === '#stage') DAW.display(); else start();
+  addEventListener('hashchange', () => { if (location.hash === '#stage' && !document.getElementById('screen')) location.reload(); });
+}
+</script>
+</body>
+</html>

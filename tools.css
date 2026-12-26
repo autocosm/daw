@@ -1,0 +1,35 @@
+/* The tools for the blocks in Tracks, see src/tools.js. */
+.handy button{display:grid;place-items:center;min-width:33px;padding:4px 7px}
+.handy .icon{width:16px;height:16px}
+#controls #tool-too{gap:2px;padding:1px 6px 2px;align-content:center}.handy #tool-too .icon{width:14px;height:12px}
+.handy small{font-size:9.5px;line-height:9px;color:var(--soft)}
+.handy .lit{background:var(--ink);color:var(--case);border-color:var(--ink)}
+@media(max-width:1095px){#controls #tool-too,#controls #split{display:none}#controls #tool{min-width:27px;padding:0 4px;border-radius:7px}}@media(max-width:1000px){#controls .edit button{min-width:26px;padding:0 4px}} /* the same can be done from the block menu and by keyboard */
+.menu .command .icon{width:15px;height:15px;margin-right:-12px;flex:none}.menu .command .icon+span{margin-right:auto}
+
+/* while another tool than the pointer is in use, blocks are only something to use it on */
+#rows:not([data-tool=pointer]) :is(.lane,.clip,.clip:active){cursor:var(--cursor)}
+#rows:not([data-tool=pointer]) .clip i{display:none}
+#rows .frozen .lane,#rows .frozen .clip{cursor:default}
+
+/* the fades of a block: the end of each at its top, and a point on the curve that bends it */
+.clip .fade,.clip .bow{position:absolute;width:11px;height:11px;opacity:0;touch-action:none}
+.clip .fade{top:0;cursor:ew-resize}
+.clip .fade.l{margin-left:-5px}.clip .fade.r{margin-right:-5px}
+.clip .fade::before,.clip .bow::before{content:"";position:absolute;inset:1px;border:1.5px solid #17161c;border-radius:2px;background:#fff}
+.clip .bow{margin:-5px;cursor:ns-resize}.clip .bow::before{border-radius:50%}
+.clip:is(:hover,[aria-pressed=true],:focus-visible) :is(.fade,.bow){opacity:1}
+.clip.tight :is(.fade,.bow),.frozen .clip :is(.fade,.bow),.clip .bow[hidden]{display:none}
+.clip.hushed{box-shadow:inset 0 0 0 1.5px #17161c40}.clip.hushed span{opacity:.6}.clip.hushed[aria-pressed=true]{box-shadow:inset 0 0 0 3px light-dark(#17161c,#fff)}
+.clip .retitle{position:sticky;left:calc(var(--gutter) + 3px);width:min(180px,calc(100% - 6px));height:17px;margin:1px 3px;padding:0 4px;border:0;border-radius:3px;background:#fff;color:#17161c;font-size:11.5px}
+.clip span[hidden]{display:none}
+
+.area{position:absolute;top:0;bottom:0;z-index:2;pointer-events:none;background:light-dark(#17161c26,#ffffff2e);box-shadow:inset 1.5px 0 light-dark(#17161c,#fff),inset -1.5px 0 light-dark(#17161c,#fff)}
+.lasso{position:absolute;z-index:3;pointer-events:none;border:1.5px dashed light-dark(#17161c,#fff);background:light-dark(#17161c14,#ffffff1f)}.lasso[hidden],.cut-line[hidden]{display:none}
+.cut-line{position:absolute;top:0;bottom:0;z-index:2;width:0;margin-left:-.75px;border-left:1.5px dashed #17161c;pointer-events:none}
+
+#block-box{position:fixed;inset:auto;margin:0;width:272px;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:var(--case);color:var(--ink);box-shadow:0 8px 28px #0005}
+#block-box h2{font-size:15px;letter-spacing:-.01em;margin-bottom:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#block-box .knobs{display:flex;justify-content:space-between;margin-bottom:8px}
+#block-box .row{display:flex;gap:6px;margin-top:11px}#block-box .row button{flex:1}
+.lane{user-select:none;-webkit-user-select:none}
