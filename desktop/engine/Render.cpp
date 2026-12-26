@@ -23,20 +23,30 @@ namespace {
   };
 }
 
-std::vector<Rendered> render (const Project& p, const SoundMap& sounds, const RenderOptions& o, const std::function<void (int, const float*, const float*, int)>& sink) {
+std::vector<Rendered> render (const Project& given, const SoundMap& sounds, const RenderOptions& o, const std::function<void (int, const float*, const float*, int)>& sink) {
+  std::optional<Project> dry;
+  if (! o.effects) {
+    dry = given;
+    const auto off = [] (Chain& c) { for (auto& e : c.effects) e.on = false; std::erase_if (c.motions, [] (const Motion& m) { return m.id.starts_with ("fx."); }); };
+    for (auto& c : dry->channels) off (c);
+    off (dry->master);
+  }
+  const Project& p = dry ? *dry : given;
   const double rate = o.rate, end = o.to.value_or (p.end());
   if (end < o.from) throw std::runtime_error ("The end comes before the start.");
   const double until = o.likeChrome ? end : FOREVER;
-  Graph graph (p, sounds, rate, o.block, o.from, until);
+  Show show (p, sounds, rate, o.block, o.from, { o.to || o.likeChrome ? end : FOREVER, until });
+  Graph& graph = show.graph;
+  const int block = graph.maxBlock;
   Crew crew ((o.threads > 0 ? o.threads : Crew::fitting() + 1) - 1, false);
 
   // the same sums as in Chrome, so that songs come out just as long
   const double slow = (double) graph.latency() / rate, seconds = LEAD + end - o.from + (o.to ? .05 : TAIL) + slow * 1.5;
-  const int64_t all = (int64_t) std::ceil (seconds * rate), begun = (int64_t) whole (o.from * rate), asked = (int64_t) whole ((end - o.from) * rate), lead = (int64_t) whole (LEAD * rate);
+  const int64_t all = (int64_t) std::ceil (seconds * rate), asked = (int64_t) whole ((end - o.from) * rate), lead = (int64_t) whole (LEAD * rate);
   std::vector<Part> parts;
   const auto add = [&] (std::vector<int> channels, int64_t late) {
     Part x;
-    x.channels = std::move (channels); x.skip = late; x.length = asked;
+    x.channels = std::move (channels); x.skip = late + show.early(); x.length = asked;
     x.most = o.to ? asked : std::min (all - lead - late, (int64_t) whole ((seconds - LEAD - .25) * rate));
     parts.push_back (std::move (x));
   };
@@ -62,15 +72,17 @@ std::vector<Rendered> render (const Project& p, const SoundMap& sounds, const Re
   };
 
   const Curve volume = volumeOf (p.master, p.volume, rate, o.from, until);
-  std::vector<float> gain ((size_t) o.block);
+  std::vector<float> gain ((size_t) block);
   Stereo sum;
-  sum.size (o.block);
-  int64_t frame = begun, swept = begun;
+  sum.size (block);
+  int64_t swept = 0;
   const auto unfinished = [&] { return std::ranges::any_of (parts, [] (auto& x) { return x.given < x.most; }); };
   while (unfinished()) {
     Stretch s;
-    s.n = o.block; s.from = frame; s.begun = begun; s.start = (double) begun / rate; s.stop = end;
-    graph.process (&s, 1, s.n, &crew, true);
+    s.from = show.song (show.made());
+    while (show.ready() - show.made() < audio::QUANTUM) show.plan();
+    s.n = (int) std::min<int64_t> (block, show.ready() - show.made());
+    show.process (s.n, &crew, true);
     for (size_t i = 0; i < parts.size(); i++) {
       if (parts[i].channels.empty() && o.parts.empty()) { sum.silent = true; sum.add (graph.mix(), s.n); }
       else {
@@ -84,14 +96,13 @@ std::vector<Rendered> render (const Project& p, const SoundMap& sounds, const Re
       if (sum.silent) { std::ranges::fill (sum.l, 0.f); std::ranges::fill (sum.r, 0.f); }
       give (i, sum.l.data(), sum.r.data(), s.n);
     }
-    frame += s.n;
-    if ((double) (frame - swept) > rate / 2) { // lets go of what has been played
+    if (const auto frame = show.made(); (double) (frame - swept) > rate / 2) { // lets go of what has been played
       swept = frame;
       std::set<std::pair<Sound*, int>> soon;
-      const double now = (double) frame / rate;
+      const double now = (double) show.song (frame) / rate;
       graph.pieces (now - .1, now + 1, [&] (Sound& x, int i) { soon.insert ({ &x, i }); });
       for (const auto& x : graph.streams()) for (int i = 0; i < x->count(); i++) if (x->at (i) && ! soon.contains ({ x.get(), i })) x->drop (i);
-      if (o.progress && ! o.progress (std::min (1.0, (double) (frame - begun) / (double) (all - lead)))) throw std::runtime_error ("Stopped.");
+      if (o.progress && ! o.progress (std::min (1.0, (double) frame / (double) (all - lead)))) throw std::runtime_error ("Stopped.");
     }
   }
 

@@ -2,6 +2,7 @@
 /* A project as the engine reads it: tracks with blocks of sound, buses, the master, and what moves through the song.
    It is made from the same JSON as in the Chrome version (Project.toJSON in src/project.js), and mends what is impossible in the same
    way. The JSON itself is kept, with everything the engine does not know yet, so that saving loses nothing. */
+#include "Notes.h"
 #include "Units.h"
 
 #include <nlohmann/json.hpp>
@@ -22,6 +23,9 @@ struct Lane {
   std::vector<Point> points;
 };
 
+/* The same for a setting of an effect or an instrument, as it is in the file, since what it can be is for those to say. */
+struct Motion { std::string id; Json points; };
+
 /* A stretch of a sound on the timeline, see src/blocks.js. Times in seconds, `gain` in decibels. */
 struct Block {
   std::string id, name, fileId;
@@ -29,6 +33,7 @@ struct Block {
   double gain = 0, fadeIn = 0, fadeOut = 0, bendIn = 0, bendOut = 0;
   bool mute = false;
   bool frozen = false; // a recording of the track's notes, so the level of its instrument is in it already
+  std::string pad;     // of a single drum, when it goes its own way
 
   double end() const { return start + length; }
   bool plain() const { return gain == 0 && fadeIn == 0 && fadeOut == 0; }
@@ -40,6 +45,9 @@ struct Block {
 
 struct Send { std::string to; double level = -12; bool pre = false; };
 
+/* A way that a drum goes by itself: the bus that it plays into, or one that it sends to. */
+struct DrumWay { std::string pad, to; bool main = false, pre = false; double level = 0, volume = 0; };
+
 struct Effect {
   std::string id, type, key;
   bool on = true;
@@ -50,13 +58,16 @@ struct Effect {
   bool idle() const;
   /* The tracks that it reacts to, which must arrive in time. */
   std::vector<std::string> heeds() const;
+  /* All that it is given the sound of. */
+  std::vector<std::string> keys() const;
 };
 
 /* Something with a chain of effects: a track, a bus or the master. */
 struct Chain {
   std::string id, name;
   std::vector<Effect> effects;
-  std::vector<Lane> lanes; // only those that the engine can play: the strip, its sends, and the level of an audio track
+  std::vector<Lane> lanes; // of the strip: its volume and places, its sends, and the level of an audio track
+  std::vector<Motion> motions; // of its effects and its instrument
   const Lane* lane (std::string_view laneId) const;
 };
 
@@ -67,9 +78,13 @@ struct Channel : Chain {
   Strip strip;
   std::vector<Send> sends;
   std::vector<Block> blocks;
-  int notes = 0; // how many blocks of notes there are, which no instrument plays yet
-  bool frozen = false;
-  bool fx = false; // an effects bus: silent while none of its effects works, see Bus in src/core.js
+  std::vector<NoteBlock> notes;
+  Json source;             // the settings of what plays them, as they are in the file
+  std::vector<DrumWay> ways;
+  std::vector<std::string> away; // the drums that are not heard in the machine
+  bool frozen = false;     // a recording plays in place of the notes
+  std::vector<std::string> files() const; // the sounds that its instrument plays
+  bool fx = false; // an effects bus: what is sent there is only heard while one of its effects works, see Bus in src/core.js
   double level = 1; // of an audio track's sound source
 };
 

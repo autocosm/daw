@@ -1,4 +1,5 @@
 /* What the comparison with Chrome cannot tell: several cores, live playback, long files from the disk, and files that are read and written. */
+#include "../engine/Catalog.h"
 #include "../engine/Names.h"
 #include "../engine/Player.h"
 #include "../engine/ProjectFile.h"
@@ -52,6 +53,7 @@ namespace {
       const auto from = heard.l.size();
       std::vector<float> a ((size_t) size), b ((size_t) size);
       for (int64_t left = (int64_t) (seconds * RATE), done = 0; left > 0; left -= size, done += size) {
+        for (int i = 0; i < 5000 && player.planned() < size / RATE + .01; i++) juce::Thread::sleep (1); // the planner and the disk think that this is a real card
         player.process (a.data(), b.data(), size);
         heard.l.insert (heard.l.end(), a.begin(), a.end()); heard.r.insert (heard.r.end(), b.begin(), b.end());
         if (speed > 0) if (const double early = start + (double) done / RATE * 1000 / speed - juce::Time::getMillisecondCounterHiRes(); early > 1) juce::Thread::sleep ((int) early);
@@ -68,7 +70,7 @@ namespace {
     EngineTests() : juce::UnitTest ("Engine", "engine") {}
 
     void runTest() override {
-      cores(); live(); loops(); moves(); disk(); rates(); packed(); writing(); saving(); older(); broken();
+      cores(); live(); instruments(); loops(); moves(); disk(); rates(); packed(); writing(); saving(); older(); broken();
     }
 
   private:
@@ -140,6 +142,51 @@ namespace {
       expectLessThan (player.position(), .1);
     }
 
+    /* A band of instruments with effects, two of which react to each other. */
+    static Project band() {
+      const auto notes = [] (int n, int first, int step, double each, double lasts) { Json all = Json::array(); for (int i = 0; i < n; i++) all.push_back ({ { "t", i * each }, { "d", lasts }, { "note", first + i * step % 24 }, { "vel", 70 + i * 7 % 50 } }); return all; };
+      const auto player = [] (const std::string& id, const std::string& type, Json source, Json list, Json more = Json::object()) {
+        auto c = track (id, Json::array ({ { { "id", id }, { "kind", "notes" }, { "start", .05 }, { "offset", 0 }, { "length", 2 }, { "notes", std::move (list) }, { "ctl", { { "bend", { { 0, 0 }, { .5, 2 }, { 1, 0 } } }, { "sustain", { { .3, 1 }, { 1.1, 0 } } } } } } }), std::move (more));
+        c["type"] = type; c["sources"] = Json { { type, std::move (source) } };
+        return c;
+      };
+      const auto preset = [] (const char* type, size_t i) { return Json { { "params", Schema::catalog().at ("sources").at (type).at ("presets").at (i).at ("params") } }; };
+      const auto effect = [] (const std::string& id, const char* type, Json more) { Json e { { "id", id }, { "type", type }, { "on", true }, { "params", Json::object() } }; e.update (more, true); return e; };
+      Json pads = Schema::catalog().at ("sources").at ("drums").at ("kits").at ("Analog kit");
+      for (size_t i = 0; i < pads.size(); i++) pads[i]["id"] = "d" + std::to_string (i);
+      pads[0]["out"] = "room"; pads[1]["sends"] = Json::array ({ { { "to", "room" }, { "level", -6 } } });
+      return song (Json::array ({
+        player ("synth", "synth", preset ("synth", 12), notes (6, 45, 5, .3, .5), { { "effects", Json::array ({ effect ("a", "compressor", { { "key", "drums" }, { "params", { { "threshold", -40 }, { "ratio", 6 } } } }) }) }, { "lanes", Json::array ({ { { "id", "snd.synth.cutoff" }, { "points", { { 0, 300 }, { 1.5, 6000 } } } } }) } }),
+        player ("additive", "additive", preset ("additive", 7), notes (5, 57, 7, .4, .4), { { "effects", Json::array ({ effect ("b", "delay", { { "params", { { "mix", .4 } } } }) }) }, { "to", "room" } }),
+        player ("wave", "waveform", preset ("waveform", 6), notes (4, 60, 4, .5, .6)),
+        player ("midi", "midi", preset ("midi", 4), notes (8, 48, 3, .2, .3)),
+        player ("drums", "drums", { { "pads", pads } }, notes (12, 36, 2, .15, .1), { { "effects", Json::array ({ effect ("c", "compressor", { { "key", "synth" }, { "params", { { "threshold", -30 } } } }) }) } }) }),
+        { { "volume", .5 }, { "buses", Json::array ({ track ("room", Json::array(), { { "effects", Json::array ({ effect ("d", "reverb", Json::object()), effect ("e", "eq", { { "linear", "low" } }) }) } }) }) } });
+    }
+    void instruments() {
+      const auto p = band();
+      RenderOptions o; o.threads = 1; o.to = 2.5;
+      const auto one = whole (p, {}, o);
+      beginTest ("Instruments and effects give the same bits on several cores and in blocks of any size");
+      expectGreaterThan (juce::FloatVectorOperations::findMaximum (one.l.data(), (int) one.l.size()), .05f);
+      for (const int threads : { 2, 4 }) for (const int size : { 100, 512, 2000 }) { o.threads = threads; o.block = size; const auto x = whole (p, {}, o); expect (x.l == one.l && x.r == one.r, juce::String (threads) + " threads, blocks of " + juce::String (size)); }
+      beginTest ("Instruments and effects play as they are rendered");
+      const auto start = firstLoud (one.l), n = one.l.size() - start - 5000;
+      for (const int size : { 64, 700 }) {
+        Player player; player.prepare (RATE, size); player.open (std::make_shared<Project> (p), {});
+        Card card (player, size);
+        player.play();
+        const auto at = card.begin();
+        card.run (2.6);
+        const auto k = firstLoud (card.heard.l, at);
+        expect (apart (one.l, start, card.heard.l, k, n) == 0 && apart (one.r, start, card.heard.r, k, n) == 0, "blocks of " + juce::String (size) + ": off by " + juce::String (apart (one.l, start, card.heard.l, k, n)));
+        expectEquals (player.gaps(), 0);
+        for (int i = 0; i < 40; i++) { if (i % 3) player.seek (i * .05); else player.open (std::make_shared<Project> (p), {}); if (i % 5 == 0) { player.stop(); player.play(); } card.run (.003 * (i % 9)); } // nothing may be left behind or be used after it is gone
+        player.stop(); card.run (.3);
+        expectEquals (card.heard.l.back(), 0.f, "silent after Stop");
+      }
+    }
+
     void loops() {
       const auto p = song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 3), block ("y", .9, .3) })), track ("b", Json::array ({ block ("y", 1.4, .4, .1) })) }), { { "loop", { { "start", .5 }, { "end", 1.61 }, { "on", true } } } });
       const SoundMap s { { "x", sound (3, noise (1)) }, { "y", sound (3, noise (2)) } };
@@ -168,8 +215,8 @@ namespace {
     }
 
     void moves() {
-      const auto p = std::make_shared<Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 20) })) })));
-      const SoundMap s { { "x", sound (20, sine (100)) } };
+      const auto p = std::make_shared<Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 60) })) })));
+      const SoundMap s { { "x", sound (60, sine (100)) } };
       const float smooth = .5f * 2 * std::numbers::pi_v<float> * 100 / (float) RATE + .5f / 100; // a step of the tone, and of a fade that takes a hundred samples
       Player player; player.prepare (RATE, 256); player.open (p, s);
       Card card (player);
@@ -181,10 +228,10 @@ namespace {
       card.run (.1); expectEquals (player.position(), stopped);
       expectWithinAbsoluteError (stopped, .2, .03);
       player.play(); card.begin(); card.run (.1);
-      player.seek (10); card.run (.3);
+      player.seek (10); card.run (.3, 1);
       expectWithinAbsoluteError (player.position(), 10.3, .05);
-      player.open (std::make_shared<Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 20) })), track ("b", Json::array ({ block ("x", 0, 20) })) }))), s);
-      card.run (.3);
+      player.open (std::make_shared<Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 60) })), track ("b", Json::array ({ block ("x", 0, 60) })) }))), s);
+      card.run (.3, 1);
       expectWithinAbsoluteError (player.position(), 10.6, .08, "the song goes on where it was");
       expectWithinAbsoluteError (juce::FloatVectorOperations::findMaximum (card.heard.l.data() + card.heard.l.size() - 4410, 4410), 1.f, .01f, "with the second track");
       player.stop(); card.run (.1);

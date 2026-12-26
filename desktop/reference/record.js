@@ -100,15 +100,16 @@ const server = http.createServer((q, r) => {
   };
 
   const first = await window(), list = await first.evaluate(() => Reference.list()), wanted = name => name.toLowerCase().includes(ONLY.toLowerCase()), work = [], levels = {}, all = tests();
-  const plan = (name, run) => { if (wanted(name)) work.push({name, run}); };
+  const plan = (name, run, more) => { if (wanted(name)) work.push({name, run, ...more}); };
   if (parts.includes('catalog')) fs.writeFileSync(path.join(ROOT, 'shared/catalog.json'), JSON.stringify(await first.evaluate(() => Reference.catalog()), null, 1) + '\n');
   if (parts.includes('engine')) for (const test of all) plan('engine/' + test.name, async page => {
     make(test);
+    if (test.bank) { write(`engine/${test.name}/bank.dls`, test.bank); await page.evaluate(p => Reference.bank(p), `/made/engine/${test.name}/bank.dls`); }
     await page.evaluate(p => Reference.open(p), `/made/engine/${test.name}/project.zip`);
     const out = {};
     for (const r of test.renders) out[r.as] = await page.evaluate(([f, r]) => Reference.test(f, r), [`engine/${test.name}`, r]);
     return out;
-  });
+  }, {last: !!test.bank}); // the next ones play without a bank, in a new window
   if (parts.includes('effects')) {
     write('signal.wav', signal());
     for (const [type, names] of Object.entries(list.effects)) names.forEach((n, i) => plan(`effects/${type}/${n}`, page => page.evaluate(([t, i]) => Reference.effect(t, i), [type, i])));
@@ -126,9 +127,10 @@ const server = http.createServer((q, r) => {
     let page = i ? await window() : first, used = 0;
     if (parts.some(p => p === 'effects' || p === 'instruments')) await page.evaluate(() => Reference.signal());
     for (let x; x = work.shift(); ) {
-      if (used++ > 40) { await page.context().close(); page = await window(); if (parts.some(p => p === 'effects' || p === 'instruments')) await page.evaluate(() => Reference.signal()); used = 1; } // renders leave memory behind
+      if (used < 0 || used++ > 40) { await page.context().close(); page = await window(); if (parts.some(p => p === 'effects' || p === 'instruments')) await page.evaluate(() => Reference.signal()); used = 1; } // renders leave memory behind
       try { levels[x.name] = await x.run(page); }
       catch (e) { console.error(`${x.name} failed: ${e.message.split('\n')[0]}`); process.exitCode = 1; }
+      if (x.last) used = -1;
       if (++done % 25 === 0 || !work.length) console.log(`${done} of ${length}, ${Math.round((Date.now() - began) / 1000)} s`);
     }
   }));

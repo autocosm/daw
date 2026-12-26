@@ -1,5 +1,6 @@
 #include "Panels.h"
 #include "Example.h"
+#include "../engine/instruments/Dls.h"
 
 using juce::String;
 
@@ -357,21 +358,33 @@ public:
       g.setColour (color);
       if (bus) g.fillRect ((float) NAMES, y + h / 2, wide, 1.f);
       for (const auto& b : c.blocks) { g.setColour (color.withMultipliedAlpha (b.mute ? .35f : 1)); g.fillRect (NAMES + (float) (b.start / end) * wide, y, std::max (1.f, (float) (b.length / end) * wide - 1), h - 1); }
+      if (! c.frozen) for (const auto& b : c.notes) drawNotes (g, b, color.withMultipliedAlpha (b.mute ? .35f : 1), { NAMES + (float) (b.start / end) * wide, y, std::max (1.f, (float) (b.length / end) * wide - 1), h - 1 });
       if (h >= 12) {
         g.setColour (color); g.drawText (String::fromUTF8 (c.name.c_str()), juce::Rectangle<float> (10, y, NAMES - 18, h - 1), juce::Justification::centredLeft, true);
-        if (c.notes && c.blocks.empty()) { g.setColour (look::soft); g.drawText ("Notes, not played yet", juce::Rectangle<float> ((float) NAMES, y, wide, h - 1), juce::Justification::centredLeft, true); }
       }
     }
     g.setColour (look::lamp); g.fillRect (NAMES + (float) std::clamp (panel.all.audio.player.position() / end, 0.0, 1.0) * wide, 0.f, 2.f, (float) getHeight());
   }
   void mouseDown (const juce::MouseEvent& e) override { if (panel.current) panel.all.audio.player.seek (panel.current->end() * juce::jlimit (0.0, 1.0, (e.x - NAMES) / (double) (getWidth() - NAMES - 6))); }
 private:
+  /* A block of notes: a pale one, with a line for each note, the lowest at the bottom. */
+  static void drawNotes (juce::Graphics& g, const daw::NoteBlock& b, juce::Colour color, juce::Rectangle<float> a) {
+    g.setColour (color.withMultipliedAlpha (.3f)); g.fillRect (a);
+    if (b.notes.empty() || b.length <= 0) return;
+    const auto [low, high] = std::minmax_element (b.notes.begin(), b.notes.end(), [] (const auto& x, const auto& y) { return x.note < y.note; });
+    const float each = a.getHeight() / (float) (high->note - low->note + 1), thick = std::max (1.f, each);
+    g.setColour (color);
+    for (const auto& n : b.notes) {
+      const double from = std::max (0.0, n.t - b.offset), to = std::min (b.length, n.t + n.d - b.offset);
+      if (to > from) g.fillRect (a.getX() + (float) (from / b.length) * a.getWidth(), std::min (a.getBottom() - thick, a.getY() + each * (float) (high->note - n.note)), std::max (1.f, (float) ((to - from) / b.length) * a.getWidth()), thick);
+    }
+  }
   static constexpr int NAMES = 120;
   ProjectPanel& panel;
 };
 
 ProjectPanel::ProjectPanel (Shared& s) : Panel (s, 16), overview (std::make_unique<Overview> (*this)) {
-  title.set ("Project"); about.set ("Open a project that was saved by the DAW, as a folder or as a zip, play it, and save it into another folder. This version plays the blocks of sound with their fades, gains, buses, sends, pan and automation. Effects and instruments come later.");
+  title.set ("Project"); about.set ("Open a project that was saved by the DAW, as a folder or as a zip, play it, and save it into another folder. It sounds as it does in Chrome, with all its instruments and effects.");
   add ({ &openFolder, &openZip, &example, &save, &loop, &start, &playStop, &stop, &time, &meter, overview.get() });
   const auto choose = [this] (const String& ask, const char* key, int what, const String& kinds, std::function<void (juce::File)> then) {
     all.chooser = std::make_unique<juce::FileChooser> (ask, all.folder (key, juce::File::getSpecialLocation (juce::File::userMusicDirectory)), kinds);
@@ -402,6 +415,8 @@ void ProjectPanel::open (const juce::File& f, std::function<void()> then) {
     auto got = std::make_shared<std::pair<std::shared_ptr<daw::ProjectFile>, daw::SoundMap>>();
     String wrong;
     const SafePointer safe (this);
+    static const bool bank = [] { daw::inst::DlsBank::use (daw::inst::DlsBank::own()); return true; }(); // the computer's own instruments, once
+    juce::ignoreUnused (bank);
     try {
       got->first = std::make_shared<daw::ProjectFile> (f);
       got->second = got->first->sounds (rate, false, [safe] (const std::string& s) { juce::MessageManager::callAsync ([safe, s] { if (safe) { safe->status.set (String::fromUTF8 (s.c_str()) + "..."); } }); });

@@ -68,10 +68,12 @@
     async signal() { await DAW.files.put('audio-signal', {buffer: await bytesOf('/made/signal.wav'), fileName: 'signal.wav'}); },
 
     // ---------- whole projects
+    /* Gives all MIDI tracks the instruments of a file. */
+    async bank(path) { DAW.midiBank.load(await bytesOf(path), 'bank.dls', false); },
     async open(path) { Math.seed(5); await DAW.openZip(DAW.project, new File([await bytesOf(path)], 'project.zip'), quiet); },
     /* One of the renders of a test project, see shared/test-projects.js. */
-    async test(folder, {as, rate, from, to, buses}) {
-      const {project} = DAW, options = {from, to, rate, effects: false};
+    async test(folder, {as, rate, from, to, buses, effects = false}) {
+      const {project} = DAW, options = {from, to, rate, effects};
       if (!buses) return render(`${folder}/${as}.wav`, options);
       Math.seed(1);
       const out = {};
@@ -97,7 +99,10 @@
         about: 'Every sound source and effect of the Chrome version with its settings and presets. Written by desktop/reference/record.js; do not edit. "sometimes" marks a setting that is only shown when others allow it.',
         project: DAW.Project.VERSION,
         strip: {defaults: DAW.STRIP, volume: DAW.VOLUME, send: DAW.SEND, pan: DAW.PAN}, block: {gain: DAW.Blocks.GAIN},
-        sources: Object.fromEntries(Object.values(DAW.types).map(C => [C.type, {label: C.label, settings: C.schema.map(setting), presets: C.presets, ...C === D && {kits: Object.fromEntries(D.kits.map(k => [k, D.inKit(k)])), sounds: D.sounds, names: D.NAMES}}])),
+        sources: Object.fromEntries(Object.values(DAW.types).map(C => [C.type, {label: C.label, settings: C.schema.map(setting), presets: C.presets,
+          ...C === DAW.types.midi && {standIns: Array.from({length: 128}, (_, i) => DAW.standInPatch(i)).map(p => Object.fromEntries(Object.entries(p).filter(([k, v]) => v !== DAW.synthDefaults[k])))},
+          ...C === D && {knobs: {pad: DAW.drumKnobs.pad.map(setting), drop: DAW.drumKnobs.drop.map(setting), span: DAW.drumKnobs.span.map(setting)}},
+          ...C === D && {kits: Object.fromEntries(D.kits.map(k => [k, D.inKit(k)])), sounds: D.sounds, names: D.NAMES}}])),
         effects: Object.fromEntries(Object.values(DAW.effects).map(C => [C.type, {label: C.label, ...C === EQ ? {bands: {flat: C.flat(), types: C.TYPES, places: C.PLACES, range: C.RANGE, duck: C.DUCK}, phases: C.PHASES} : {settings: C.schema.map(setting)}, presets: C.presets.map(([name, params, use]) => ({name, params, ...use && {use}}))}])),
         chains: new DAW.Chains().built.map(({mark, ...c}) => c),
         goals: DAW.GOALS

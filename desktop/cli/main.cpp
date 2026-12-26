@@ -4,6 +4,7 @@
      daw-render project.zip part.wav --from 30 --to 45.5 --rate 48000 --bits 24 */
 #include "../engine/ProjectFile.h"
 #include "../engine/Render.h"
+#include "../engine/instruments/Dls.h"
 
 #include <cstdio>
 #include <iostream>
@@ -24,6 +25,8 @@ namespace {
     "  --buses          one file for each bus that plays into the master, and one for the tracks that do\n"
     "  --threads <n>    how many processor cores to use. All of them if left out\n"
     "  --block <n>      samples at a time. Changes nothing but the speed\n"
+    "  --bank <file>    a DLS file with the instruments of the MIDI tracks. On a Mac its own one if left out,\n"
+    "                   elsewhere they play sounds that are made here\n"
     "  --info           only says what is in the project\n"
     "  --like-chrome    has the few things that this does better done as in Chrome, for comparing\n";
 
@@ -36,7 +39,7 @@ namespace {
       const auto& a = args[i];
       if (! a.starts_with ("--")) { names.push_back (a); continue; }
       const auto key = a.substr (2);
-      const bool alone = key == "buses" || key == "info" || key == "like-chrome" || key == "help", known = alone || key == "rate" || key == "bits" || key == "from" || key == "to" || key == "threads" || key == "block";
+      const bool alone = key == "buses" || key == "info" || key == "like-chrome" || key == "help", known = alone || key == "rate" || key == "bits" || key == "from" || key == "to" || key == "threads" || key == "block" || key == "bank";
       if (! known) return fail ("There is no option " + a + ".\n\n" + HELP);
       if (! alone && i + 1 >= args.size()) return fail (a + " needs a value.");
       set[key] = alone ? "yes" : args[++i];
@@ -56,7 +59,7 @@ namespace {
       daw::ProjectFile file (path (names[0]));
       const auto& p = file.project;
       int tracks = 0, blocks = 0, buses = 0;
-      for (const auto& c : p.channels) { if (c.kind == daw::Channel::Kind::bus) ++buses; else ++tracks; blocks += (int) c.blocks.size() + c.notes; }
+      for (const auto& c : p.channels) { if (c.kind == daw::Channel::Kind::bus) ++buses; else ++tracks; blocks += (int) c.blocks.size() + (int) c.notes.size(); }
       std::cout << p.name << ": " << tracks << (tracks == 1 ? " track, " : " tracks, ") << blocks << (blocks == 1 ? " block, " : " blocks, ") << buses << (buses == 1 ? " bus, " : " buses, ") << juce::String (p.end(), 1) << " seconds\n";
       for (const auto& m : p.missing()) std::cout << "  " << m << "\n";
       if (set.contains ("info")) return 0;
@@ -68,6 +71,8 @@ namespace {
       o.threads = (int) number ("threads", 0); o.block = std::clamp ((int) number ("block", 512), 1, 65536);
       if (o.rate < 8000 || o.rate > 384000) return fail ("The sample rate can be 8000 to 384000.");
       const int bits = (int) number ("bits", 24);
+      if (set.contains ("bank")) daw::inst::DlsBank::use (daw::inst::DlsBank::open (path (set["bank"])));
+      else if (! set.contains ("like-chrome")) daw::inst::DlsBank::use (daw::inst::DlsBank::own());
       const auto began = juce::Time::getMillisecondCounterHiRes();
       o.likeChrome = set.contains ("like-chrome");
       const auto sounds = file.sounds (o.rate, o.likeChrome);

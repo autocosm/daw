@@ -88,7 +88,7 @@ SoundMap ProjectFile::sounds (double rate, bool likeChrome, const std::function<
   };
 
   std::set<std::string> ids;
-  for (const auto& c : project.channels) for (const auto& b : c.blocks) ids.insert (b.fileId);
+  for (const auto& c : project.channels) { for (const auto& b : c.blocks) ids.insert (b.fileId); for (auto& id : c.files()) ids.insert (id); }
   SoundMap out;
   lost.clear();
   int n = 0;

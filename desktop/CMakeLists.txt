@@ -5,7 +5,7 @@ endif()
 
 # Read before `project`: Monterey is the oldest macOS, and a build for others runs on Intel and Apple processors.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "The oldest macOS")
-project(HomemadeDAW VERSION 0.2.0 LANGUAGES C CXX)
+project(HomemadeDAW VERSION 0.3.0 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
@@ -53,13 +53,22 @@ else()
 endif()
 
 # ---------- the engine
+juce_add_binary_data(daw_data NAMESPACE DawData HEADER_NAME DawData.h SOURCES ../shared/catalog.json)
+set_target_properties(daw_data PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 add_library(daw_engine STATIC
-  engine/Automation.cpp engine/Crew.cpp engine/Curve.cpp engine/Graph.cpp engine/Names.cpp engine/Player.cpp
-  engine/Project.cpp engine/ProjectFile.cpp engine/Render.cpp engine/Route.cpp engine/Sounds.cpp)
+  engine/audio/Blocks.cpp engine/audio/Fft.cpp engine/audio/Node.cpp engine/audio/Param.cpp
+  engine/effects/Compressor.cpp engine/effects/Delay.cpp engine/effects/Distortion.cpp engine/effects/Effect.cpp engine/effects/Eq.cpp engine/effects/GainStage.cpp engine/effects/Graphic.cpp
+  engine/effects/Hand.cpp engine/effects/Maximizer.cpp engine/effects/Modulation.cpp engine/effects/Multiband.cpp engine/effects/Parts.cpp engine/effects/Phase.cpp engine/effects/Reverb.cpp engine/effects/Ring.cpp engine/effects/Rotary.cpp
+  engine/effects/Saturation.cpp engine/effects/Space.cpp engine/effects/Width.cpp
+  engine/instruments/Additive.cpp engine/instruments/Cables.cpp engine/instruments/Calm.cpp engine/instruments/Dls.cpp engine/instruments/Drums.cpp engine/instruments/Instrument.cpp engine/instruments/Keys.cpp
+  engine/instruments/Midi.cpp engine/instruments/Synth.cpp engine/instruments/Tone.cpp engine/instruments/Waveform.cpp
+  engine/Automation.cpp engine/Catalog.cpp engine/Crew.cpp engine/Curve.cpp engine/Graph.cpp engine/Lanes.cpp engine/Limiter.cpp engine/Names.cpp engine/Notes.cpp engine/Player.cpp
+  engine/Project.cpp engine/ProjectFile.cpp engine/Rack.cpp engine/Render.cpp engine/Route.cpp engine/Show.cpp engine/Sounds.cpp engine/Upgrade.cpp)
 if(NOT MSVC)
   target_compile_options(daw_engine PUBLIC -ffp-contract=off) # no a * b + c in one step, which rounds once and not twice, and only where the compiler sees fit
 endif()
-target_link_libraries(daw_engine PUBLIC daw_juce nlohmann_json::nlohmann_json PRIVATE daw_warnings)
+target_link_libraries(daw_engine PUBLIC daw_juce nlohmann_json::nlohmann_json PRIVATE daw_data daw_warnings)
 
 add_executable(daw-render cli/main.cpp)
 target_link_libraries(daw-render PRIVATE daw_engine daw_warnings)

@@ -5,9 +5,9 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | Phase | What it brings | |
 |---|---|---|
 | 0 | The [list of every feature](docs/feature-checklist.md), and a recording of what the Chrome version sounds like | done |
-| 1 | A test app: sound card, recording, delay, MIDI keyboard, folders, a big timeline | to be tried on a real computer |
+| 1 | A test app: sound card, recording, delay, MIDI keyboard, folders, a big timeline | done, but no MIDI keyboard has been tried yet |
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
-| 3 | Instruments and effects | |
+| 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
 | 4 to 7 | The screens, recording and gear, installers | |
 
 ## Build and run
@@ -37,31 +37,36 @@ daw-render project.zip part.wav --from 30 --to 45.5 --rate 48000 --bits 24
 daw-render --help
 ```
 
-It says which tracks and effects it cannot play yet, and leaves them out.
+MIDI tracks play the instruments that come with macOS when there is a Mac around them, or those of any DLS file: `--bank instruments.dls`. Without one they have the same made-up sounds as in Chrome.
 
 ## Does it sound the same?
 
-`shared/test-projects.js` makes up 19 small projects, one for each thing that the engine does. Chrome renders them with the Chrome version, and the tests compare every sample.
+`shared/test-projects.js` makes up small projects, one for each thing that the engine does, among them instruments, effects, wheels and pedals, and projects of older versions. Chrome renders them with the Chrome version, and the tests compare every sample.
 
 ```sh
 cd desktop/reference && npm install && npx playwright install chromium-headless-shell
 node record.js            # everything, about 1 GB in desktop/reference/out
-node record.js engine     # only the test projects, which is all that phase 2 needs
+node record.js engine     # only the test projects
 
-build/daw-tests           # all the tests; `daw-tests engine` needs no recordings
+build/daw-tests engine    # needs no recordings
+build/daw-tests reference # the test projects
+build/daw-tests presets   # every preset of every instrument and effect, 460 or so
 ```
 
-`record.js` also renders every preset of every instrument and effect in `shared/catalog.json`, and three made-up songs. Phase 3 is measured against those. The recordings are too big for the repository, but they come out the same each time.
+`record.js` also renders every preset of every instrument and effect in `shared/catalog.json`, and three made-up songs. The recordings are too big for the repository, but they come out the same each time. Make them again after a change to the sound of the Chrome version. GitHub runs `engine` and `reference` for every pull request, but not `presets`: run those yourself after a change to an instrument or an effect. `DAW_ONLY=effects/delay` picks some of them by name.
 
-How close it has to be: a millionth of full scale, which is what is left of rounding. Slopes of automation may be two millionths apart, since Chrome works them out with fewer digits. Where a sound has another sample rate than the song, the two convert it in different ways, and a difference of 0.4 % is allowed.
+How close it has to be: a millionth of full scale, which is what is left of rounding. Slopes of automation may be two millionths apart, since Chrome works them out with fewer digits. Where a sound has another sample rate than the song, the two convert it in different ways, and a difference of 0.4 % is allowed. A preset may be off by a thousandth of its own loudness (-60 dB). Most are below -100 dB. What is left is rounding that a bend or a loop of echoes makes larger.
 
 ### Where it differs on purpose
 
 - **16-bit and 8-bit files.** Chrome makes the positive half of a wave louder by 1/32768 than the negative half. Here both are the same.
 - **Automation at the end of an export.** Chrome leaves out a change that falls on the last moment.
+- **The end of a sound.** When nothing goes into an effect any more, Chrome starts it anew: it cuts off what a bend still holds, plays what is left of a stereo sound in mono in some places, and clicks in a Distortion that uses Lean. Here everything rings out.
+- **Two effects that react to each other's tracks.** One of them has to hear the other a little late. Here it is always the second in the order of the tracks.
+- **Moving settings in an export.** Chrome sometimes begins a change up to 12 ms late. Here it is on time.
 - **MP3 files.** The last 20 ms of some differ a little, since another decoder reads them. M4A files open only on a Mac so far, which comes with a decoder for them.
 
-`daw-render --like-chrome` does the first two as Chrome does. The tests use it.
+`daw-render --like-chrome` does the first two as Chrome does, and never takes the instruments of the Mac by itself. The tests use it.
 
 ## Where things are
 
@@ -72,6 +77,13 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `engine/Sounds` | Sound files. Short ones are kept in memory, long ones are read from the disk while they play |
 | `engine/Route` | Who plays into whom, in which order, and how long each has to wait for the others |
 | `engine/Graph` | One block of sound: blocks with fades, automation, strips, sends, buses, master |
+| `engine/audio/` | The building blocks that browsers have for sound, such as filters, delays, compressors and oscillators, working out the same numbers |
+| `engine/effects/`, `engine/instruments/` | Every effect and instrument, made of those blocks as in the Chrome version |
+| `engine/Catalog` | Settings and presets, from `shared/catalog.json` |
+| `engine/Notes` | Notes, pitch bend, mod wheel and pedal |
+| `engine/Rack` | The instrument and the effects of one strip |
+| `engine/Show` | A song being performed: plans what the racks do, a tenth of a second at a time, ahead of the sound |
+| `engine/Upgrade` | Turns effects of older projects into today's |
 | `engine/Crew` | The processor cores that share the tracks |
 | `engine/Player` | Playing live: play, stop, jump, loop |
 | `engine/Render` | The same into a file, as fast as it goes |
@@ -86,4 +98,4 @@ The engine knows nothing of windows, and the audio thread never waits for the di
 
 ## Licenses
 
-JUCE is used under its Starter license, which is free for anyone who earns less than the limit in [its terms](https://juce.com/get-juce/). JSON for Modern C++ is under the MIT license.
+JUCE is used under its Starter license, which is free for anyone who earns less than the limit in [its terms](https://juce.com/get-juce/). JSON for Modern C++ is under the MIT license. The building blocks in `engine/audio/` follow those of [Chromium](https://www.chromium.org/), whose license is in [`engine/audio/LICENSE.chromium`](engine/audio/LICENSE.chromium).
