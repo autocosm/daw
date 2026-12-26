@@ -18,7 +18,7 @@ namespace {
     static bool go (double, const std::string&) { return true; }
     static juce::String str (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
     static Mix read (const juce::File& f) {
-      const auto s = openFile (f, {});
+      const auto s = openFile (f, { false, f.getSiblingFile (".unpacked") });
       Mix m { std::vector<float> ((size_t) s->length), std::vector<float> ((size_t) s->length), s->rate };
       float* const into[2] { m.l.data(), m.r.data() };
       s->read (into, 0, (int) s->length);

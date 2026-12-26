@@ -129,7 +129,7 @@ namespace {
       s->draw(); s->go();
       until ("The mix was not exported.", 120, [s] { return ! s->working(); }, [this, s] {
         const auto file = s->made();
-        const auto length = [] (const juce::File& f) { const auto x = daw::openFile (f, {}); return (double) x->length / x->rate; };
+        const auto length = [] (const juce::File& f) { const auto x = daw::openFile (f, { false, f.getSiblingFile (".unpacked") }); return (double) x->length / x->rate; };
         try { if (! file.hasFileExtension ("mp3") || std::abs (length (file) - 6) > .001) { finish ("The MP3 is not right. " + s->told()); return; } } catch (const std::exception& e) { finish (String::fromUTF8 (e.what()) + " " + s->told()); return; }
         told.add (s->told());
         picture ("Export, a mix");

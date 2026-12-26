@@ -9,8 +9,8 @@ README. The port is done when every line is ticked. The number is the phase in w
 | 2 | engine |
 | 3 | instruments and effects |
 | 4 | first version to work in |
-| 5 | recording and gear |
-| 6 | the rest of the screens |
+| 5 | the rest of the screens, the pictures to edit effects in first |
+| 6 | recording and gear |
 | 7 | installers and release |
 
 A line is ticked when it works in the desktop version and, where it changes the sound, matches the Chrome version. "Plays" means that the
@@ -90,7 +90,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 ## Projects and files
 
 - [x] 4 · New project: empty, or starter tracks; name, tempo, signature
-- [ ] 6 · New project written by Claude
+- [ ] 5 · New project written by Claude
 - [x] 4 · Open, Save, Save as, Project options, Show in folder; ask before unsaved work is lost
 - [x] 4 · Autosave, and recovery after a crash
 - [x] 4 · Import WAV, MP3 and the rest by dropping or with Import; "Piano L" and "Piano R" as one track
@@ -117,7 +117,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 ## Playing and recording notes
 
 - [x] 4 · Computer keys and the mouse as a piano, with octave, velocity, sustain, bend and wheel
-- [ ] 5 · MIDI keyboards, also when they are plugged in later; controllers 7 and 10 move volume and pan
+- [ ] 6 · MIDI keyboards, also when they are plugged in later; controllers 7 and 10 move volume and pan
 - [x] 4 · Record notes with pedal and wheels into a new block, with or without count-in and metronome
 - [x] 4 · Drag on the ruler to listen; Escape silences everything
 
@@ -128,8 +128,8 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 ## Automation
 
-- [ ] 6 · Lanes under tracks, buses and the master: draw, move, copy and delete points
-- [ ] 6 · Write automation: record any knob or point while the song plays
+- [ ] 5 · Lanes under tracks, buses and the master: draw, move, copy and delete points
+- [ ] 5 · Write automation: record any knob or point while the song plays
 
 ## Mixer
 
@@ -140,18 +140,18 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 ## Pictures to edit in
 
-- [ ] 6 · EQ curve with bands to drag, spectrum, the curve of another track, and the Field view inside it
-- [ ] 6 · Pictures with points for the compressor, multiband, reverbs, delay, saturation, distortion, phaser, flanger, chorus, rotary, ring modulator, phase, width, maximizer, graphic EQ and gain
-- [ ] 6 · The sound modules' panels: sample, shapes, envelopes, harmonics, scope
-- [ ] 6 · Patch bay with cables and modules
-- [ ] 6 · Drum grid with patterns and rolls
-- [ ] 6 · The Field: the mix by frequency, pan and loudness, with handles for pan and EQ
+- [ ] 5 · EQ curve with bands to drag, spectrum, the curve of another track, and the Field view inside it
+- [ ] 5 · Pictures with points for the compressor, multiband, reverbs, delay, saturation, distortion, phaser, flanger, chorus, rotary, ring modulator, phase, width, maximizer, graphic EQ and gain
+- [ ] 5 · The sound modules' panels: sample, shapes, envelopes, harmonics, scope
+- [ ] 5 · Patch bay with cables and modules
+- [ ] 5 · Drum grid with patterns and rolls
+- [ ] 5 · The Field: the mix by frequency, pan and loudness, with handles for pan and EQ
 
 ## Freeze and load
 
-- [ ] 6 · Freeze, unfreeze, accept the freeze
-- [ ] 6 · Load window: how much each track costs, dropouts, buffer size
-- [ ] 6 · Background recordings of heavy tracks, if the engine still needs them
+- [ ] 5 · Freeze, unfreeze, accept the freeze
+- [ ] 5 · Load window: how much each track costs, dropouts, buffer size
+- [ ] 5 · Background recordings of heavy tracks, if the engine still needs them
 
 ## Export
 
@@ -161,37 +161,37 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 ## Mastering
 
-- [ ] 6 · Bounce as one file or up to six stems; what changed since, and bouncing only those stems
-- [ ] 6 · A chain for the song and one for each stem, trims, mute and solo
-- [ ] 6 · Versions A, B and C, each with its own Undo
-- [ ] 6 · Before and After equally loud, a reference song
-- [ ] 6 · Meters: loudness, true peak, range, spread, mono match, limiter, what a service will do
-- [ ] 6 · Set to goal, and Maximizer always last
-- [ ] 6 · Chain presets: the eleven ready-made ones, own ones, as files
-- [ ] 6 · Export the master
+- [ ] 5 · Bounce as one file or up to six stems; what changed since, and bouncing only those stems
+- [ ] 5 · A chain for the song and one for each stem, trims, mute and solo
+- [ ] 5 · Versions A, B and C, each with its own Undo
+- [ ] 5 · Before and After equally loud, a reference song
+- [ ] 5 · Meters: loudness, true peak, range, spread, mono match, limiter, what a service will do
+- [ ] 5 · Set to goal, and Maximizer always last
+- [ ] 5 · Chain presets: the eleven ready-made ones, own ones, as files
+- [ ] 5 · Export the master
 
 ## Ask Claude
 
 These need the way to reach Claude that is still to be decided.
 
-- [ ] 6 · Songs and tracks as notes, saved as MIDI too
-- [ ] 6 · Changes to the mix, each with its reason and a tick
-- [ ] 6 · A mastering chain
-- [ ] 6 · Stop, go on, and which account is used
+- [ ] 5 · Songs and tracks as notes, saved as MIDI too
+- [ ] 5 · Changes to the mix, each with its reason and a tick
+- [ ] 5 · A mastering chain
+- [ ] 5 · Stop, go on, and which account is used
 
 ## The Stage
 
-- [ ] 6 · Lanes for lights, sign, pages and MIDI, with their cues and the list of them
-- [ ] 6 · The picture of the stage, lights with their DMX channels, the set list
-- [ ] 6 · Second screen for the sign and the set list
-- [ ] 5 · MIDI out, MIDI Show Control, DMX by USB, and lights over the network
-- [ ] 6 · Cues as a MIDI file
+- [ ] 5 · Lanes for lights, sign, pages and MIDI, with their cues and the list of them
+- [ ] 5 · The picture of the stage, lights with their DMX channels, the set list
+- [ ] 5 · Second screen for the sign and the set list
+- [ ] 6 · MIDI out, MIDI Show Control, DMX by USB, and lights over the network
+- [ ] 5 · Cues as a MIDI file
 
 ## New in the desktop version
 
 - [x] 1 · Test app: tone, recording to a file, delay, MIDI, folders, drawing speed (tried on a real Mac, except for the MIDI keyboard)
-- [ ] 5 · Record from a microphone or line input: input for each track, arm, level, monitoring, several inputs at once
-- [ ] 5 · Recordings move by the measured delay, so that they line up
+- [ ] 6 · Record from a microphone or line input: input for each track, arm, level, monitoring, several inputs at once
+- [ ] 6 · Recordings move by the measured delay, so that they line up
 - [ ] 7 · Installers for Mac, Windows and Linux, signed; projects open with a double-click; a notice about new versions
 - [ ] 7 · The user guide for the desktop version
 

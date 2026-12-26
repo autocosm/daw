@@ -28,7 +28,7 @@ struct Reading {
   /* The browser turns the upper half of 8 and 16 bit samples up by a hair, since it takes 32767 for full scale there and 32768 below.
      We do not, but the comparison with Chrome can ask for it. */
   bool likeChrome = false;
-  juce::File cache; // a folder for sounds that have to be unpacked first, such as MP3
+  juce::File cache; // a folder for sounds that have to be unpacked first, such as MP3; without one they go to the folder for temporary files
 };
 
 /* A file on disk. Throws std::runtime_error if it cannot be read. */

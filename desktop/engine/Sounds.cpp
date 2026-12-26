@@ -259,7 +259,8 @@ namespace {
 
   /* Where a packed sound is written out in full, since formats such as MP3 cannot be read from the middle to the exact sample. `write` gets a
      file to fill, and is not asked if that has been done before. */
-  juce::File unpacked (const juce::File& file, const juce::File& cache, const std::function<void (const juce::File&)>& write) {
+  juce::File unpacked (const juce::File& file, const juce::File& given, const std::function<void (const juce::File&)>& write) {
+    const auto cache = given != juce::File() ? given : juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Homemade DAW sounds");
     const auto to = cache.getChildFile (juce::String::toHexString ((file.getFullPathName() + " " + juce::String (file.getLastModificationTime().toMilliseconds()) + " " + juce::String (file.getSize())).hashCode64()) + ".wav");
     if (to.existsAsFile()) return to;
     const auto part = to.withFileExtension ("part");
