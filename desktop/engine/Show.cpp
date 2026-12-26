@@ -67,6 +67,8 @@ void Show::plan() {
   planned.store (next / QUANTUM * QUANTUM, std::memory_order_release);
 }
 
+bool Show::turn (const Turned& t, int64_t after) { return graph.turn (t, clock.load (std::memory_order_relaxed) + after); }
+
 /* The time before the song, when nothing is heard yet. */
 void Show::warm() {
   while (clock < lead) {

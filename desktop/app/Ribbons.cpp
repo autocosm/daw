@@ -154,7 +154,6 @@ void Controls::follow() {
 void Controls::resized() {
   auto r = getLocalBounds().reduced (12, 0);
   const int w = getWidth(), y = (getHeight() - 29) / 2;
-  names = w > 1000;
   // the transport in the middle
   const int mid = w / 2;
   play.setBounds (mid - 60, (getHeight() - 34) / 2, 37, 34); stop.setBounds (mid - 19, play.getY(), 37, 34); record.setBounds (mid + 22, play.getY(), 37, 34);
@@ -165,6 +164,7 @@ void Controls::resized() {
   bring.setBounds (mode.getX() - 10 - 60, y, 60, 29);
   tempo.setBounds (play.getX() - 14 - 78, y, 78, 29);
   const int sw = std::max (42, signWide + 18);
+  names = tempo.getX() - 57 - sw - 74 > remove.getRight() + 6; // if they fit in
   sign.setBounds (tempo.getX() - (names ? 57 : 7) - sw, y, sw, 29);
 }
 void Controls::paint (juce::Graphics& g) {

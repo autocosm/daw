@@ -29,7 +29,10 @@ void item (juce::PopupMenu& m, const juce::String& text, const juce::String& sho
   i.shortcutKeyDescription = shortcut; i.isEnabled = active; i.isTicked = on; i.action = std::move (f); i.itemID = m.getNumItems() + 1;
   m.addItem (std::move (i));
 }
-void Shell::open (juce::PopupMenu& m, int width) { m.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withMinimumWidth (width).withParentComponent (this)); }
+void Shell::open (juce::PopupMenu& m, int width, juce::Component* under) {
+  const auto o = juce::PopupMenu::Options().withMinimumWidth (width).withParentComponent (this);
+  m.showMenuAsync (under ? o.withTargetComponent (under) : o.withMousePosition());
+}
 
 /* The clipboard, in words. */
 juce::String Shell::boardText() const {
@@ -62,6 +65,9 @@ bool Shell::copy() {
     return true;
   }
   if (desk_.area()) { say ("There is no block inside the marquee."); return false; }
+  return copyTracks();
+}
+bool Shell::copyTracks() {
   const auto ids = chosenTracks();
   if (ids.empty()) return false;
   std::vector<Track> list;
@@ -105,11 +111,63 @@ void Shell::paste (std::optional<double> time) {
 void Shell::duplicate() {
   if (inNotes()) { roll->roll.duplicate (roll->least()); return; }
   if (rows->tools.bench.any()) { rows->tools.bench.duplicate(); return; }
+  duplicateTracks();
+}
+void Shell::duplicateTracks() {
   std::vector<Track> list;
   for (const auto& id : chosenTracks()) list.push_back (*desk_.song().track (id));
   addCopies (list, "Duplicated");
 }
 void Shell::remove (bool close) { if (inNotes()) roll->roll.remove(); else if (rows->tools.bench.any()) rows->tools.bench.remove (close); else removeTracks (chosenTracks()); }
+
+// ---------- several tracks as one
+void Shell::consolidate() {
+  const auto ids = chosenTracks();
+  if (ids.size() < 2) return;
+  const auto merge = canConsolidate (desk_.song(), ids);
+  if (! merge.refusal.empty()) { say (str (merge.refusal)); return; }
+  const auto go = [this, ids] {
+    if (take_.on()) take_.finish();
+    touch_.releaseNotes();
+    std::vector<std::string> made;
+    if (! desk_.change ([&] (Song& s) { made = daw::edit::consolidate (s, ids); }) || made.empty()) return;
+    desk_.mark (made[0]); panel->show (SOUND);
+    desk_.tick(); rows->reveal (made[0]);
+    say ((made.size() == 1 ? juce::String (ids.size()) + " tracks are now " + str (desk_.song().stripName (made[0])) : "There were more than 16 instruments, so they are now " + juce::String (made.size()) + " tracks") + ". Undo brings them back.");
+  };
+  if (merge.lost.empty()) { go(); return; }
+  juce::StringArray lost;
+  for (const auto& l : merge.lost) lost.add (str (l));
+  ask (std::make_unique<Question> ("Consolidate " + juce::String (ids.size()) + " tracks?", lost.joinIntoString ("\n"), std::vector<std::pair<juce::String, std::function<void()>>> { { "Keep them separate", nullptr }, { "Consolidate", go } }));
+}
+void Shell::joinSides() {
+  const auto ids = chosenTracks();
+  if (ids.size() != 2) return;
+  const auto& s = desk_.song();
+  if (const auto why = cannotJoin (s, ids[0], ids[1]); ! why.empty()) { say (str (why)); return; }
+  const Track *a = s.track (ids[0]), *b = s.track (ids[1]);
+  auto sides = findSides ({ a->name, b->name });
+  if (sides.empty()) sides = findSides ({ a->clips[0].name, b->clips[0].name });
+  const auto text = [] (const Track& left, const Track& right) {
+    auto t = "The new track has one pan, volume and effects chain. It starts with the effects" + juce::String (left.sends.empty() ? "" : " and sends") + " of " + str (left.name) + ".";
+    if (std::ranges::any_of (right.effects, works)) t << " Those on " << str (right.name) << " are left behind.";
+    const auto moves = [] (const Track& x) { return x.lanes->is_array() && ! x.lanes->empty(); };
+    if (moves (left) || moves (right)) t << " Automation of volume and pan is left behind.";
+    return t;
+  };
+  ask (std::make_unique<SidesSheet> (juce::StringArray { str (a->name), str (b->name) }, juce::StringArray { text (*a, *b), text (*b, *a) }, sides.empty() ? 0 : (int) sides[0].left, [this, ids] (int left) { joinThese (ids[(size_t) left], ids[(size_t) (1 - left)]); }));
+}
+void Shell::joinThese (const std::string& left, const std::string& right) {
+  const auto who = names ({ left, right });
+  for (const auto& id : { left, right }) if (const auto* t = desk_.song().track (id)) for (const auto& k : t->clips) if (desk_.pool.length (k.fileId) <= 0) { say ("The sound of " + str (t->name) + " cannot be read, or not yet."); return; }
+  if (take_.on()) take_.finish();
+  touch_.releaseNotes();
+  std::string made;
+  desk_.change ([&] (Song& s) { made = daw::edit::joinSides (s, left, right, [&] (const std::string& l, const std::string& r, const std::string& name) { return std::pair (desk_.pool.pair (l, r, name), std::max (desk_.pool.length (l), desk_.pool.length (r))); }); });
+  if (made.empty()) return;
+  desk_.mark (made); desk_.tick(); rows->reveal (made);
+  if (const auto* t = desk_.song().track (made)) say (who + " are now one stereo track, " + str (t->name) + "." + (modeOf (t->strip) == Mode::split ? " They were not equally loud, so the Mixer shows a fader for each side." : "") + " Undo brings them back.");
+}
 
 // ---------- menus
 void Shell::blockMenu (const std::string& id) {
@@ -138,6 +196,7 @@ void Shell::blockMenu (const std::string& id) {
   if (n > 1) item (m, "Join " + str (count (n)), keysOf ('J'), can && same, [&b] { b.join(); });
   item (m, n > 1 ? "Mute " + str (count (n)) : juce::String ("Mute"), {}, can, [&b] { b.hush(); }, std::ranges::all_of (all, [] (const Song::Found& x) { return x.clip->mute; }));
   m.addSeparator();
+  if (! at_->clip->sound && n == 1) { item (m, "Open in the piano roll", {}, can, [this, id] { openBlock (id); }); m.addSeparator(); }
   if (sound) {
     item (m, "Gain and fades\u2026"_u, {}, can, [this, id] { rows->tools.settings (id); });
     if (n > 1) item (m, "Crossfade", {}, ! b.pairs().empty(), [&b] { b.cross(); });
@@ -197,6 +256,7 @@ void Shell::openBlock (const std::string& id) {
   if (! f) return;
   if (f->clip->sound) { rows->tools.settings (id); return; }
   desk_.show (f->track->id); desk_.pick ({ id });
+  panel->show (NOTES);
   heard();
 }
 /* Four bars at the playhead, named after the track. */
@@ -259,15 +319,15 @@ void Shell::strip (bool pan, double v) {
 }
 
 // ---------- files that are brought in
-void Shell::chooseFiles() {
+void Shell::chooseFiles (const std::string& row) {
   const juce::File was (settings_.getValue ("imports", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getFullPathName()));
-  chooser = std::make_unique<juce::FileChooser> ("Import files", was, "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.m4a;*.mid;*.midi");
-  chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems, [this] (const juce::FileChooser& c) {
+  chooser = std::make_unique<juce::FileChooser> ("Import files", was, (row.empty() ? "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.m4a;" : "") + juce::String ("*.mid;*.midi"));
+  chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems, [this, row] (const juce::FileChooser& c) {
     std::vector<juce::File> files;
     for (const auto& f : c.getResults()) files.push_back (f);
     if (files.empty()) return;
     settings_.setValue ("imports", files[0].getParentDirectory().getFullPathName());
-    importFiles (files, {}, rows->position());
+    importFiles (files, row, rows->position());
   });
 }
 /* What comes in, while it is being asked about. */
@@ -279,6 +339,31 @@ struct Shell::Incoming {
   size_t files() const { return (size_t) std::ranges::count_if (read.list, [] (const Arrival& a) { return a.midi.has_value(); }); }
   size_t parts() const { size_t n = 0; for (const auto& a : read.list) if (a.midi) n += a.midi->parts.size(); return n; }
 };
+/* A file for the keys of an audio track, or for a drum. */
+void Shell::chooseSample (const std::string& id, const std::string& pad) {
+  chooser = std::make_unique<juce::FileChooser> ("Choose a sample", juce::File (settings_.getValue ("imports", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getFullPathName())), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.m4a");
+  chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, id, pad] (const juce::FileChooser& c) {
+    const auto f = c.getResult();
+    if (f == juce::File()) return;
+    settings_.setValue ("imports", f.getParentDirectory().getFullPathName());
+    if (desk_.working()) { say ("Wait until it is done with the last thing."); return; }
+    say ("Reading " + f.getFileName() + "\u2026"_u);
+    auto in = std::make_shared<Incoming>();
+    in->song = desk_.song().id;
+    desk_.inBackground ([this, in, f, id, pad, cache = desk_.pool.unpacked(), safe = SafePointer<Shell> (this)] {
+      in->read = readFiles ({ f }, cache);
+      return [this, in, id, pad, safe] {
+        if (! safe || desk_.song().id != in->song || ! desk_.song().track (id)) return;
+        if (in->read.list.empty() || in->read.list[0].midi) { say (in->read.problems.empty() ? juce::String ("That is no sound file.") : str (in->read.problems[0])); return; }
+        const auto& a = in->read.list[0];
+        for (const auto& e : in->read.sounds) desk_.pool.put (e);
+        if (const auto* i = desk_.pool.get (a.sound); i && i->seconds <= 0) desk_.pool.put (*i, a.seconds);
+        desk_.change ([&] (Step& s) { s.sounds.push_back (id); }, [&] (Song& s) { setSample (*s.edit (id), pad, a.sound, a.name); });
+        say ("Playing " + str (a.name) + " from the keys.");
+      };
+    });
+  });
+}
 void Shell::importFiles (const std::vector<juce::File>& files, const std::string& row, double time) {
   if (files.empty()) return;
   if (desk_.working()) { say ("Wait until it is done with " + (desk_.busy().empty() ? juce::String ("the last thing") : str (desk_.busy())) + "."); return; }

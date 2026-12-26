@@ -78,6 +78,8 @@ public:
   /* Moves the levels of strips while it plays, which is heard at once. What a lane moves stays with the lane. False if it takes a new graph, as
      when something is to be heard that this one has left out. Not for the sound's thread, and one at a time. `now`: without a slope, before it plays. */
   bool steer (const Levels&, bool now = false);
+  /* Turns the settings of an effect, for whoever plans ahead, at a time of the racks' clock. False if it takes a new graph. */
+  bool turn (const Turned&, int64_t frame);
   /* Something more that goes into a strip before its effects, until all of that is taken away. For the thread that calls `process`. */
   void lend (std::string_view id, const Stereo&) noexcept;
   void take() noexcept;

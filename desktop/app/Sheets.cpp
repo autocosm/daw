@@ -128,6 +128,15 @@ void PartsSheet::show() {
   hide (atOnce, files < 2 || ! one);
 }
 
+SidesSheet::SidesSheet (const juce::StringArray& tracks, const juce::StringArray& texts, int left, std::function<void (int)> go)
+  : Sheet ("Join two tracks as left and right?", 460), now (left), side (juce::String(), tracks, [this] { return now; }, [this, texts] (int i) { if (i < 0) return; now = i; say (texts[i]); side.sync(); resized(); repaint(); }, 330) {
+  say (texts[now]);
+  row ("Left side", { { &side, 0 } });
+  button ("Keep them separate", [this] { cancel(); });
+  button ("Join", [this, go] { const int l = now; done(); go (l); }, true);
+  side.sync();
+}
+
 // ---------- a new project
 NewSheet::NewSheet (juce::PropertiesFile& settings, std::function<void (Desk::Fresh)> make)
   : Sheet ("New project"), tempo ("Tempo", 20, 300, [this] { return bpm; }, [this] (double v) { bpm = v; }), signs ("Signature", [] { juce::StringArray a; for (const auto* s : SIGNS) a.add (s); return a; }(), [this] (int i) { sign = i; }) {

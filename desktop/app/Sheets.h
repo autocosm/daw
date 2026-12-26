@@ -70,6 +70,15 @@ private:
   juce::Component gaps[2];
 };
 
+/* Which of two tracks is the left side of the one that they become. `texts` says what comes of it for each choice. */
+class SidesSheet : public Sheet {
+public:
+  SidesSheet (const juce::StringArray& tracks, const juce::StringArray& texts, int left, std::function<void (int left)>);
+private:
+  int now;
+  OneOf side;
+};
+
 class NewSheet : public Sheet {
 public:
   NewSheet (juce::PropertiesFile&, std::function<void (daw::edit::Desk::Fresh)>);

@@ -1,11 +1,14 @@
 #pragma once
 /* All that is in the window: the ribbons, the Tracks view, the panel below it and the keyboard at the foot, and what the commands do. */
 #include "Audio.h"
+#include "Effects.h"
 #include "Keybed.h"
+#include "Mixer.h"
 #include "Panel.h"
 #include "PianoRoll.h"
 #include "Ribbons.h"
 #include "Sheets.h"
+#include "Sound.h"
 #include "Tracks.h"
 
 #include <variant>
@@ -40,6 +43,8 @@ public:
   void soundCard() override;
   void addTrack() override;
   void removeTracks (const std::vector<std::string>& ids) override;
+  void consolidate() override;
+  void joinSides() override;
   void trackMenu (const std::string& id) override;
   void colors (const std::string& id, juce::Component& under) override;
   void signature (const std::string& id, int bar, juce::Rectangle<int> under) override;
@@ -49,9 +54,13 @@ public:
   void openBlock (const std::string& id) override;
   void newBlock() override;
   void notesMenu (double time) override;
-  void chooseFiles() override;
+  void chooseFiles (const std::string& track = {}) override;
   void loadExample() override;
   void switchMode() override;
+  Routing& routing() override { return routes; }
+  void sure (const juce::String& title, const juce::String& lost, const juce::String& yes, std::function<void()>) override;
+  void open (juce::PopupMenu&, int width, juce::Component* under = nullptr) override;
+  std::pair<float, float> peak (const std::string& strip) const override { const auto it = peaks.find (strip); return it == peaks.end() ? std::pair (0.f, 0.f) : it->second; }
 
   // ---------- commands
   void newProject();
@@ -61,6 +70,8 @@ public:
   void options();
   void undo (bool redo);
   bool copy();
+  bool copyTracks();
+  void duplicateTracks();
   void cut();
   void paste (std::optional<double> time = {});
   void duplicate();
@@ -73,7 +84,7 @@ public:
   const juce::String& said() const { return line; }
   bool asking() const { return sheet != nullptr; }
   void mode (bool dark);
-  void follow() { top->follow(); ribbon->follow(); rows->follow(); roll->follow(); }
+  void follow();
 
   void resized() override;
   void paint (juce::Graphics&) override;
@@ -87,6 +98,10 @@ public:
   Controls* controls() { return ribbon.get(); }
   Tracks* tracks() { return rows.get(); }
   PianoRoll* notes() { return roll.get(); }
+  Sound* sound() { return voice.get(); }
+  Effects* effects (bool master = false) { return (master ? master_ : effects_).get(); }
+  Mixer* mixer() { return console.get(); }
+  Panel* details() { return panel.get(); }
   Keybed* keybed() { return bed.get(); }
 
 private:
@@ -100,12 +115,14 @@ private:
   void addCopies (const std::vector<daw::edit::Track>&, const juce::String& did);
   juce::String boardText() const;
   juce::String names (const std::vector<std::string>& ids) const;
-  void open (juce::PopupMenu&, int width);
   struct Incoming;
   void partsOf (std::shared_ptr<Incoming>);
   void sidesOf (std::shared_ptr<Incoming>);
   void arrive (std::shared_ptr<Incoming>);
+  void chooseSample (const std::string& track, const std::string& pad); // for the keys, or for a drum
+  enum Tabs : size_t { SOUND, NOTES, EFFECTS, MASTER_EFFECTS };
   void words(); // the line at the foot
+  void joinThese (const std::string& left, const std::string& right);
   void strip (bool pan, double value); // from the faders of a MIDI keyboard
   bool inNotes() const { return roll->working(); }
 
@@ -118,8 +135,13 @@ private:
   std::unique_ptr<Display> top;
   std::unique_ptr<Controls> ribbon;
   std::unique_ptr<Tracks> rows;
+  std::unique_ptr<Sound> voice;
   std::unique_ptr<PianoRoll> roll;
+  std::unique_ptr<Effects> effects_, master_; // of the selected track, and of the master
+  std::unique_ptr<Mixer> console;
   std::unique_ptr<Panel> panel;
+  Routing routes { *this };
+  std::map<std::string, std::pair<float, float>, std::less<>> peaks; // of every strip, since the last picture
   std::unique_ptr<Keybed> bed;
   std::unique_ptr<Sheet> sheet;
   juce::Component::SafePointer<juce::CallOutBox> callout;

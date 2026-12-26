@@ -1,6 +1,7 @@
 #include "Player.h"
 
 #include <algorithm>
+#include <utility>
 #include <numbers>
 
 namespace daw {
@@ -52,7 +53,7 @@ void Player::prepare (double r, int most, const juce::AudioWorkgroup& group) {
 void Player::open (std::shared_ptr<const Project> p, const SoundMap& s, std::optional<double> at) { const double end = p->end(); open ([p = std::move (p)] { return p; }, end, s, at); }
 void Player::open (Maker m, double end, const SoundMap& s, std::optional<double> at) {
   songEnd = end;
-  { const juce::ScopedLock sl (lock); maker = std::move (m); levels.reset(); sounds = s; if (! at) ++turn; }
+  { const juce::ScopedLock sl (lock); maker = std::move (m); levels.reset(); turned.clear(); stale = anew = false; sounds = s; if (! at) ++turn; }
   if (at) seek (*at); else planner.notify();
 }
 
@@ -62,6 +63,19 @@ bool Player::steer (const Levels& x) {
   bool all = true;
   for (const auto& a : acts) if (! a->left) { const bool can = a->show.graph.steer (x); if (! a->rests) all = can; } // the last one is that which stays
   return all;
+}
+
+void Player::tweak (std::vector<Turned> list, Maker song) {
+  {
+    const juce::ScopedLock sl (lock);
+    if (list.empty()) anew = true;
+    for (auto& t : list) {
+      const auto had = std::ranges::find_if (turned, [&] (const auto& x) { return x.strip == t.strip && x.effect.id == t.effect.id; });
+      if (had != turned.end()) *had = std::move (t); else turned.push_back (std::move (t));
+    }
+    maker = std::move (song); stale = true;
+  }
+  planner.notify();
 }
 
 std::pair<float, float> Player::peak (std::string_view id) {
@@ -362,6 +376,7 @@ void Player::plan() {
     here = acts;
   }
   do {
+    turnAll (here);
     if (built != turn) if (auto x = build()) { here.push_back (std::move (x)); reader.notify(); } // the disk begins at once,
     for (const auto& a : here) if (! a->left) while (a->show.ready() - a->show.made() < (int64_t) (PLANNED * rate) && ! planner.threadShouldExit()) a->show.plan();
   } while (! planner.threadShouldExit() && pending && pending->catching && ! catchUp());
@@ -373,10 +388,40 @@ void Player::plan() {
   }
 }
 
+/* Has every act take what somebody has turned. */
+void Player::turnAll (const std::vector<std::shared_ptr<Act>>& here) {
+  std::vector<Turned> list;
+  bool more;
+  { const juce::ScopedLock sl (lock); list = std::exchange (turned, {}); more = anew; }
+  bool all = true;
+  for (const auto& a : here) if (! a->left) {
+    const int64_t soon = a.get() == current || a.get() == leaving || a.get() == resting || a.get() == restBefore ? 2 * lastBlock : 0; // the sound card's thread goes on meanwhile
+    a->show.hurry (soon);
+    for (const auto& t : list) if (! a->show.turn (t, soon)) { if (a->rests) stood.version = -1; else all = false; }
+  }
+  if (! all || more) {
+    const juce::ScopedLock sl (lock);
+    anew = true;
+    if (built != turn || pending || (wish.play && (incoming.load() || leaving.load()))) return; // one after the other: somebody who turns a knob goes on doing so
+    anew = false; stood.version = -1;
+    ++turn;
+  }
+}
+
+/* Makes the project that is open now, if it is another one. For the planner. */
+void Player::renew() {
+  Maker make;
+  { const juce::ScopedLock sl (lock); make = std::exchange (maker, nullptr); stale = false; }
+  if (make) try { auto p = make(); const juce::ScopedLock sl (lock); project = std::move (p); ++version; } catch (const std::exception&) {} // a project that cannot be played. What was there before goes on
+}
+
 /* Gets the song ready that stands still, for what is played by hand. */
 void Player::settle() {
   std::shared_ptr<const Project> p;
   SoundMap s;
+  bool old;
+  { const juce::ScopedLock sl (lock); old = stale && built == turn; }
+  if (old && (stood.version != version || stood.place != (wish.play ? stood.place : target.load()) || ! (resting.load() || restNext.load()))) renew();
   { const juce::ScopedLock sl (lock); p = project; s = sounds; }
   if (! p) return;
   const bool plays = wish.play;
@@ -400,13 +445,12 @@ void Player::settle() {
 }
 
 std::shared_ptr<Player::Act> Player::build() {
-  Maker make;
   SoundMap s;
   std::optional<std::pair<double, double>> round;
   int64_t now;
-  { const juce::ScopedLock sl (lock); make = std::move (maker); maker = nullptr; s = sounds; round = range; now = turn; }
+  { const juce::ScopedLock sl (lock); s = sounds; round = range; now = turn; }
   const auto start = juce::Time::getMillisecondCounterHiRes();
-  if (make) try { auto p = make(); const juce::ScopedLock sl (lock); project = std::move (p); ++version; } catch (const std::exception&) {} // a project that cannot be played. What was there before goes on
+  renew();
   std::shared_ptr<const Project> p;
   { const juce::ScopedLock sl (lock); p = project; }
   const auto none = [&] { const juce::ScopedLock sl (lock); built = now; pending = nullptr; return std::shared_ptr<Act>(); };
@@ -449,7 +493,7 @@ bool Player::catchUp() {
   auto& x = *pending;
   auto& show = x.show;
   if (built != turn || ! wish.play || x.follows != current) { // somebody has moved on, so there is nothing to catch up with
-    if (built == turn) { bare = built; built = -1; }
+    if (built == turn) { bare = built.load(); built = -1; }
     return false;
   }
   const auto start = juce::Time::getMillisecondCounterHiRes();
@@ -465,7 +509,7 @@ bool Player::catchUp() {
   const double song = (double) show.made() / rate;
   if (x.worked > .001 && song > .2) swift = song / x.worked;
   if (! x.catching) return true;
-  if (x.worked > .1 && song < WORTH * x.worked) { bare = built; built = -1; } // the next round makes it anew, for the place where it is heard
+  if (x.worked > .1 && song < WORTH * x.worked) { bare = built.load(); built = -1; } // the next round makes it anew, for the place where it is heard
   return false;
 }
 

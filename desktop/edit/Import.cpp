@@ -62,8 +62,8 @@ std::vector<Sides> findSides (const std::vector<std::string>& names) {
     if (at != std::string::npos) {
       auto rest = stem.substr (0, at) + " " + stem.substr (at + size);
       rest = std::regex_replace (rest, std::regex (R"(\(\s*\)|\[\s*\])"), " ");
-      rest = std::regex_replace (rest, std::regex (R"([\s._-]+$)"), "");
-      rest = std::regex_replace (rest, std::regex (R"(^[\s._-]+)"), "");
+      rest = std::regex_replace (rest, std::regex (R"([\s.,_-]+$)"), "");
+      rest = std::regex_replace (rest, std::regex (R"(^[\s.,_-]+)"), "");
       rest = std::regex_replace (rest, std::regex (R"([\s._-]*\s[\s._-]*)"), " ");
       p = { small (stem[at]), lower (rest + type), (rest.empty() ? "Stereo" : rest) + type };
     }

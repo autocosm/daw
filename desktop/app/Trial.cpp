@@ -1,5 +1,6 @@
 #include "Trial.h"
 
+#include "../edit/Routes.h"
 #include "../engine/Render.h"
 
 #include <cmath>
@@ -7,6 +8,7 @@
 
 using namespace daw::edit;
 using ui::Tool;
+using ui::str;
 
 namespace {
   constexpr int SHIFT = juce::ModifierKeys::shiftModifier, ALT = juce::ModifierKeys::altModifier, KEY = juce::ModifierKeys::commandModifier;
@@ -16,6 +18,7 @@ namespace {
     Trial (ui::Shell& s, const std::function<void (const juce::String&)>& p) : shell (s), d (s.desk()), view (*s.tracks()), tools (view.tools), picture (p) {}
     void run();
     void notes();
+    void mixer();
     juce::String wrong;
 
   private:
@@ -141,7 +144,7 @@ namespace {
     const auto& track = *std::ranges::find_if (song.tracks, [] (const auto& t) { return t->name == "Piano"; });
     const auto id = track->clips[0].id;
     const auto all = [&] () -> const Notes& { return *d.song().find (id)->clip->notes; };
-    d.show (track->id); d.pick ({ id }); d.tick();
+    shell.openBlock (id); d.tick();
     if (r.block() != id || ! r.clip()) { wrong = "The piano roll does not show the chosen block."; return; }
     over = &roll.sheet();
     roll.active = true;
@@ -182,8 +185,103 @@ namespace {
     want (d.song() == song, "The song is not what it was after the piano roll.");
     roll.active = false;
   }
+
+  void Trial::mixer() {
+    auto& panel = *shell.details();
+    auto& console = *shell.mixer();
+    auto& routes = shell.routing();
+    const auto song = d.song();
+    const auto idOf = [&] (const char* name) { for (const auto* list : { &d.song().tracks, &d.song().buses }) for (const auto& t : *list) if (t->name == name) return t->id; return std::string(); };
+    const auto pluck = idOf ("Pluck"), wide = idOf ("Wide"), piano = idOf ("Piano"), left = idOf ("Chords, left"), right = idOf ("Chords, right"), room = idOf ("Room");
+    const auto was = panel.shown();
+    const bool mixing = panel.mixing();
+    const auto strip = [&] (const std::string& id) -> const Track& { return *d.song().strip (id); };
+    const auto find = [&] (const std::string& id, const juce::String& title) { console.follow(); auto* c = console.find (id, title); want (c != nullptr, "The Mixer has no " + title + " on " + str (d.song().stripName (id)) + "."); return c; };
+    const auto pull = [&] (juce::Component* c, juce::Point<float> from, juce::Point<float> to) { if (! c) return; over = c; down (from); move (from, to); up (from, to); };
+    const auto press = [&] (juce::Component* c, juce::Point<float> p = { 30, 10 }) { if (! c) return; over = c; down (p); up (p, p); };
+    const auto key = [&] (int k, int mods = 0) { shell.keyPressed ({ k, juce::ModifierKeys (mods), 0 }); };
+    const auto answer = [&] (const char* text) { // without waiting for the click to arrive
+      if (auto* s = shell.asked()) for (auto* c : s->getChildren()) if (auto* b = dynamic_cast<juce::Button*> (c); b && b->getButtonText() == text) { b->onClick(); return; }
+      want (false, "Nothing asks to " + juce::String (text).toLowerCase() + ".");
+    };
+
+    panel.showMixer (true); d.mark (pluck); d.tick();
+    picture ("desk");
+    once ("A fader", [&] { auto* f = find (pluck, "Volume"); pull (f, { 14, (float) f->getHeight() / 2 }, { 14, (float) f->getHeight() / 2 - 30 }); want (strip (pluck).strip.volume > song.strip (pluck)->strip.volume, "A fader does not follow the mouse."); d.turn ([&] (Song& s) { s.edit (pluck)->strip.volume = song.strip (pluck)->strip.volume; }); }, [] { return true; }, 0);
+    once ("The lamp of an effect", [&] { press (find (pluck, "Delay"), { 8, 10 }); }, [&] { return ! strip (pluck).effects[0].on; });
+    once ("Dragging an effect to another strip", [&] {
+      auto *slot = find (wide, "Phaser"), *to = find (pluck, "Delay");
+      if (! slot || ! to) return;
+      const auto by = console.getLocalPoint (to, juce::Point<float> (30, 24)) - console.getLocalPoint (slot, juce::Point<float> (30, 10));
+      over = slot; const juce::Point<float> p (30, 10);
+      down (p); move (p, p + by); picture ("dragging an effect"); up (p, p + by);
+    }, [&] { return strip (wide).effects.size() + 1 == song.strip (wide)->effects.size() && strip (pluck).effects.size() == song.strip (pluck)->effects.size() + 1 && strip (pluck).effects[1].type == "phaser"; });
+    once ("Letting go of an effect with Escape", [&] { auto* slot = find (wide, "Phaser"); over = slot; const juce::Point<float> p (30, 10); down (p); move (p, p - juce::Point<float> (300, 0)); key (juce::KeyPress::escapeKey); up (p, p); }, [&] { return panel.mixing(); }, 0);
+    once ("A bus for several tracks", [&] { d.mark (pluck); d.mark (piano, true); routes.newBus (routes.several()); }, [&] { return d.song().buses.size() == song.buses.size() + 1 && strip (pluck).to == strip (piano).to && ! strip (pluck).to.empty(); });
+    once ("An effects bus for several tracks", [&] { d.mark (pluck); d.mark (left, true); routes.newEffectsBus ("delay", routes.several()); }, [&] { return d.song().buses.size() == song.buses.size() + 1 && strip (left).sends.size() == 1 && strip (pluck).sends.size() == 2; });
+    once ("Deleting a bus", [&] { routes.removeBus (room); picture ("deleting a bus"); want (shell.asking(), "It does not ask before a bus is deleted."); answer ("Delete"); }, [&] { return ! d.song().strip (room) && strip (pluck).sends.empty(); });
+    d.mark (pluck); shell.trackMenu (pluck); picture ("the menu of a track"); juce::PopupMenu::dismissAllActiveMenus();
+
+    // every setting of every effect
+    for (const auto& [type, name] : effectKinds()) once (str (name), [&, type_ = type, name_ = name] {
+      std::string id;
+      d.change ([&] (Song& s) { s.edit (pluck)->effects.clear(); id = addEffect (s, pluck, type_); });
+      const auto* e = effectOf (d.song(), pluck, id);
+      if (! e) return;
+      const auto data = *e->data;
+      routes.open (pluck, id); d.tick();
+      auto& now = *shell.effects();
+      const auto all = fieldsOf (type_, data);
+      want (! all.empty(), "There is nothing to set.");
+      for (const auto& f : all) {
+        const auto* c = now.settings.find (f.id);
+        want (c && c->getWidth() > 0 && now.settings.getLocalBounds().contains (c->getBoundsInParent()), str (name_) + " has no place for " + str (f.label) + ".");
+      }
+      picture (str (name_).toLowerCase());
+      for (const auto& f : all) if (f.options.empty()) { // a knob is one step together with the adding, once it is turned back
+        auto* c = now.settings.find (f.id);
+        const auto before = valueOf (type_, *effectOf (d.song(), pluck, id)->data, f.id);
+        const juce::Point<float> p ((float) c->getWidth() / 2, 20);
+        pull (c, p, p + juce::Point<float> (0, f.dial.position (before.is_number() ? before.get<double>() : 0) > .5 ? 60.f : -60.f));
+        want (! (valueOf (type_, *effectOf (d.song(), pluck, id)->data, f.id) == before), str (f.label) + " of " + str (name_) + " cannot be turned.");
+        break;
+      }
+    }, [&] { return strip (pluck).effects.size() == 1; }, 2);
+    routes.open ({}); d.tick(); picture ("effects of the master");
+    want (shell.effects (true)->isVisible(), "The effects of the master are not there.");
+
+    // every kind of sound
+    for (const auto* type : KINDS) once (str (kindName (type)), [&] {
+      d.change ([&] (Step& s) { s.sounds.push_back (pluck); }, [&] (Song& s) { setKind (*s.edit (pluck), type); s.edit (pluck)->name = "Tried"; });
+      d.mark (pluck); panel.show (0); d.tick();
+      auto& now = *shell.sound();
+      const auto params = [&] { const auto& s = *strip (pluck).source (type); return s.dump(); };
+      const auto fields = [&] { const auto& s = *strip (pluck).source (type); return std::string_view (type) == "midi" ? settingsOf (type, s["parts"][0]["params"]) : std::string_view (type) == "drums" ? drumFields (s["pads"][0]) : settingsOf (type, s["params"]); }();
+      for (const auto& f : fields) { const auto* c = now.settings.find (f.id); want (c && c->getWidth() > 0, str (type) + " has no place for " + str (f.label) + "."); }
+      picture ("sound, " + str (kindName (type)).toLowerCase());
+      auto before = params();
+      const auto list = libraryOf (type, *strip (pluck).source (type));
+      want (list.size() > 2, "There is nothing to choose from.");
+      now.pick (list[2]); d.tick();
+      want (params() != before, "Choosing an instrument changes nothing."); before = params();
+      if (auto* c = now.settings.find (fields.back().id)) { const juce::Point<float> p ((float) c->getWidth() / 2, 20); pull (c, p, p + juce::Point<float> (0, 50)); pull (c, p, p - juce::Point<float> (0, 25)); }
+      want (params() != before, str (fields.back().label) + " of " + str (type) + " cannot be turned.");
+    }, [&] { return strip (pluck).type == type; });
+    d.show (room); panel.show (0); d.tick(); picture ("a bus");
+
+    // several tracks as one
+    once ("Consolidating", [&] { d.mark (piano); shell.duplicate(); const auto two = d.track(); d.mark (piano); d.mark (two, true); d.tick(); picture ("two tracks marked"); shell.consolidate(); if (shell.asked()) { picture ("consolidating"); answer ("Consolidate"); } }, [&] { return d.song().tracks.size() == song.tracks.size() && ! d.song().strip (piano) && strip (d.track()).type == "midi" && ! strip (d.track()).clips.empty(); }, 2);
+    once ("Joining as left and right", [&] {
+      d.change ([&] (Song& s) { s.edit (left)->clips = s.track (right)->clips; for (auto& k : s.edit (left)->clips) k.id = newId(); });
+      d.mark (left); d.mark (right, true); d.tick(); shell.joinSides(); picture ("joining two tracks"); answer ("Join");
+    }, [&] { return d.song().tracks.size() == song.tracks.size() - 1 && ! d.song().strip (left) && ! d.song().strip (right) && strip (d.track()).name == "Chords"; }, 2);
+    want (d.song() == song, "The song is not what it was after the Mixer.");
+    if (mixing) panel.showMixer (true); else panel.show (was);
+    d.mark (piano); d.tick();
+  }
 }
 
+juce::String tryMixer (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.mixer(); return t.wrong; }
 juce::String tryTools (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.run(); return t.wrong; }
 juce::String tryNotes (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.notes(); return t.wrong; }
 

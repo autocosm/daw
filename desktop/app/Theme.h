@@ -41,6 +41,7 @@ void drawIcon (juce::Graphics&, Icon, juce::Rectangle<float>, Colour);
 /* What controls are drawn in: ink, what is written on ink, and the ground of a list. A panel sets them and everything in it takes them on. */
 enum Inks { on = 0x7da0001, off = 0x7da0002, well = 0x7da0003, edge = 0x7da0004 };
 void tint (juce::Component&, int color); // to stand on the color of a track
+void tint (juce::Component&, const juce::Colour& paper); // or on that of a bus, or of the master
 void untint (juce::Component&);          // on the casing
 
 class Look : public juce::LookAndFeel_V4 {

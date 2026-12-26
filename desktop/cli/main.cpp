@@ -25,7 +25,7 @@ namespace {
     "  --buses          one file for each bus that plays into the master, and one for the tracks that do\n"
     "  --threads <n>    how many processor cores to use. All of them if left out\n"
     "  --block <n>      samples at a time. Changes nothing but the speed\n"
-    "  --bank <file>    a DLS file with the instruments of the MIDI tracks. On a Mac its own one if left out,\n"
+    "  --bank <file>    a DLS file with the instruments of the MIDI tracks. On a Mac or Windows its own one if left out,\n"
     "                   elsewhere they play sounds that are made here\n"
     "  --info           only says what is in the project\n"
     "  --like-chrome    has the few things that this does better done as in Chrome, for comparing\n";

@@ -1,4 +1,5 @@
 #include "Tracks.h"
+#include "Routing.h"
 
 #include <cmath>
 #include <ranges>
@@ -10,20 +11,7 @@ using namespace daw::edit;
 namespace {
   constexpr int LABEL = 16, EDGE = 7; // the height of a block's name, and the width of the ends of the loop
   juce::String signText (const Sign& s) { return str (s.text()); }
-  Colour mixed (Colour a, Colour b, float k) { return a.interpolatedWith (b, k); }
-  Colour paintOf (const Track& t) { const auto c = t.bus ? BUS : palette (t.color); return t.isFrozen() ? mixed (Colour (222, 238, 247), c, .38f) : c; }
   Colour inkFor (const Track& t) { return t.isFrozen() ? INK : t.bus ? WHITE : inkOn (t.color); }
-}
-
-bool follows (const Track& t, const char* lane) { return t.lane (lane); }
-double heard (const Desk& d, const Track& t, const char* lane, double set) {
-  if (! t.lane (lane)) return set;
-  for (const auto& l : *t.lanes) if (l.is_object() && l.value ("id", std::string()) == lane) {
-    daw::Lane x;
-    for (const auto& p : l["points"]) if (p.is_array() && p.size() >= 2 && p[0].is_number() && p[1].is_number()) x.points.push_back ({ p[0].get<double>(), p[1].get<double>() });
-    return x.points.empty() ? set : daw::valueAt (x, std::string_view (lane) == "volume" ? daw::Knob::volume : daw::Knob::pan, d.player.position());
-  }
-  return set;
 }
 
 // ---------- the controls of a track
@@ -36,10 +24,7 @@ Head::Head (Tracks& v, Host& h, std::string track_) : id (std::move (track_)), v
     host.desk().change ([&] (Song& s) { setKind (*s.edit (id), KINDS[i]); });
     host.say (str (track()->name + " now plays from " + kindName (KINDS[i]) + ". Undo changes it back."));
   }),
-  pan (Dial::pan, { [this] { const auto* t = track(); return t ? heard (host.desk(), *t, "pan", t->strip.pan) : 0; }, [this] (double v_) { host.desk().turn ([&] (Song& s) { s.edit (id)->strip.pan = v_; }); },
-    [this] { return follows (*track(), "pan"); }, [this] { host.say ("The pan of " + str (track()->name) + " follows its automation."); } }),
-  volume (Dial::volume, { [this] { const auto* t = track(); return t ? heard (host.desk(), *t, "volume", t->strip.volume) : 0; }, [this] (double v_) { host.desk().turn ([&] (Song& s) { s.edit (id)->strip.volume = v_; }); },
-    [this] { return follows (*track(), "volume"); }, [this] { host.say ("The volume of " + str (track()->name) + " follows its automation."); } }),
+  pan (Dial::pan, handleOf (h, id, "pan")), volume (Dial::volume, handleOf (h, id, "volume")),
   sides ([this] { const auto* t = track(); return t ? std::pair { heard (host.desk(), *t, "left", t->strip.left), heard (host.desk(), *t, "right", t->strip.right) } : std::pair { -1., 1. }; },
          [this] (double l, double r) { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.left = l; x.right = r; }); }) {
   for (juce::Component* c : std::initializer_list<juce::Component*> { &close, &name, &kind, &mute, &solo, &mode, &fx, &ice, &pan, &volume, &sides }) addAndMakeVisible (c);
@@ -53,7 +38,7 @@ Head::Head (Tracks& v, Host& h, std::string track_) : id (std::move (track_)), v
   mute.onClick = [this] { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.mute = ! x.mute; }); };
   solo.onClick = [this] { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.solo = ! x.solo; }); };
   mode.onClick = [this] { host.desk().change ([&] (Song& s) { auto& t = *s.edit (id); setMode (t, modeOf (t.strip) == Mode::mono ? Mode::stereo : modeOf (t.strip) == Mode::stereo ? Mode::split : Mode::mono); }); };
-  fx.onClick = [this] { host.desk().show (id); host.say ("The effects play as they are set. They can be changed here in a later version."); };
+  fx.onClick = [this] { host.desk().show (id); host.routing().open (id); };
   ice.setInterceptsMouseClicks (false, false);
   for (auto* c : getChildren()) c->addMouseListener (this, true); // so that what is pressed shows its track too, and a right-click opens its menu
 }
@@ -87,7 +72,7 @@ void Head::sync() {
 }
 void Head::follow() {
   if (seen->lanes->is_array() && ! seen->lanes->empty()) { pan.sync(); sides.sync(); volume.sync(); }
-  const auto [l, r] = host.desk().player.peak (id);
+  const auto [l, r] = host.peak (id);
   if (fall.tick (std::max (l, r))) repaint (meterArea());
 }
 juce::Rectangle<int> Head::meterArea() const { return { getWidth() - 15, 3, 7, getHeight() - 8 }; }
@@ -365,7 +350,7 @@ void Lanes::drawRow (juce::Graphics& g, const Track& track, juce::Rectangle<int>
   for (const auto& l : d.song().bars().lines (view.at.left / view.at.pps, (view.at.left + r.getWidth()) / view.at.pps, 14 / view.at.pps)) { g.setColour (l.level == 2 ? t.bar : t.beat); g.fillRect (juce::roundToInt (view.at.x (l.t)), r.getY(), 1, r.getHeight()); }
   if (const auto& l = d.song().loop; l.on && l.has()) { g.setColour (t.loop.withAlpha (.16f)); g.fillRect (juce::Rectangle<double>::leftTopRightBottom (view.at.x (l.start), r.getY(), view.at.x (l.end), r.getBottom()).toFloat()); }
   const bool quiet = ! d.audible (track.id);
-  const auto paint = paintOf (track);
+  const auto paint = paperOf (track);
   std::vector<const Clip*> clips;
   for (const auto& k : track.clips) clips.push_back (&k);
   std::ranges::stable_sort (clips, {}, [] (const Clip* k) { return k->start; });
@@ -527,11 +512,14 @@ Tracks::Tracks (Host& h) : ruler (*this, h), signs (*this, h), lanes (*this, h),
   at.pps = std::clamp (s.getDoubleValue ("pps", 40), 1., View::WIDEST); at.row = std::clamp (s.getIntValue ("row", 66), 34, 260); open = s.getBoolValue ("signs", true);
   addAndMakeVisible (left);
   for (juce::Component* c : std::initializer_list<juce::Component*> { &ruler, &signs, &lanes, &tools, &add, &noMute, &noSolo, &wide, &high, &fit, &fold, &more, &down, &along, &line }) addAndMakeVisible (c);
-  addChildComponent (example);
+  addChildComponent (example); addChildComponent (merge); addChildComponent (gather);
   noMute.weight = noSolo.weight = Weight::bold; noSolo.fill = SOLO; noSolo.fillInk = INK;
   fold.framed = more.framed = false; fold.iconSize = 15;
   add.onClick = [this] { host.addTrack(); };
   fit.onClick = [this] { fitAll(); };
+  for (auto* b : { &merge, &gather }) { b->setToggleState (true, juce::dontSendNotification); b->size = 12; }
+  merge.onClick = [this] { if (sides) host.joinSides(); else host.consolidate(); };
+  gather.onClick = [this] { host.routing().newBus (host.routing().several()); };
   fold.onClick = [this] { showSigns (! open); };
   more.onClick = [this] { auto& d = host.desk(); const auto m = d.song().bars(); const int bar = m.where (d.player.position()).bar; const double t = m.timeOf (bar);
     if (at.x (t) < 0 || at.x (t) > rows().getWidth() - 40) scrollTo (t * at.pps - 40, at.top);
@@ -572,6 +560,13 @@ void Tracks::sync() {
   int mutes = 0, solos = 0;
   for (const auto* list : { &song.tracks, &song.buses }) for (const auto& t : *list) { mutes += t->strip.mute; solos += t->strip.solo; }
   for (auto [b, n, name] : { std::tuple { &noMute, mutes, "mute" }, { &noSolo, solos, "solo" } }) { b->setEnabled (n > 0); b->setToggleState (n > 0, juce::dontSendNotification); b->name ("Turn off every " + juce::String (name) + (n ? ", " + juce::String (n) + " on" : juce::String())); }
+  const auto many = host.routing().several();
+  const bool marking = ! many.empty() && std::ranges::all_of (many, [&] (const auto& id) { return song.track (id) != nullptr; });
+  sides = marking && many.size() == 2 && std::ranges::all_of (many, [&] (const auto& id) { return song.track (id)->type == "audio"; });
+  for (auto* b : { &merge, &gather }) b->setVisible (marking);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &wide, &high, &fit }) c->setVisible (! marking);
+  repaint (0, 0, View::GUTTER, View::RULER);
+  if (marking) { merge.setButtonText (sides ? juce::String ("Join as L and R") : "Consolidate " + str (count (many.size(), "track"))); gather.setButtonText ("Bus " + str (count (many.size(), "track"))); corner(); }
   example.setVisible (song.clips() == 0); example.setButtonText ("Load an example");
   seen = song; first = false; picks = host.desk().blocks();
   const bool loading = host.desk().loading();
@@ -688,11 +683,12 @@ void Tracks::filesDropped (const juce::StringArray& f, int x, int y) {
 void Tracks::resized() {
   auto r = getLocalBounds();
   auto top = r.removeFromTop (View::RULER);
-  auto corner = top.removeFromLeft (View::GUTTER).reduced (7, 0);
+  auto corner_ = top.removeFromLeft (View::GUTTER).reduced (7, 0);
   ruler.setBounds (top);
-  const auto place = [&] (juce::Component& c, int w, int h = 26) { c.setBounds (corner.removeFromLeft (w).withSizeKeepingCentre (w, h)); corner.removeFromLeft (5); };
+  const auto place = [&] (juce::Component& c, int w, int h = 26) { c.setBounds (corner_.removeFromLeft (w).withSizeKeepingCentre (w, h)); corner_.removeFromLeft (5); };
   place (add, 33); place (noMute, 27); place (noSolo, 27);
-  auto right = corner;
+  marks = corner_;
+  auto right = corner_;
   fit.setBounds (right.removeFromRight (33).withSizeKeepingCentre (33, 26)); right.removeFromRight (7);
   high.setBounds (right.removeFromRight (66).withSizeKeepingCentre (66, 18)); right.removeFromRight (16);
   right.removeFromRight (7);
@@ -706,7 +702,11 @@ void Tracks::resized() {
   left.setBounds (r.removeFromLeft (View::GUTTER));
   lanes.setBounds (r); tools.setBounds (r);
   example.setBounds (lanes.getBounds().withSizeKeepingCentre (138, 31).translated (0, 16));
-  limits(); placeLine(); wide.sync(); high.sync();
+  corner(); limits(); placeLine(); wide.sync(); high.sync();
+}
+void Tracks::corner() {
+  auto r = marks;
+  for (auto* b : { &gather, &merge }) { const int w = (int) std::ceil (textWidth (font (12), b->getButtonText())) + 16; b->setBounds (r.removeFromRight (w).withSizeKeepingCentre (w, 26)); r.removeFromRight (5); }
 }
 void Tracks::paint (juce::Graphics& g) {
   const auto& t = theme();
@@ -714,7 +714,7 @@ void Tracks::paint (juce::Graphics& g) {
   g.setColour (t.line);
   g.fillRect (View::GUTTER - 1, 0, 1, getHeight()); g.fillRect (0, View::RULER - 1, View::GUTTER, 1); g.fillRect (0, above() - 1, View::GUTTER, 1); g.fillRect (0, getHeight() - 12, getWidth(), 1);
   // the small pictures beside the sliders
-  drawIcon (g, Icon::wide, juce::Rectangle<int> (wide.getX() - 16, wide.getY() + 2, 14, 14).toFloat(), t.ink); drawIcon (g, Icon::high, juce::Rectangle<int> (high.getX() - 16, high.getY() + 2, 14, 14).toFloat(), t.ink);
+  if (wide.isVisible()) for (const auto& [icon, z] : { std::pair { Icon::wide, &wide }, { Icon::high, &high } }) drawIcon (g, icon, juce::Rectangle<int> (z->getX() - 16, z->getY() + 2, 14, 14).toFloat(), t.ink);
   const int y = View::RULER;
   g.setColour (t.ink); g.setFont (font (13, Weight::bold)); g.drawText ("Project", 31, y, 60, 30, juce::Justification::centredLeft, false);
   const auto& m = host.desk().song().meter;

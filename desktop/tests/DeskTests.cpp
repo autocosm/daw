@@ -148,6 +148,12 @@ namespace {
         expect (x.desk.canUndo() == could); expect (x.desk.changed());
         expect (! x.desk.change ([] (Song&) {}), "nothing came of it");
 
+        const auto turn = [&] (const char* key, const std::string& id, const std::string& v) { x.desk.adjust (key, [&] (Song& s) { s.edit (id)->name = v; }); };
+        const auto called = [&] (const std::string& id) { return x.desk.song().track (id)->name; };
+        for (const char* v : { "1", "2", "3" }) turn ("a", a, v); // one step for undo, as long as it is the same knob
+        turn ("b", b, "4"); turn ("a", a, "5"); expect (called (a) == "5");
+        x.desk.undo(); expect (called (a) == "3" && called (b) == "4"); x.desk.undo(); x.desk.undo(); expect (called (a) == "A" && called (b) == "B" && x.desk.canUndo() == could);
+
         x.desk.begin();
         for (int i = 1; i < 20; i++) x.desk.keep ([&] (Song& s) { moveTracks (s, { a }, i % 2 ? 2 : 0); });
         x.desk.end();

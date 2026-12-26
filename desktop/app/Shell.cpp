@@ -19,8 +19,20 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
   desk_.snap = s.getBoolValue ("snap", true); desk_.countIn = s.getBoolValue ("count"); desk_.setMetronome (s.getBoolValue ("click"));
   for (const auto& p : juce::StringArray::fromLines (s.getValue ("recent"))) if (juce::File::isAbsolutePath (p)) desk_.recent.emplace_back (p);
   top = std::make_unique<Display> (*this); ribbon = std::make_unique<Controls> (*this); rows = std::make_unique<Tracks> (*this);
-  roll = std::make_unique<PianoRoll> (*this); panel = std::make_unique<Panel> (*this); bed = std::make_unique<Keybed> (*this);
-  panel->add ("Piano roll", *roll); panel->moved = [this] { resized(); };
+  roll = std::make_unique<PianoRoll> (*this); console = std::make_unique<Mixer> (*this); panel = std::make_unique<Panel> (*this); bed = std::make_unique<Keybed> (*this);
+  voice = std::make_unique<Sound> (*this, data.getChildFile ("presets.json")); effects_ = std::make_unique<Effects> (*this, false); master_ = std::make_unique<Effects> (*this, true);
+  panel->add ("Sound", *voice); panel->add ("Piano roll", *roll); panel->add ("Effects", *effects_); panel->add ("Master effects", *master_); panel->setMixer (*console);
+  panel->offer (MASTER_EFFECTS, false);
+  voice->addMidi = [this] { chooseFiles (desk_.track()); }; voice->addSample = [this] (const std::string& t, const std::string& pad) { chooseSample (t, pad); };
+  panel->moved = [this] { bed->keys = ! panel->mixing(); resized(); heard(); };
+  bed->keys = ! panel->mixing();
+  routes.opened = [this] (const std::string& id, const std::string& effect) {
+    (id.empty() ? master_ : effects_)->choose (id, effect);
+    if (! id.empty()) desk_.show (id);
+    panel->offer (MASTER_EFFECTS, id.empty() || panel->shown() == MASTER_EFFECTS); panel->show (id.empty() ? MASTER_EFFECTS : EFFECTS);
+    heard();
+  };
+  routes.made = [this] (const std::string& id) { panel->showMixer (true); console->reveal (id); };
   for (juce::Component* c : std::initializer_list<juce::Component*> { top.get(), ribbon.get(), rows.get(), panel.get(), bed.get() }) addAndMakeVisible (c);
   touch_.changed = [this] { bed->light(); }; touch_.strip = [this] (bool pan, double v) { strip (pan, v); };
   audio.hearKeys = false; // the test app's own tones
@@ -64,10 +76,11 @@ Shell::~Shell() {
   audio.cardChanged = nullptr;
   desk_.heard = nullptr; desk_.say = nullptr; desk_.trouble = nullptr;
   if (callout) callout->dismiss();
-  sheet.reset(); bed.reset(); panel.reset(); roll.reset(); rows.reset(); ribbon.reset(); top.reset();
+  sheet.reset(); bed.reset(); panel.reset(); console.reset(); master_.reset(); effects_.reset(); voice.reset(); roll.reset(); rows.reset(); ribbon.reset(); top.reset();
 }
 
 void Shell::begin() {
+  openBank (settings_);
   const auto wrong = audio.open();
   if (! audio.devices.getCurrentAudioDevice()) say (wrong.isNotEmpty() ? wrong : juce::String ("No sound card was found, so nothing can be heard. Click Load to choose one."));
   if (const auto was = desk_.stuck(); ! was.empty()) {
@@ -89,7 +102,10 @@ void Shell::timerCallback() {
 void Shell::heard() {
   const auto& d = desk_;
   touch_.sync();
-  top->sync(); ribbon->sync(); rows->sync(); panel->sync(); roll->sync(); bed->sync();
+  const auto* shown = d.current();
+  panel->offer (SOUND, true, shown && shown->bus ? "Bus" : "Sound"); panel->offer (NOTES, ! shown || ! shown->bus);
+  if (panel->shown() != MASTER_EFFECTS || panel->mixing()) panel->offer (MASTER_EFFECTS, false);
+  top->sync(); ribbon->sync(); rows->sync(); panel->sync(); voice->sync(); effects_->sync(); master_->sync(); roll->sync(); console->sync(); bed->sync();
   auto& r = *ribbon;
   const auto& bench = rows->tools.bench;
   const bool some = inNotes() ? ! roll->roll.picked().empty() : bench.any() || ! d.marked().empty();
@@ -99,6 +115,15 @@ void Shell::heard() {
   juce::StringArray list; for (const auto& f : d.recent) list.add (f.getFullPathName());
   s.setValue ("recent", list.joinIntoString ("\n"));
   if (auto* w = findParentComponentOfClass<juce::DocumentWindow>()) w->setName (str (d.song().name) + (d.changed() ? " *" : ""));
+}
+void Shell::follow() {
+  const auto& s = desk_.song();
+  peaks.clear(); peaks[{}] = desk_.player.peak ({});
+  for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) peaks[t->id] = desk_.player.peak (t->id);
+  top->follow(); ribbon->follow(); rows->follow(); roll->follow(); console->follow(); voice->follow(); effects_->follow(); master_->follow();
+}
+void Shell::sure (const juce::String& title, const juce::String& lost, const juce::String& yes, std::function<void()> then) {
+  ask (std::make_unique<Question> (title, lost, std::vector<std::pair<juce::String, std::function<void()>>> { { "Cancel", nullptr }, { yes, std::move (then) } }, true));
 }
 void Shell::say (const juce::String& t) { line = t; saidAt = juce::Time::getMillisecondCounter(); words(); }
 void Shell::words() { bed->say (line, card); }
@@ -204,34 +229,55 @@ void Shell::removeTracks (const std::vector<std::string>& ids) {
       if (desk_.change ([&] (Song& x) { daw::edit::removeTracks (x, ids); })) say ("Deleted " + who + ". Undo brings " + (ids.size() == 1 ? "it" : "them") + " back.");
     } } }, true));
 }
+/* The menu of a strip, the same on its row and in the Mixer. What it does is done to all that are marked, if this is one of them. */
 void Shell::trackMenu (const std::string& id) {
   const auto* t = desk_.song().strip (id);
-  if (! t) return;
   juce::PopupMenu m;
-  const auto many = std::max<size_t> (1, chosenTracks().size());
-  const auto turn = [this, id] (bool daw::Strip::* what) { desk_.turn ([&] (Song& s) { if (auto* x = s.edit (id)) x->strip.*what = ! (x->strip.*what); }); };
-  item (m, "Rename", {}, true, [this, id] { rows->rename (id); });
-  item (m, "Color\u2026"_u, {}, true, [this, id] { colors (id, *rows); });
+  if (id.empty()) { m.addSectionHeader ("Master"); item (m, "Show effects", {}, true, [this] { routes.open ({}); }); open (m, 170); return; }
+  if (! t) return;
+  auto list = routes.several();
+  if (std::ranges::find (list, id) == list.end()) list = { id };
+  const auto n = list.size();
+  const bool all = std::ranges::all_of (list, [&] (const auto& x) { return desk_.song().track (x) != nullptr; });
+  const auto some = n > 1 ? " " + str (count (n, all ? "track" : "strip")) : juce::String();
+  const auto turn = [this, list] (bool daw::Strip::* what, bool to) { desk_.turn ([&] (Song& s) { for (const auto& x : list) if (auto* y = s.edit (x)) y->strip.*what = to; }); };
+  const auto go = [this, id] (Tabs tab) { return [this, id, tab] { desk_.show (id); panel->show (tab); }; };
+  m.addSectionHeader (str (t->name));
+  item (m, "Rename", {}, true, [this, id] { if (panel->mixing()) console->rename (id); else rows->rename (id); });
   if (! t->bus) {
+    item (m, "Duplicate" + some, keysOf ('D'), true, [this] { duplicateTracks(); });
+    item (m, "Copy" + some, keysOf ('C'), true, [this] { copyTracks(); });
+    item (m, boardText().isEmpty() ? juce::String ("Paste") : "Paste " + boardText(), keysOf ('V'), boardText().isNotEmpty() && ! std::holds_alternative<CopiedNotes> (board), [this] { paste(); });
+    m.addSeparator();
+    item (m, "Color\u2026"_u, {}, true, [this, id] { colors (id, *rows); });
     juce::PopupMenu kinds;
-    for (const auto* k : KINDS) { juce::PopupMenu::Item i (str (kindName (k))); i.isTicked = t->type == k; i.isEnabled = ! t->isFrozen(); i.itemID = 80; i.action = [this, id, kind = std::string (k)] { desk_.change ([&] (Song& s) { if (auto* x = s.edit (id)) setKind (*x, kind); }); }; kinds.addItem (std::move (i)); }
+    for (const auto* k : KINDS) { juce::PopupMenu::Item i (str (kindName (k))); i.isTicked = t->type == k; i.isEnabled = ! t->isFrozen(); i.itemID = 80; i.action = [this, id, kind = std::string (k)] { desk_.change ([&] (Song& s) { if (auto* x = s.edit (id)) setKind (*x, kind); }); desk_.show (id); panel->show (SOUND); }; kinds.addItem (std::move (i)); }
     m.addSubMenu ("Sound source", kinds);
   }
   m.addSeparator();
-  for (auto [text, what, on_] : { std::tuple { "Mute", &daw::Strip::mute, t->strip.mute }, { "Solo", &daw::Strip::solo, t->strip.solo } }) {
-    juce::PopupMenu::Item i (text); i.isTicked = on_; i.itemID = 90; i.action = [turn, w = what] { turn (w); }; m.addItem (std::move (i));
+  item (m, "Mute", {}, true, [turn, on_ = ! t->strip.mute] { turn (&daw::Strip::mute, on_); }, t->strip.mute);
+  item (m, "Solo", {}, true, [turn, on_ = ! t->strip.solo] { turn (&daw::Strip::solo, on_); }, t->strip.solo);
+  m.addSeparator();
+  item (m, t->bus ? "Show what plays into it" : "Show sound", {}, true, go (SOUND));
+  if (! t->bus && t->type != "audio") item (m, "Show piano roll", {}, true, go (NOTES));
+  item (m, "Show effects", {}, true, go (EFFECTS));
+  m.addSeparator();
+  if (t->bus) item (m, "New bus", {}, true, [this] { routes.newBus ({}); });
+  else item (m, n > 1 ? "New bus for" + some : juce::String ("New bus for this track"), {}, true, [this, list] { routes.newBus (list); });
+  routes.sendItems (m, list);
+  if (n > 1 && all) {
+    const bool sides = n == 2 && std::ranges::all_of (list, [&] (const auto& x) { return desk_.song().track (x)->type == "audio"; });
+    item (m, sides ? juce::String ("Join as left and right\u2026"_u) : "Consolidate" + some + "\u2026"_u, {}, true, [this, sides] { if (sides) joinSides(); else consolidate(); });
   }
   m.addSeparator();
-  item (m, "Duplicate", keysOf ('D'), true, [this] { duplicate(); });
-  item (m, "Copy", keysOf ('C'), true, [this] { copy(); });
-  item (m, boardText().isEmpty() ? juce::String ("Paste") : "Paste " + boardText(), keysOf ('V'), boardText().isNotEmpty(), [this] { paste(); });
-  m.addSeparator();
-  item (m, many > 1 ? "Delete " + str (count (many, "track")) + "\u2026"_u : "Delete\u2026"_u, {}, true, [this] { removeTracks (chosenTracks()); });
-  m.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withMinimumWidth (170).withParentComponent (this));
+  if (t->bus) item (m, "Delete bus\u2026"_u, {}, true, [this, id] { routes.removeBus (id); });
+  else item (m, n > 1 && all ? "Delete" + some + "\u2026"_u : "Delete track\u2026"_u, {}, true, [this, id, list, all] { removeTracks (all ? list : std::vector { id }); });
+  open (m, 200);
 }
 void Shell::colors (const std::string& id, juce::Component& under) {
   const auto* t = desk_.song().strip (id);
   if (! t || t->bus) return;
+  if (panel->mixing()) rows->reveal (id);
   const int place = desk_.song().place (id), y = View::RULER + 31 + place * rows->at.row - rows->at.top;
   const auto area = &under == rows.get() || ! under.isShowing() ? getLocalArea (rows.get(), juce::Rectangle<int> (0, y, 12, rows->at.row)) : getLocalArea (&under, under.getLocalBounds().withWidth (12));
   callout = &juce::CallOutBox::launchAsynchronously (std::make_unique<Swatches> (t->color, [this, id] (int c) {
@@ -255,9 +301,9 @@ void Shell::resized() {
   top->setBounds (r.removeFromTop (TOP).withTrimmedTop (8).reduced (12, 0));
   ribbon->setBounds (r.removeFromTop (RIBBON));
   r.removeFromTop (1);
-  bed->setBounds (r.removeFromBottom (Keybed::TALL));
+  bed->setBounds (r.removeFromBottom (bed->tall()));
   panel->most = r.getHeight() - 170;
-  panel->setBounds (r.removeFromBottom (std::clamp (panel->tall(), Panel::LEAST, std::max (Panel::LEAST, panel->most))));
+  panel->setBounds (r.removeFromBottom (std::clamp (panel->tall (getHeight()), Panel::LEAST, std::max (Panel::LEAST, panel->most))));
   rows->setBounds (r);
   if (sheet) sheet->setBounds (getLocalBounds());
 }
@@ -312,7 +358,7 @@ bool Shell::keyPressed (const juce::KeyPress& k) {
   if (bed->press (k)) return true;
   if (k.isKeyCode (juce::KeyPress::spaceKey)) { if (shift) d.stop(); else d.playPause(); return true; }
   if (k.isKeyCode (juce::KeyPress::deleteKey) || k.isKeyCode (juce::KeyPress::backspaceKey)) { if (inNotes() || rows->tools.bench.any()) remove (shift); return true; } // a track has its own question, from its X
-  if (k.isKeyCode (juce::KeyPress::escapeKey)) { touch_.silence(); if (rows->tools.busy()) rows->tools.drop(); else if (notes.drop()) {} else if (d.holding()) d.giveUp(); else if (d.player.playing()) d.pause(); else if (inNotes() && ! notes.roll.picked().empty()) { notes.roll.pick ({}); heard(); } else if (! rows->tools.escape()) { d.pick ({}); if (d.marked().size() > 1) d.mark (d.track()); } return true; }
+  if (k.isKeyCode (juce::KeyPress::escapeKey)) { touch_.silence(); if (rows->tools.busy()) rows->tools.drop(); else if (console->drop() || effects_->drop() || master_->drop() || notes.drop()) {} else if (d.holding()) d.giveUp(); else if (d.player.playing()) d.pause(); else if (inNotes() && ! notes.roll.picked().empty()) { notes.roll.pick ({}); heard(); } else if (! rows->tools.escape()) { d.pick ({}); if (d.marked().size() > 1) d.mark (d.track()); } return true; }
   if (inNotes()) {
     const int side = k.isKeyCode (juce::KeyPress::rightKey) ? 1 : k.isKeyCode (juce::KeyPress::leftKey) ? -1 : 0, up_ = k.isKeyCode (juce::KeyPress::upKey) ? 1 : k.isKeyCode (juce::KeyPress::downKey) ? -1 : 0;
     if (side || up_) { notes.arrow (side, up_, shift); notes.sync(); return true; }
@@ -322,6 +368,7 @@ bool Shell::keyPressed (const juce::KeyPress& k) {
     if (rows->tools.letter (k.getKeyCode())) return true;
     if (c == 'r') { record(); return true; }
     if (c == 't') { rows->tools.menu (ribbon->tool); return true; }
+    if (c == 'x') { panel->showMixer (! panel->mixing()); if (panel->mixing()) console->reveal (d.track()); return true; }
   }
   return false;
 }

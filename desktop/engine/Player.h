@@ -32,6 +32,11 @@ public:
   void open (Maker, double end, const SoundMap&, std::optional<double> at = {});
   /* Moves faders and the like, which is heard at once. False if the project has to be opened again for it to be heard. */
   bool steer (const Levels&);
+  /* Turns settings of effects, which is heard at once where it can be. `whole` makes the song as it is now, for the next time that it is
+     needed. Where it takes another show, as with a longer delay, that comes as soon as the one before is there. */
+  void tweak (std::vector<Turned>, Maker whole);
+  /* The same for what always takes another show, such as the settings of an instrument. */
+  void refresh (Maker whole) { tweak ({}, std::move (whole)); }
 
   /* With `countIn`, a bar of the metronome comes first. */
   void play (bool countIn = false) { wish.count = countIn; wish.play = true; planner.notify(); }
@@ -101,6 +106,8 @@ private:
   };
   void plan();
   std::shared_ptr<Act> build();
+  void renew();
+  void turnAll (const std::vector<std::shared_ptr<Act>>&);
   bool catchUp();
   void read();
   void render (Act&, float* left, float* right, int n, int64_t out, float gain = 1) noexcept;
@@ -125,11 +132,13 @@ private:
   std::shared_ptr<const Project> project;
   Maker maker;                         // of the next one
   std::optional<Levels> levels;        // what was turned since it was opened
+  std::vector<Turned> turned;          // effects that somebody turns, and nobody has heard of yet
+  bool stale = false, anew = false;    // the project is not what is heard now: `maker` has that. `anew`: it takes another show
   std::optional<std::pair<double, double>> range;
   SoundMap sounds;
   std::vector<std::shared_ptr<Act>> acts;
   std::shared_ptr<Act> pending;        // not handed over yet, because the disk is still busy
-  int64_t built = -1;                  // the turn of the last one made
+  std::atomic<int64_t> built { -1 };  // the turn of the last one made
   int64_t bare = -1;                   // the turn that is not worth catching up for
   double took = .02;                   // seconds: how long it takes to make one
   double swift = 4;                    // how much faster than time one plays along unheard

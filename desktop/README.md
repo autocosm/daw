@@ -8,7 +8,7 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 1 | A test app: sound card, recording, delay, MIDI keyboard, folders, a big timeline | done, but no MIDI keyboard has been tried yet |
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
-| 4 | The first version to work in | being built, in five parts: 1. the window, the Tracks view, playing, opening and saving; 2. editing blocks; 3. the piano roll; 4. the Mixer and knobs for everything; 5. export. The first three are there |
+| 4 | The first version to work in | being built, in five parts: 1. the window, the Tracks view, playing, opening and saving; 2. editing blocks; 3. the piano roll; 4. the Mixer and knobs for everything; 5. export. The first four are there |
 | 5 to 7 | Recording and gear, the pictures to edit in, installers | |
 
 ## Build and run
@@ -30,7 +30,7 @@ GitHub builds all three systems for every pull request that changes `desktop/` o
 
 `Homemade DAW` opens the projects of the Chrome version, from their folders or as a zip, and saves them again. It keeps what has not been saved in its own folder a second after each change, and goes on from there at the next start, also after a crash. That folder, with the settings, is called "Homemade DAW" and lies in `~/Library/Application Support`, `%APPDATA%` or `~/.config`.
 
-`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks, brings files in, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else.
+`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks and notes, the Mixer, every effect and every kind of sound, brings files in, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else. With `--size 1024x660` the window is that large, as on a small screen.
 
 ### The test app
 
@@ -46,7 +46,7 @@ daw-render project.zip part.wav --from 30 --to 45.5 --rate 48000 --bits 24
 daw-render --help
 ```
 
-MIDI tracks play the instruments that come with macOS when there is a Mac around them, or those of any DLS file: `--bank instruments.dls`. Without one they have the same made-up sounds as in Chrome.
+MIDI tracks play the instruments that come with macOS or Windows when there is one around them, or those of any DLS file: `--bank instruments.dls`. Without one they have the same made-up sounds as in Chrome.
 
 ## Does it sound the same?
 
@@ -79,6 +79,8 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 - **Wheels while the song plays.** The pitch bend and the mod wheel move what is played by hand. In Chrome they also move the notes that the track plays from the timeline at that moment.
 - **Drums played by hand.** They all go into their track. A drum that has its own way out takes it only when it plays from the timeline.
 - **The computer's keyboard as a piano.** The letters are those that are printed on the keys, wherever a keyboard has them. Chrome goes by the place of the keys.
+- **The instruments of MIDI tracks.** The app begins with its own, as Chrome does without a file. The computer's can be chosen in the Sound view, for all projects.
+- **Left and right.** Two tracks called "Chords, left" and "Chords, right" become "Chords". In Chrome the comma stays.
 
 `daw-render --like-chrome` does the first two as Chrome does, and never takes the instruments of the Mac by itself. The tests use it.
 
@@ -112,9 +114,12 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `edit/Store`, `edit/Pool` | Saving, opening and keeping what is not saved; the sounds and their pictures, read in the background |
 | `app/Shell`, `app/Commands` | The window: what lies where, and the keys; what the commands do, their menus, and files that are brought in |
 | `app/Tracks`, `app/Ribbons`, `app/Sheets` | The Tracks view, the two ribbons at the top, the windows that ask something |
+| `edit/Routes`, `edit/Fields` | Buses, sends and effect chains, and several tracks made into one; every setting of an effect or an instrument as something to turn or to choose |
 | `app/Panel`, `app/PianoRoll`, `app/Keybed` | The panel below the tracks; the piano roll in it; the keys, wheels and pedal at the foot |
+| `app/Mixer`, `app/Routing` | The Mixer; what can be done to buses, sends and effects from anywhere, and its menus |
+| `app/Sound`, `app/Effects`, `app/Settings` | What a track sounds like and its effects, with plain knobs for all of it |
 | `app/Tools` | The nine tools, the handles of blocks, the marquee, the box for gain and fades |
-| `app/Trial` | What `--check` does with every tool and with notes, with a pretended mouse |
+| `app/Trial` | What `--check` does with every tool, with notes and in the Mixer, with a pretended mouse |
 | `app/Controls`, `app/Theme` | Buttons, knobs and fields; colors, type and icons |
 | `app/Audio` | The sound card, inputs and MIDI, which the test app uses as well |
 | `testapp/` | The test app |

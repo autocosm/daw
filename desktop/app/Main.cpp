@@ -15,6 +15,7 @@ namespace {
       card = shell.audio.devices.getCurrentAudioDevice() != nullptr;
       told.add (String (JUCE_APPLICATION_NAME_STRING) + " " + JUCE_APPLICATION_VERSION_STRING + ", " + juce::SystemStats::getOperatingSystemName() + ", " + juce::SystemStats::getCpuModel().trim() + ", " + String (juce::SystemStats::getNumPhysicalCpus()) + " cores");
       told.add (shell.audio.describe());
+      told.add ("The window is " + String (shell.getWidth()) + " by " + String (shell.getHeight()) + ".");
       picture ("1 Empty");
       try { song = makeExample (folder); } catch (const std::exception& e) { finish (String::fromUTF8 (e.what())); return; }
       d.open (song);
@@ -68,6 +69,8 @@ namespace {
     void notes() {
       if (const auto wrong = tryNotes (shell, [this] (const String& n) { picture ("Notes, " + n); }); wrong.isNotEmpty()) { finish (wrong); return; }
       told.add ("Notes were drawn, moved, copied and deleted, and all of it undone.");
+      if (const auto wrong = tryMixer (shell, [this] (const String& n) { picture ("Mixer, " + n); }); wrong.isNotEmpty()) { finish (wrong); return; }
+      told.add ("The Mixer, every effect and every kind of sound were tried, and all of it undone.");
       if (card) record(); else bring();
     }
     /* Plays two notes on the piano while it records. */
@@ -218,6 +221,7 @@ namespace {
       window = std::make_unique<Window> (std::move (made), *settings, at < 0);
       shell->begin();
       if (at < 0) return;
+      if (const int size = args.indexOf ("--size"); size >= 0) window->setSize (args[size + 1].upToFirstOccurrenceOf ("x", false, false).getIntValue(), args[size + 1].fromFirstOccurrenceOf ("x", false, false).getIntValue()); // as on a small screen
       check = std::make_unique<Check> (*shell, checking, [this] (bool well) { setApplicationReturnValue (well ? 0 : 1); quit(); });
       check->start();
     }

@@ -10,6 +10,8 @@
 #include "effects/Effect.h"
 #include "instruments/Instrument.h"
 
+#include <deque>
+
 namespace daw {
 
 /* Two sides of sound. While `silent`, what is in them means nothing. */
@@ -49,6 +51,10 @@ public:
   /* Goes on to a time of the clock, in samples, and does what has to be done until then. */
   void advance (int64_t frame);
   void commit() { ctx.commit(); }
+  /* Turns the settings of an effect at a time of the clock which may be planned already, so that it is heard at once. False if that takes a new rack. */
+  bool turn (const Effect& to, int64_t frame);
+  /* What such a turn has left to do until a time. Whoever turns has to call this over and over. */
+  void hurry (int64_t frame) { hand.hurry ((double) frame / ctx.rate); }
 
   // ----- for the sound's thread
   /* Whole quanta. `sent` is what comes by way of sends, and may be missing. `heard` are the sounds for `ears`. The result is in `sound`, and `apart`
@@ -65,12 +71,17 @@ private:
   void sense();
   double when (double t) const;
   fx::Effect* effect (std::string_view group);
+  bool widens() const;
 
   audio::Context ctx;
   fx::Hand hand;
   const fx::Clock clock;
   audio::Inlet &main, *aux = nullptr;
   audio::Gain *gate = nullptr, &input, &tap;
+  struct Part { Effect saved; audio::Zone zone {}; }; // what each has been made from, and how far it is planned
+  std::deque<Part> parts;
+  audio::Zone doors;
+  bool mono = false;
   std::vector<std::unique_ptr<fx::Effect>> effects;
   std::vector<bool> adding;        // which of them bring something of their own, such as a reverb
   bool fx = false, shut = false;   // an effects bus, and whether nothing gets in

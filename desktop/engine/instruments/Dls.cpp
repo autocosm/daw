@@ -48,6 +48,8 @@ std::shared_ptr<const DlsBank> DlsBank::open (const juce::File& file) {
 std::shared_ptr<const DlsBank> DlsBank::own() {
 #if JUCE_MAC
   try { return open (juce::File ("/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")); } catch (const std::exception&) {}
+#elif JUCE_WINDOWS
+  try { return open (juce::File::getSpecialLocation (juce::File::windowsSystemDirectory).getChildFile ("drivers\\gm.dls")); } catch (const std::exception&) {}
 #endif
   return nullptr;
 }

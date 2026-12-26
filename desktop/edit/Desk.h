@@ -33,6 +33,8 @@ public:
   bool change (const std::function<void (Step&)>& about, const Edit&);
   /* Turns a knob: no step for undo. */
   void turn (const Edit&);
+  /* Turns a setting of an effect. All that is done to the same one, with `key` for a name, is one step until somebody pauses. */
+  void adjust (const std::string& key, const Edit&);
   /* A change that goes on while the mouse is held: every call begins from the song as it was, and it is one step in the end. */
   void begin (const std::function<void (Step&)>& about = {});
   void keep (const Edit&);
@@ -67,7 +69,7 @@ public:
   // ---------- time
   Player& player;
   std::function<void (Song&)> also; // adds something to what the player gets, which is not in the song yet,
-  void again();                     // and is another now
+  void again (bool all = false);    // and is another now. With `all`, it gets the whole song afresh
   std::function<void()> jumps;      // called before the song stops, or goes on somewhere else
   void setBpm (double);
   void setLoop (double start, double end);
@@ -143,6 +145,7 @@ private:
   std::map<std::string, Link> links; // by the id of the project, so that undo after New or Open goes back to its file as well
   struct Hold { Song from, first; bool step = false; std::function<void (Step&)> about; };
   std::optional<Hold> held;
+  struct { std::string key; juce::uint32 at = 0; } turned; // what `adjust` was about last
   std::optional<Song> sent;        // what the player has,
   std::optional<Song> bare;        // and that without what can be turned as it plays
   double rate = 0;
