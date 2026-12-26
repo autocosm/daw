@@ -321,6 +321,7 @@ Sound::Sound (std::unique_ptr<Source> s)
   float* const into[2] { start, start + 1 };
   if (length > 0) source->read (into, 0, 1);
   first = start[0];
+  if (! streamed) source.reset(); // all of it is in memory, and some computers let nobody rename or delete a file that is open
 }
 Sound::~Sound() { for (auto& p : pieces) delete p.load(); }
 
