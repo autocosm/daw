@@ -2,6 +2,7 @@
 /* One setting of an audio block, which can follow a timeline and be moved by other blocks: the AudioParam of the Web Audio API.
    Ported from Chromium (audio_param_handler.cc), down to how it rounds, so that a song sounds as it does in Chrome. See LICENSE.chromium. */
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -53,6 +54,8 @@ public:
   void cancel (double time);                                 // cancelScheduledValues
   void hold (double time);                                   // cancelAndHoldAtTime
   float planned() const { return wanted; }                   // the value that was set last
+  std::optional<double> aimed;                               // where a Hand has sent it (see Hand.h),
+  double reached = -1;                                       // and when it is there on a straight way
 
   // ----- for the blocks, while sound is made
   bool moves() const;             // HasSampleAccurateValues

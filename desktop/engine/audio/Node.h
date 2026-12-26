@@ -135,4 +135,15 @@ private:
   int64_t current = 0;
 };
 
+/* While this is there, new blocks go to a group. */
+class Gather {
+public:
+  Gather (Context& c, Group& g) : ctx (c), was (c.group) { ctx.group = &g; }
+  ~Gather() { ctx.group = was; }
+  Gather (const Gather&) = delete;
+private:
+  Context& ctx;
+  Group* const was;
+};
+
 } // namespace daw::audio
