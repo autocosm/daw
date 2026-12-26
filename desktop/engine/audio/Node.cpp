@@ -111,57 +111,58 @@ void Node::clear() { for (auto& b : out) b.zero(); heard = 0; }
 
 // ---------- settings, seen from the builder
 
+/* An event on its way to the thread of the sound. It is not lost when that never takes it, because the music has ended before. */
+namespace {
+  class Sent {
+  public:
+    Sent (Event::Type type, double v, double time) : it (std::make_shared<std::unique_ptr<Event>> (std::make_unique<Event>())) { (*it)->type = type; (*it)->value = (float) v; (*it)->time = time; }
+    Event* operator->() const { return it->get(); }
+    Event* take() const { return it->release(); }
+  private:
+    std::shared_ptr<std::unique_ptr<Event>> it;
+  };
+}
 void Param::set (double v) {
   wanted = (float) v;
   auto& c = owner->context();
-  auto* e = new Event;
-  e->value = (float) v; e->time = c.now();
-  c.run (*owner, [this, e] { intrinsic (e->value); e->value = now; insert (e); });
+  c.run (*owner, [this, e = Sent (Event::Type::value, v, c.now())] { intrinsic (e->value); e->value = now; insert (e.take()); });
 }
 void Param::setAt (double v, double time) {
   wanted = (float) v;
   auto& c = owner->context();
-  auto* e = new Event;
-  e->value = (float) v; e->time = std::max (time, c.now());
-  c.run (*owner, [this, e] { insert (e); });
-}
-namespace {
-  Event* ramp (Event::Type type, double v, double time) { auto* e = new Event; e->type = type; e->value = (float) v; e->time = time; return e; }
+  c.run (*owner, [this, e = Sent (Event::Type::value, v, std::max (time, c.now()))] { insert (e.take()); });
 }
 void Param::lineTo (double v, double time) {
   wanted = (float) v;
   auto& c = owner->context();
-  auto *e = ramp (Event::Type::linear, v, std::max (time, c.now())), *start = ramp (Event::Type::value, 0, c.now());
-  c.run (*owner, [this, e, start] { if (first) drop (start); else { start->value = now; insert (start); } insert (e); });
+  c.run (*owner, [this, e = Sent (Event::Type::linear, v, std::max (time, c.now())), start = Sent (Event::Type::value, 0, c.now())] { if (first) drop (start.take()); else { start->value = now; insert (start.take()); } insert (e.take()); });
 }
 void Param::expTo (double v, double time) {
   wanted = (float) v;
   auto& c = owner->context();
-  auto *e = ramp (Event::Type::exponential, v, std::max (time, c.now())), *start = ramp (Event::Type::value, 0, c.now());
-  c.run (*owner, [this, e, start] { if (first) drop (start); else { start->value = now; insert (start); } insert (e); });
+  c.run (*owner, [this, e = Sent (Event::Type::exponential, v, std::max (time, c.now())), start = Sent (Event::Type::value, 0, c.now())] { if (first) drop (start.take()); else { start->value = now; insert (start.take()); } insert (e.take()); });
 }
 void Param::toward (double v, double time, double tau) {
   if (tau == 0) { setAt (v, time); return; }
   wanted = (float) v;
   auto& c = owner->context();
-  auto* e = ramp (Event::Type::target, v, std::max (time, c.now()));
+  Sent e (Event::Type::target, v, std::max (time, c.now()));
   e->tau = tau;
-  c.run (*owner, [this, e] { insert (e); });
+  c.run (*owner, [this, e] { insert (e.take()); });
 }
 void Param::curve (std::vector<float> points, double time, double duration) {
   wanted = points.back();
   auto& c = owner->context();
-  auto *e = new Event, *end = new Event;
-  e->type = Event::Type::curve; e->time = std::max (time, c.now()); e->duration = duration;
+  Sent e (Event::Type::curve, 0, std::max (time, c.now()));
+  e->duration = duration;
   e->points = (double) (points.size() - 1) / duration; e->curveEnd = points.back();
   e->curve = std::make_shared<const std::vector<float>> (std::move (points));
-  end->type = Event::Type::curveEnd; end->time = e->time + duration; end->value = e->curveEnd;
-  c.run (*owner, [this, e, end] { insert (e); insert (end); });
+  c.run (*owner, [this, e, end = Sent (Event::Type::curveEnd, e->curveEnd, e->time + duration)] { insert (e.take()); insert (end.take()); });
 }
 void Param::cancel (double time) { auto& c = owner->context(); c.run (*owner, [this, time, t = c.now()] { cancelNow (time, t); }); }
 void Param::hold (double time) {
   auto& c = owner->context();
-  c.run (*owner, [this, time, t = c.now(), a = new Event, b = new Event] { holdNow (time, t, a, b); });
+  c.run (*owner, [this, time, t = c.now(), a = Sent (Event::Type::value, 0, 0), b = Sent (Event::Type::value, 0, 0)] { holdNow (time, t, a.take(), b.take()); });
 }
 
 // ---------- the graph
