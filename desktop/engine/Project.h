@@ -63,7 +63,11 @@ struct Effect {
   std::vector<std::string> heeds() const;
   /* All that it is given the sound of. */
   std::vector<std::string> keys() const;
+  static Effect from (const Json&);
 };
+
+/* An effect of a strip, or of the master if that is empty, with the settings that somebody has just given it. */
+struct Turned { std::string strip; Effect effect; };
 
 /* Something with a chain of effects: a track, a bus or the master. */
 struct Chain {

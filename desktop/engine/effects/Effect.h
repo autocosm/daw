@@ -33,6 +33,9 @@ public:
   /* Reads its settings from the project and begins. The rest comes with it, since it decides what has to be there: what moves, and where
      the song is. `walk` is only there when automation moves something of `paceOf`. */
   void start (const daw::Effect& saved, Moved moved, const Clock& clock, Walk walk);
+  /* Somebody turns it: it takes all of its settings anew. Only for what `like` allows. */
+  void turn (const daw::Effect& now) { on = now.on; read (now.data); apply(); settle(); }
+  bool still() const { return ! moved; }             // no automation moves it
   /* Moves a setting, as a lane does. `apply` and `settle` come after the last one. */
   virtual void move (std::string_view key, Value v);
   virtual void apply() {}

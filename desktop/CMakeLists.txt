@@ -85,7 +85,7 @@ endif()
 
 # ---------- tests. Those that compare with Chrome need `node reference/record.js engine` first
 enable_testing()
-add_executable(daw-tests tests/main.cpp tests/BenchTests.cpp tests/BlockTests.cpp tests/DeskTests.cpp tests/EditTests.cpp tests/EngineTests.cpp tests/MixTests.cpp tests/NoteTests.cpp tests/ReferenceTests.cpp)
+add_executable(daw-tests tests/main.cpp tests/BenchTests.cpp tests/BlockTests.cpp tests/DeskTests.cpp tests/EditTests.cpp tests/EngineTests.cpp tests/KnobTests.cpp tests/MixTests.cpp tests/NoteTests.cpp tests/ReferenceTests.cpp)
 target_link_libraries(daw-tests PRIVATE daw_edit daw_warnings)
 target_compile_definitions(daw-tests PRIVATE DAW_REFERENCE="${CMAKE_CURRENT_SOURCE_DIR}/reference/out" DAW_TESTS="${CMAKE_CURRENT_SOURCE_DIR}/tests" DAW_SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/../shared/sounds")
 add_test(NAME edit COMMAND daw-tests edit)

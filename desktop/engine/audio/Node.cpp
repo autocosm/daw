@@ -173,6 +173,7 @@ Context::~Context() {
 }
 
 void Context::push (std::function<void()> f) {
+  if (zone) zone->last = std::max (zone->last, at);
   if (! batch) { batch = std::make_unique<Batch>(); batch->frame = at; }
   batch->work.push_back (std::move (f));
 }
@@ -185,6 +186,20 @@ void Context::retire (Group&& g) {
   }
   if (! batch) { batch = std::make_unique<Batch>(); batch->frame = at; }
   batch->dead.push_back (std::move (g));
+}
+
+bool Context::rush (Zone& z, int64_t frame, const std::function<void()>& f) {
+  frame = (frame + QUANTUM - 1) / QUANTUM * QUANTUM;
+  commit(); // that is not part of this
+  auto* const was = std::exchange (zone, &z);
+  const auto then = at;
+  const bool sooner = frame < at && z.last <= frame;
+  if (sooner) { at = frame; hurried = true; }
+  f();
+  z.last = std::max (z.last, at);
+  commit();
+  at = then; hurried = false; zone = was;
+  return sooner;
 }
 
 void Context::setNow (int64_t frame) {
@@ -209,10 +224,15 @@ void Context::sweep() {
 
 void Context::begin() {
   if (coming.load (std::memory_order_relaxed)) { // the newest comes first
-    Batch *list = coming.exchange (nullptr, std::memory_order_acquire), *turned = nullptr, *end = list;
+    Batch *list = coming.exchange (nullptr, std::memory_order_acquire), *turned = nullptr;
     while (list) { auto* next = list->next; list->next = turned; turned = list; list = next; }
-    (waiting ? newest->next : waiting) = turned;
-    newest = end;
+    while (turned) {
+      auto* b = turned;
+      turned = b->next; b->next = nullptr;
+      if (! waiting) waiting = newest = b;
+      else if (newest->frame <= b->frame) { newest->next = b; newest = b; }
+      else { Batch** p = &waiting; while ((*p)->frame <= b->frame) p = &(*p)->next; b->next = *p; *p = b; } // in a rush
+    }
   }
   while (waiting && waiting->frame <= current) {
     auto* b = waiting;

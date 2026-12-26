@@ -29,7 +29,7 @@ namespace {
 
   void effectsFrom (Chain& c, const Json& list) {
     for (const auto& saved : list) for (const auto& d : upgraded (saved)) if (d.is_object())
-      c.effects.push_back ({ text (d, "id"), text (d, "type"), text (d, "key"), flag (d, "on", true), d });
+      c.effects.push_back (Effect::from (d));
   }
 
   /* The knob that a lane of this chain turns, or null when the engine has none by that name. */
@@ -96,6 +96,7 @@ bool Block::joins (const Block& b) const {
 }
 
 /* Taken from what each effect's `latency` says in the Chrome version. */
+Effect Effect::from (const Json& d) { return { text (d, "id"), text (d, "type"), text (d, "key"), flag (d, "on", true), d }; }
 int64_t Effect::latency (double rate) const {
   const Json& params = at (data, "params");
   const auto taps = [rate] (const std::string& quality) -> int64_t { const int64_t n = quality == "low" ? 4096 : quality == "medium" ? 8192 : quality == "high" ? 16384 : 0; return rate > 64000 ? n * 2 : n; };

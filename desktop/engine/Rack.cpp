@@ -76,8 +76,11 @@ Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::
         walks = [base, pace] (double until, const std::function<void (const Settings&, double)>& step) { walk (base, pace, until, step); };
       }
     }
+    parts.push_back ({ chain.effects[i] });
+    ctx.zone = &parts.back().zone;
     auto e = fx::make (hand, saved, clock, std::move (moved), std::move (walks));
-    if (! e) continue; // from a newer version
+    ctx.zone = nullptr;
+    if (! e) { parts.pop_back(); continue; } // from a newer version
     e->listen ([&] (const std::string& id) -> audio::Node* {
       const int k = p.find (id);
       if (k < 0 || k == channel) return nullptr;
@@ -101,7 +104,8 @@ Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::
 
   idle = ! player && std::ranges::none_of (effects, [] (auto& e) { return e->engaged(); });
   if (strip) {
-    wide = ! strip->strip.stereo && std::ranges::any_of (effects, [] (auto& e) { return e->widens(); });
+    mono = ! strip->strip.stereo;
+    wide = widens();
     if (wide) input.sides (1);
     if (strip->kind != Channel::Kind::bus) return;
     aux = &ctx.make<audio::Inlet>(); gate = &ctx.make<audio::Gain>();
@@ -110,6 +114,24 @@ Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::
     fx = strip->fx;
     sense();
   }
+}
+
+bool Rack::widens() const { return mono && std::ranges::any_of (effects, [] (auto& e) { return e->widens(); }); }
+bool Rack::turn (const Effect& to, int64_t frame) {
+  for (size_t i = 0; i < effects.size(); i++) if (effects[i]->id == to.id) {
+    auto& e = *effects[i];
+    auto& part = parts[i];
+    auto& was = part.saved;
+    if (was.on == to.on && was.key == to.key && was.data == to.data) return true;
+    if (was.type != to.type || ! e.still() || was.keys() != to.keys() || was.latency (ctx.rate) != to.latency (ctx.rate)) return false;
+    was = to;
+    hand.hurry ((double) frame / ctx.rate);
+    if (part.zone.last > frame) hand.hurry (0, &part.zone);
+    ctx.rush (part.zone, frame, [&] { e.turn (to); });
+    ctx.rush (doors, frame, [&] { sense(); });
+    return widens() == wide;
+  }
+  return false;
 }
 
 fx::Effect* Rack::effect (std::string_view group) { for (auto& e : effects) if (group.substr (3) == e->id) return e.get(); return nullptr; }

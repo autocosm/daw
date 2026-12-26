@@ -29,10 +29,33 @@ namespace {
       x.id = t.id; x.to = t.to; x.type = t.type; x.bus = t.bus; x.fx = t.fx; x.clips = t.clips; x.effects = t.effects; x.sends = t.sends; x.frozen = t.frozen; x.lanes = t.lanes;
       for (auto& k : x.clips) k.name.clear();
       for (auto& d : x.sends) d.level = 0;
-      for (const auto& d : t.sources) if (d.first == t.type) x.sources.push_back (d);
+      if (! t.isFrozen()) for (const auto& d : t.sources) if (d.first == t.type) { x.sources.push_back (d); if (d.second->contains ("now")) x.sources.back().second.edit().erase ("now"); }
       shared = Shared<Track> (std::move (x));
     }
     return s;
+  }
+  /* Whether two such songs differ only by what is a knob of an effect or an instrument. */
+  struct Knobs { std::vector<Turned> effects; bool instruments = false; };
+  std::optional<Knobs> knobsOf (const Song& was, Song now) {
+    Knobs out;
+    const auto chain = [&] (const std::string& id, const std::vector<Fx>& a, std::vector<Fx>& b) {
+      for (size_t i = 0; i < std::min (a.size(), b.size()); i++) if (a[i].id == b[i].id && a[i].type == b[i].type && ! (a[i] == b[i])) {
+        Json d = *b[i].data;
+        d["id"] = b[i].id; d["type"] = b[i].type; d["on"] = b[i].on;
+        out.effects.push_back ({ id, Effect::from (d) });
+        b[i] = a[i];
+      }
+    };
+    chain ({}, was.effects, now.effects);
+    for (const auto& [a, b] : { std::pair { &was.tracks, &now.tracks }, { &was.buses, &now.buses } }) for (size_t i = 0; i < std::min (a->size(), b->size()); i++) {
+      const auto& x = *(*a)[i];
+      if (x == *(*b)[i]) continue;
+      auto& y = (*b)[i].edit();
+      if (x.id != y.id) return {};
+      chain (y.id, x.effects, y.effects);
+      if (x.type == y.type && x.sources != y.sources) { out.instruments = true; y.sources = x.sources; }
+    }
+    return now == was ? std::optional (std::move (out)) : std::nullopt;
   }
 }
 
@@ -175,14 +198,21 @@ void Desk::sync (std::optional<double> at) {
   if (now.loop.has()) player.setRange (now.loop.start, now.loop.end);
   player.setLoop (now.loop.on && now.loop.has());
   auto next = bareOf (all);
-  if (sent && ! at && ! reading && next == *bare) {
+  const auto maker = [song = all] { return std::make_shared<const Project> (Project::from (song.json())); };
+  const auto knobs = sent && ! at && ! reading ? knobsOf (*bare, next) : std::nullopt;
+  if (knobs && (! knobs->instruments || soundsOf (*sent) == soundsOf (now))) {
     bool levels = sent->volume != now.volume;
     const auto differ = [&] (const auto& a, const auto& b) { for (size_t i = 0; i < a.size(); i++) if (! a[i].same (b[i])) return true; return false; };
     levels = levels || differ (sent->tracks, now.tracks) || differ (sent->buses, now.buses);
     sent = now;
-    if (! levels || player.steer (levelsOf (now))) return;
+    if (! levels || player.steer (levelsOf (now))) {
+      if (! knobs->effects.empty()) player.tweak (knobs->effects, maker);
+      if (knobs->instruments) player.refresh (maker);
+      if (! knobs->effects.empty() || knobs->instruments) bare = std::move (next);
+      return;
+    }
   }
-  player.open ([song = all] { return std::make_shared<const Project> (Project::from (song.json())); }, all.end(), pool.sounds (now), at);
+  player.open (maker, all.end(), pool.sounds (now), at);
   sent = now; bare = std::move (next); reading = false;
 }
 

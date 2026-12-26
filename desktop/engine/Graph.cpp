@@ -444,6 +444,14 @@ bool Graph::steer (const Levels& levels, bool now) {
   return all;
 }
 
+bool Graph::turn (const Turned& t, int64_t frame) {
+  const int i = t.strip.empty() ? (int) nodes.size() - 1 : bones.find (t.strip);
+  if (i < 0) return false;
+  auto& x = *nodes[(size_t) i];
+  if (std::ranges::find (order, &x) == order.end()) return true; // nobody hears it
+  return x.rack ? x.rack->turn (t.effect, frame) : t.effect.idle();
+}
+
 void Graph::lend (std::string_view id, const Stereo& s) noexcept { if (const int i = bones.find (id); i >= 0) nodes[(size_t) i]->lent = &s; }
 void Graph::take() noexcept { for (auto& x : nodes) x->lent = nullptr; }
 

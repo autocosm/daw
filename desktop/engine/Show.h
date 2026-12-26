@@ -30,6 +30,11 @@ public:
   /* The samples of sound that are ready to be made, counted from the first. */
   int64_t ready() const { return std::max<int64_t> (0, planned.load (std::memory_order_acquire) - lead); }
 
+  /* Turns the settings of an effect so many samples after what has been made, however much is planned. False if that takes another show. */
+  bool turn (const Turned&, int64_t after = 0);
+  /* What is left of that. Call it before every `plan`, and many times a second. */
+  void hurry (int64_t after = 0) { for (auto* rack : graph.racks()) rack->hurry (clock.load (std::memory_order_relaxed) + after); }
+
   // ----- for whoever makes the sound
   /* Whole quanta, and at most `graph.maxBlock` samples. Afterwards the graph has them. */
   void process (int n, Crew* = nullptr, bool wait = false) noexcept;

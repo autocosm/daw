@@ -4,13 +4,17 @@
 
    Two sides use it. The builder makes blocks, wires them and writes their timelines, ahead of time and with all the memory it wants. The
    sound's thread only calls `render` and takes no memory, waits for nobody and frees nothing. What the builder does to blocks that play
-   already goes over in batches, each of which takes effect at one exact quantum, so that playing gives the same sound as an export. */
+   already goes over in batches, each of which takes effect at one exact quantum, so that playing gives the same sound as an export.
+
+   The builder is ahead of the sound by a second or so. A knob that somebody turns has to be heard sooner, so what belongs to it can be changed at
+   an earlier time than the rest, in a rush: see Context::rush. */
 #include "Param.h"
 
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <utility>
 
 namespace daw::audio {
 
@@ -88,6 +92,9 @@ private:
   double heard = 0;             // seconds: when something came in last
 };
 
+/* Some blocks that nothing outside of them changes, such as those of one effect, and the time that they have been changed up to, in samples. */
+struct Zone { int64_t last = 0; };
+
 /* Everything that belongs together, such as the voices of one note, and goes together. */
 using Group = std::vector<std::unique_ptr<Node>>;
 
@@ -111,6 +118,11 @@ public:
   Group* group = nullptr;       // where new blocks go, or nullptr for those that stay
   void retire (Group&&);        // unwires them and throws them away, once the sound's thread has let go of them
   void run (const Node&, std::function<void()>); // now, if nobody plays the block yet, and otherwise with the next batch
+  Zone* zone = nullptr;         // whose blocks are changed now, if anybody asks
+  /* Changes the blocks of a zone at a time that has been planned already. If they have been changed at a later one, this comes after it, in the
+     usual order, and it is heard a little later. False then. */
+  bool rush (Zone&, int64_t frame, const std::function<void()>&);
+  bool rushing() const { return hurried; }
   void commit();                // hands over what has been done since the last time
   void sweep();                 // frees what has come back
 
@@ -126,6 +138,7 @@ private:
   struct Batch { int64_t frame; std::vector<std::function<void()>> work; std::vector<Group> dead; Batch* next = nullptr; Event* trash = nullptr; };
   void push (std::function<void()>);
   int64_t at = 0;
+  bool hurried = false;
   Group nodes;
   std::vector<Node*> fresh;
   std::unique_ptr<Batch> batch;

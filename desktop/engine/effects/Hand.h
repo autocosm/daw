@@ -32,10 +32,12 @@ public:
   static void forget (Work& w) { if (w) *w = nullptr; w = nullptr; }
   /* Does all that is due before a time, each at its own. */
   void run (double until);
+  /* What came of something in a rush, and is due by now, is done in a rush as well. With a zone, all that is left of that. */
+  void hurry (double until, const audio::Zone* = nullptr);
 
 private:
-  struct Due { double time; int64_t turn; Work work; };
-  std::vector<Due> dues; // the soonest at the end
+  struct Due { double time; int64_t turn; Work work; audio::Zone* zone; };
+  std::vector<Due> dues, quick; // the soonest at the end
   int64_t turns = 0;
 };
 
