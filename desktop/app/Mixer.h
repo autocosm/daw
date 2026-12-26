@@ -13,6 +13,7 @@ public:
   void follow(); // many times a second
   /* Brings a strip into view. */
   void reveal (const std::string& id) { shows = id; }
+  void rename (const std::string& id);
   /* Lets go of an effect that is dragged. False if there is none. */
   bool drop();
   void resized() override;

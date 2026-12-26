@@ -512,11 +512,14 @@ Tracks::Tracks (Host& h) : ruler (*this, h), signs (*this, h), lanes (*this, h),
   at.pps = std::clamp (s.getDoubleValue ("pps", 40), 1., View::WIDEST); at.row = std::clamp (s.getIntValue ("row", 66), 34, 260); open = s.getBoolValue ("signs", true);
   addAndMakeVisible (left);
   for (juce::Component* c : std::initializer_list<juce::Component*> { &ruler, &signs, &lanes, &tools, &add, &noMute, &noSolo, &wide, &high, &fit, &fold, &more, &down, &along, &line }) addAndMakeVisible (c);
-  addChildComponent (example);
+  addChildComponent (example); addChildComponent (merge); addChildComponent (gather);
   noMute.weight = noSolo.weight = Weight::bold; noSolo.fill = SOLO; noSolo.fillInk = INK;
   fold.framed = more.framed = false; fold.iconSize = 15;
   add.onClick = [this] { host.addTrack(); };
   fit.onClick = [this] { fitAll(); };
+  for (auto* b : { &merge, &gather }) { b->setToggleState (true, juce::dontSendNotification); b->size = 12; }
+  merge.onClick = [this] { if (sides) host.joinSides(); else host.consolidate(); };
+  gather.onClick = [this] { host.routing().newBus (host.routing().several()); };
   fold.onClick = [this] { showSigns (! open); };
   more.onClick = [this] { auto& d = host.desk(); const auto m = d.song().bars(); const int bar = m.where (d.player.position()).bar; const double t = m.timeOf (bar);
     if (at.x (t) < 0 || at.x (t) > rows().getWidth() - 40) scrollTo (t * at.pps - 40, at.top);
@@ -557,6 +560,13 @@ void Tracks::sync() {
   int mutes = 0, solos = 0;
   for (const auto* list : { &song.tracks, &song.buses }) for (const auto& t : *list) { mutes += t->strip.mute; solos += t->strip.solo; }
   for (auto [b, n, name] : { std::tuple { &noMute, mutes, "mute" }, { &noSolo, solos, "solo" } }) { b->setEnabled (n > 0); b->setToggleState (n > 0, juce::dontSendNotification); b->name ("Turn off every " + juce::String (name) + (n ? ", " + juce::String (n) + " on" : juce::String())); }
+  const auto many = host.routing().several();
+  const bool marking = ! many.empty() && std::ranges::all_of (many, [&] (const auto& id) { return song.track (id) != nullptr; });
+  sides = marking && many.size() == 2 && std::ranges::all_of (many, [&] (const auto& id) { return song.track (id)->type == "audio"; });
+  for (auto* b : { &merge, &gather }) b->setVisible (marking);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &wide, &high, &fit }) c->setVisible (! marking);
+  repaint (0, 0, View::GUTTER, View::RULER);
+  if (marking) { merge.setButtonText (sides ? juce::String ("Join as L and R") : "Consolidate " + str (count (many.size(), "track"))); gather.setButtonText ("Bus " + str (count (many.size(), "track"))); corner(); }
   example.setVisible (song.clips() == 0); example.setButtonText ("Load an example");
   seen = song; first = false; picks = host.desk().blocks();
   const bool loading = host.desk().loading();
@@ -673,11 +683,12 @@ void Tracks::filesDropped (const juce::StringArray& f, int x, int y) {
 void Tracks::resized() {
   auto r = getLocalBounds();
   auto top = r.removeFromTop (View::RULER);
-  auto corner = top.removeFromLeft (View::GUTTER).reduced (7, 0);
+  auto corner_ = top.removeFromLeft (View::GUTTER).reduced (7, 0);
   ruler.setBounds (top);
-  const auto place = [&] (juce::Component& c, int w, int h = 26) { c.setBounds (corner.removeFromLeft (w).withSizeKeepingCentre (w, h)); corner.removeFromLeft (5); };
+  const auto place = [&] (juce::Component& c, int w, int h = 26) { c.setBounds (corner_.removeFromLeft (w).withSizeKeepingCentre (w, h)); corner_.removeFromLeft (5); };
   place (add, 33); place (noMute, 27); place (noSolo, 27);
-  auto right = corner;
+  marks = corner_;
+  auto right = corner_;
   fit.setBounds (right.removeFromRight (33).withSizeKeepingCentre (33, 26)); right.removeFromRight (7);
   high.setBounds (right.removeFromRight (66).withSizeKeepingCentre (66, 18)); right.removeFromRight (16);
   right.removeFromRight (7);
@@ -691,7 +702,11 @@ void Tracks::resized() {
   left.setBounds (r.removeFromLeft (View::GUTTER));
   lanes.setBounds (r); tools.setBounds (r);
   example.setBounds (lanes.getBounds().withSizeKeepingCentre (138, 31).translated (0, 16));
-  limits(); placeLine(); wide.sync(); high.sync();
+  corner(); limits(); placeLine(); wide.sync(); high.sync();
+}
+void Tracks::corner() {
+  auto r = marks;
+  for (auto* b : { &gather, &merge }) { const int w = (int) std::ceil (textWidth (font (12), b->getButtonText())) + 16; b->setBounds (r.removeFromRight (w).withSizeKeepingCentre (w, 26)); r.removeFromRight (5); }
 }
 void Tracks::paint (juce::Graphics& g) {
   const auto& t = theme();
@@ -699,7 +714,7 @@ void Tracks::paint (juce::Graphics& g) {
   g.setColour (t.line);
   g.fillRect (View::GUTTER - 1, 0, 1, getHeight()); g.fillRect (0, View::RULER - 1, View::GUTTER, 1); g.fillRect (0, above() - 1, View::GUTTER, 1); g.fillRect (0, getHeight() - 12, getWidth(), 1);
   // the small pictures beside the sliders
-  drawIcon (g, Icon::wide, juce::Rectangle<int> (wide.getX() - 16, wide.getY() + 2, 14, 14).toFloat(), t.ink); drawIcon (g, Icon::high, juce::Rectangle<int> (high.getX() - 16, high.getY() + 2, 14, 14).toFloat(), t.ink);
+  if (wide.isVisible()) for (const auto& [icon, z] : { std::pair { Icon::wide, &wide }, { Icon::high, &high } }) drawIcon (g, icon, juce::Rectangle<int> (z->getX() - 16, z->getY() + 2, 14, 14).toFloat(), t.ink);
   const int y = View::RULER;
   g.setColour (t.ink); g.setFont (font (13, Weight::bold)); g.drawText ("Project", 31, y, 60, 30, juce::Justification::centredLeft, false);
   const auto& m = host.desk().song().meter;

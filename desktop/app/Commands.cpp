@@ -65,6 +65,9 @@ bool Shell::copy() {
     return true;
   }
   if (desk_.area()) { say ("There is no block inside the marquee."); return false; }
+  return copyTracks();
+}
+bool Shell::copyTracks() {
   const auto ids = chosenTracks();
   if (ids.empty()) return false;
   std::vector<Track> list;
@@ -108,11 +111,63 @@ void Shell::paste (std::optional<double> time) {
 void Shell::duplicate() {
   if (inNotes()) { roll->roll.duplicate (roll->least()); return; }
   if (rows->tools.bench.any()) { rows->tools.bench.duplicate(); return; }
+  duplicateTracks();
+}
+void Shell::duplicateTracks() {
   std::vector<Track> list;
   for (const auto& id : chosenTracks()) list.push_back (*desk_.song().track (id));
   addCopies (list, "Duplicated");
 }
 void Shell::remove (bool close) { if (inNotes()) roll->roll.remove(); else if (rows->tools.bench.any()) rows->tools.bench.remove (close); else removeTracks (chosenTracks()); }
+
+// ---------- several tracks as one
+void Shell::consolidate() {
+  const auto ids = chosenTracks();
+  if (ids.size() < 2) return;
+  const auto merge = canConsolidate (desk_.song(), ids);
+  if (! merge.refusal.empty()) { say (str (merge.refusal)); return; }
+  const auto go = [this, ids] {
+    if (take_.on()) take_.finish();
+    touch_.releaseNotes();
+    std::vector<std::string> made;
+    if (! desk_.change ([&] (Song& s) { made = daw::edit::consolidate (s, ids); }) || made.empty()) return;
+    desk_.mark (made[0]); panel->show (SOUND);
+    desk_.tick(); rows->reveal (made[0]);
+    say ((made.size() == 1 ? juce::String (ids.size()) + " tracks are now " + str (desk_.song().stripName (made[0])) : "There were more than 16 instruments, so they are now " + juce::String (made.size()) + " tracks") + ". Undo brings them back.");
+  };
+  if (merge.lost.empty()) { go(); return; }
+  juce::StringArray lost;
+  for (const auto& l : merge.lost) lost.add (str (l));
+  ask (std::make_unique<Question> ("Consolidate " + juce::String (ids.size()) + " tracks?", lost.joinIntoString ("\n"), std::vector<std::pair<juce::String, std::function<void()>>> { { "Keep them separate", nullptr }, { "Consolidate", go } }));
+}
+void Shell::joinSides() {
+  const auto ids = chosenTracks();
+  if (ids.size() != 2) return;
+  const auto& s = desk_.song();
+  if (const auto why = cannotJoin (s, ids[0], ids[1]); ! why.empty()) { say (str (why)); return; }
+  const Track *a = s.track (ids[0]), *b = s.track (ids[1]);
+  auto sides = findSides ({ a->name, b->name });
+  if (sides.empty()) sides = findSides ({ a->clips[0].name, b->clips[0].name });
+  const auto text = [] (const Track& left, const Track& right) {
+    auto t = "The new track has one pan, volume and effects chain. It starts with the effects" + juce::String (left.sends.empty() ? "" : " and sends") + " of " + str (left.name) + ".";
+    if (std::ranges::any_of (right.effects, works)) t << " Those on " << str (right.name) << " are left behind.";
+    const auto moves = [] (const Track& x) { return x.lanes->is_array() && ! x.lanes->empty(); };
+    if (moves (left) || moves (right)) t << " Automation of volume and pan is left behind.";
+    return t;
+  };
+  ask (std::make_unique<SidesSheet> (juce::StringArray { str (a->name), str (b->name) }, juce::StringArray { text (*a, *b), text (*b, *a) }, sides.empty() ? 0 : (int) sides[0].left, [this, ids] (int left) { joinThese (ids[(size_t) left], ids[(size_t) (1 - left)]); }));
+}
+void Shell::joinThese (const std::string& left, const std::string& right) {
+  const auto who = names ({ left, right });
+  for (const auto& id : { left, right }) if (const auto* t = desk_.song().track (id)) for (const auto& k : t->clips) if (desk_.pool.length (k.fileId) <= 0) { say ("The sound of " + str (t->name) + " cannot be read, or not yet."); return; }
+  if (take_.on()) take_.finish();
+  touch_.releaseNotes();
+  std::string made;
+  desk_.change ([&] (Song& s) { made = daw::edit::joinSides (s, left, right, [&] (const std::string& l, const std::string& r, const std::string& name) { return std::pair (desk_.pool.pair (l, r, name), std::max (desk_.pool.length (l), desk_.pool.length (r))); }); });
+  if (made.empty()) return;
+  desk_.mark (made); desk_.tick(); rows->reveal (made);
+  if (const auto* t = desk_.song().track (made)) say (who + " are now one stereo track, " + str (t->name) + "." + (modeOf (t->strip) == Mode::split ? " They were not equally loud, so the Mixer shows a fader for each side." : "") + " Undo brings them back.");
+}
 
 // ---------- menus
 void Shell::blockMenu (const std::string& id) {
@@ -141,6 +196,7 @@ void Shell::blockMenu (const std::string& id) {
   if (n > 1) item (m, "Join " + str (count (n)), keysOf ('J'), can && same, [&b] { b.join(); });
   item (m, n > 1 ? "Mute " + str (count (n)) : juce::String ("Mute"), {}, can, [&b] { b.hush(); }, std::ranges::all_of (all, [] (const Song::Found& x) { return x.clip->mute; }));
   m.addSeparator();
+  if (! at_->clip->sound && n == 1) { item (m, "Open in the piano roll", {}, can, [this, id] { openBlock (id); }); m.addSeparator(); }
   if (sound) {
     item (m, "Gain and fades\u2026"_u, {}, can, [this, id] { rows->tools.settings (id); });
     if (n > 1) item (m, "Crossfade", {}, ! b.pairs().empty(), [&b] { b.cross(); });
@@ -200,6 +256,7 @@ void Shell::openBlock (const std::string& id) {
   if (! f) return;
   if (f->clip->sound) { rows->tools.settings (id); return; }
   desk_.show (f->track->id); desk_.pick ({ id });
+  panel->show (NOTES);
   heard();
 }
 /* Four bars at the playhead, named after the track. */

@@ -27,6 +27,8 @@ public:
   void unsend (const std::string& strip, const std::string& bus);
   void outputs (const std::string& strip, juce::Component& under); // the menus
   void sends (const std::string& strip, juce::Component& under);
+  /* A line for each effects bus, ticked when all of these send to it. */
+  void sendItems (juce::PopupMenu&, const Strips&);
   void sendMenu (const std::string& strip, const std::string& bus);
   void effectsBuses (juce::Component& under);
 

@@ -127,6 +127,16 @@ void Routing::sends (const std::string& strip, juce::Component& under) {
   });
   host.open (m, 170, &under);
 }
+void Routing::sendItems (juce::PopupMenu& m, const Strips& list) {
+  const auto& s = host.desk().song();
+  for (const auto& b : s.buses) if (b->fx && std::ranges::all_of (list, [&] (const auto& id) { return canSend (s, id, b->id); })) {
+    const bool on_ = std::ranges::all_of (list, [&] (const auto& id) { return sendOf (*s.strip (id), b->id) != nullptr; });
+    item (m, "Send to " + str (b->name), {}, true, [this, list, bus = b->id, on_] {
+      host.desk().change ([&] (Song& x) { for (const auto& id : list) if (on_) removeSend (x, id, bus); else addSend (x, id, bus); });
+      host.say (names (list) + (on_ ? " no longer " : " now ") + (list.size() == 1 ? "sends" : "send") + " to " + name (bus) + "." + (on_ ? " Undo brings it back." : ""));
+    }, on_);
+  }
+}
 void Routing::sendMenu (const std::string& strip, const std::string& bus) {
   const auto* t = host.desk().song().strip (strip);
   const auto* x = t ? sendOf (*t, bus) : nullptr;

@@ -418,6 +418,7 @@ void Mixer::follow() {
   last = now;
   for (auto* c : all()) c->follow (dt);
 }
+void Mixer::rename (const std::string& id) { for (auto* c : all()) if (c->id == id && ! id.empty()) c->name.rename(); }
 void Mixer::resized() { if (const bool low = getHeight() < 372; low != plan.low) { plan.low = low; for (auto* c : all()) c->sync (plan, false); } place(); }
 void Mixer::place() {
   auto r = getLocalBounds().withTrimmedTop (1);

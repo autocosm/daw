@@ -68,6 +68,8 @@ namespace {
     void notes() {
       if (const auto wrong = tryNotes (shell, [this] (const String& n) { picture ("Notes, " + n); }); wrong.isNotEmpty()) { finish (wrong); return; }
       told.add ("Notes were drawn, moved, copied and deleted, and all of it undone.");
+      if (const auto wrong = tryMixer (shell, [this] (const String& n) { picture ("Mixer, " + n); }); wrong.isNotEmpty()) { finish (wrong); return; }
+      told.add ("The Mixer, every effect and every kind of sound were tried, and all of it undone.");
       if (card) record(); else bring();
     }
     /* Plays two notes on the piano while it records. */

@@ -169,6 +169,7 @@ private:
   };
   void scrollBarMoved (juce::ScrollBar*, double) override;
   void placeLine();
+  void corner();
   void limits();
   int above() const { return View::RULER + 31; }
   juce::Rectangle<int> rows() const;
@@ -177,7 +178,9 @@ private:
   std::string taking; // the track that is recorded on
   bool open = true, over = false, wasIn = true, moving = false, reading = false;
   int dropAt = -1;
-  Press add { Icon::add, "Add track" }, noMute { "M" }, noSolo { "S" }, fit { Icon::fit, "Fit the whole song" };
+  bool sides = false;          // the two that are marked could be left and right
+  juce::Rectangle<int> marks;
+  Press add { Icon::add, "Add track" }, noMute { "M" }, noSolo { "S" }, fit { Icon::fit, "Fit the whole song" }, merge { "Consolidate" }, gather { "Bus" }; // the last two while several tracks are marked
   ZoomSlider wide, high;
   Press fold { Icon::fold, "Project" }, more { Icon::add, "Change the time signature at the playhead" };
   juce::Component left; // clips the heads

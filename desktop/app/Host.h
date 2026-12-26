@@ -21,6 +21,9 @@ public:
   virtual void addTrack() = 0;
   /* Asks first. */
   virtual void removeTracks (const std::vector<std::string>& ids) = 0;
+  /* Of the marked tracks: turns MIDI tracks into one, or two audio tracks into the sides of one. They say so if it cannot be done, and ask about what would be lost. */
+  virtual void consolidate() = 0;
+  virtual void joinSides() = 0;
   virtual void trackMenu (const std::string& id) = 0;
   virtual void colors (const std::string& id, juce::Component& under) = 0;
   /* The editor of a time signature: of one that is there, or a new one at a bar. It opens under `under`, on the screen. */

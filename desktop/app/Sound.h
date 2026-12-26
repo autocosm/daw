@@ -44,6 +44,7 @@ public:
   void lookAndFeelChanged() override { said.clear(); sync(); }
   std::function<void()> addMidi;                                    // files, on the selected track
   std::function<void (const std::string& track, const std::string& pad)> addSample; // chooses a file for the keys, or for a drum
+  void pick (const daw::edit::Preset& p) { use (p); }
   void save();                                                      // the sound under the name that is typed
   Settings settings;
   juce::TextEditor name;

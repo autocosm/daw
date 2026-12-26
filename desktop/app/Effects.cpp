@@ -161,7 +161,7 @@ void Effects::sync() {
   preset.setVisible (e && ! presetsOf (e->type).empty()); remove.setVisible (e != nullptr); right.setVisible (e != nullptr);
   if (e) {
     size_t i = 0; while (list[i].id != shown) i++;
-    remove.setButtonText ("Delete " + str (names[i])); remove.setTitle (remove.getButtonText());
+    remove.setTitle ("Delete " + str (names[i]));
     const auto name = e->data->is_object() ? e->data->value ("preset", std::string()) : std::string();
     preset.say (name.empty() ? "Presets" : str (name));
   }

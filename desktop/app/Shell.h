@@ -43,6 +43,8 @@ public:
   void soundCard() override;
   void addTrack() override;
   void removeTracks (const std::vector<std::string>& ids) override;
+  void consolidate() override;
+  void joinSides() override;
   void trackMenu (const std::string& id) override;
   void colors (const std::string& id, juce::Component& under) override;
   void signature (const std::string& id, int bar, juce::Rectangle<int> under) override;
@@ -68,6 +70,8 @@ public:
   void options();
   void undo (bool redo);
   bool copy();
+  bool copyTracks();
+  void duplicateTracks();
   void cut();
   void paste (std::optional<double> time = {});
   void duplicate();
@@ -118,6 +122,7 @@ private:
   void chooseSample (const std::string& track, const std::string& pad); // for the keys, or for a drum
   enum Tabs : size_t { SOUND, NOTES, EFFECTS, MASTER_EFFECTS };
   void words(); // the line at the foot
+  void joinThese (const std::string& left, const std::string& right);
   void strip (bool pan, double value); // from the faders of a MIDI keyboard
   bool inNotes() const { return roll->working(); }
 

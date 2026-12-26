@@ -229,34 +229,55 @@ void Shell::removeTracks (const std::vector<std::string>& ids) {
       if (desk_.change ([&] (Song& x) { daw::edit::removeTracks (x, ids); })) say ("Deleted " + who + ". Undo brings " + (ids.size() == 1 ? "it" : "them") + " back.");
     } } }, true));
 }
+/* The menu of a strip, the same on its row and in the Mixer. What it does is done to all that are marked, if this is one of them. */
 void Shell::trackMenu (const std::string& id) {
   const auto* t = desk_.song().strip (id);
-  if (! t) return;
   juce::PopupMenu m;
-  const auto many = std::max<size_t> (1, chosenTracks().size());
-  const auto turn = [this, id] (bool daw::Strip::* what) { desk_.turn ([&] (Song& s) { if (auto* x = s.edit (id)) x->strip.*what = ! (x->strip.*what); }); };
-  item (m, "Rename", {}, true, [this, id] { rows->rename (id); });
-  item (m, "Color\u2026"_u, {}, true, [this, id] { colors (id, *rows); });
+  if (id.empty()) { m.addSectionHeader ("Master"); item (m, "Show effects", {}, true, [this] { routes.open ({}); }); open (m, 170); return; }
+  if (! t) return;
+  auto list = routes.several();
+  if (std::ranges::find (list, id) == list.end()) list = { id };
+  const auto n = list.size();
+  const bool all = std::ranges::all_of (list, [&] (const auto& x) { return desk_.song().track (x) != nullptr; });
+  const auto some = n > 1 ? " " + str (count (n, all ? "track" : "strip")) : juce::String();
+  const auto turn = [this, list] (bool daw::Strip::* what, bool to) { desk_.turn ([&] (Song& s) { for (const auto& x : list) if (auto* y = s.edit (x)) y->strip.*what = to; }); };
+  const auto go = [this, id] (Tabs tab) { return [this, id, tab] { desk_.show (id); panel->show (tab); }; };
+  m.addSectionHeader (str (t->name));
+  item (m, "Rename", {}, true, [this, id] { if (panel->mixing()) console->rename (id); else rows->rename (id); });
   if (! t->bus) {
+    item (m, "Duplicate" + some, keysOf ('D'), true, [this] { duplicateTracks(); });
+    item (m, "Copy" + some, keysOf ('C'), true, [this] { copyTracks(); });
+    item (m, boardText().isEmpty() ? juce::String ("Paste") : "Paste " + boardText(), keysOf ('V'), boardText().isNotEmpty() && ! std::holds_alternative<CopiedNotes> (board), [this] { paste(); });
+    m.addSeparator();
+    item (m, "Color\u2026"_u, {}, true, [this, id] { colors (id, *rows); });
     juce::PopupMenu kinds;
-    for (const auto* k : KINDS) { juce::PopupMenu::Item i (str (kindName (k))); i.isTicked = t->type == k; i.isEnabled = ! t->isFrozen(); i.itemID = 80; i.action = [this, id, kind = std::string (k)] { desk_.change ([&] (Song& s) { if (auto* x = s.edit (id)) setKind (*x, kind); }); }; kinds.addItem (std::move (i)); }
+    for (const auto* k : KINDS) { juce::PopupMenu::Item i (str (kindName (k))); i.isTicked = t->type == k; i.isEnabled = ! t->isFrozen(); i.itemID = 80; i.action = [this, id, kind = std::string (k)] { desk_.change ([&] (Song& s) { if (auto* x = s.edit (id)) setKind (*x, kind); }); desk_.show (id); panel->show (SOUND); }; kinds.addItem (std::move (i)); }
     m.addSubMenu ("Sound source", kinds);
   }
   m.addSeparator();
-  for (auto [text, what, on_] : { std::tuple { "Mute", &daw::Strip::mute, t->strip.mute }, { "Solo", &daw::Strip::solo, t->strip.solo } }) {
-    juce::PopupMenu::Item i (text); i.isTicked = on_; i.itemID = 90; i.action = [turn, w = what] { turn (w); }; m.addItem (std::move (i));
+  item (m, "Mute", {}, true, [turn, on_ = ! t->strip.mute] { turn (&daw::Strip::mute, on_); }, t->strip.mute);
+  item (m, "Solo", {}, true, [turn, on_ = ! t->strip.solo] { turn (&daw::Strip::solo, on_); }, t->strip.solo);
+  m.addSeparator();
+  item (m, t->bus ? "Show what plays into it" : "Show sound", {}, true, go (SOUND));
+  if (! t->bus && t->type != "audio") item (m, "Show piano roll", {}, true, go (NOTES));
+  item (m, "Show effects", {}, true, go (EFFECTS));
+  m.addSeparator();
+  if (t->bus) item (m, "New bus", {}, true, [this] { routes.newBus ({}); });
+  else item (m, n > 1 ? "New bus for" + some : juce::String ("New bus for this track"), {}, true, [this, list] { routes.newBus (list); });
+  routes.sendItems (m, list);
+  if (n > 1 && all) {
+    const bool sides = n == 2 && std::ranges::all_of (list, [&] (const auto& x) { return desk_.song().track (x)->type == "audio"; });
+    item (m, sides ? juce::String ("Join as left and right\u2026"_u) : "Consolidate" + some + "\u2026"_u, {}, true, [this, sides] { if (sides) joinSides(); else consolidate(); });
   }
   m.addSeparator();
-  item (m, "Duplicate", keysOf ('D'), true, [this] { duplicate(); });
-  item (m, "Copy", keysOf ('C'), true, [this] { copy(); });
-  item (m, boardText().isEmpty() ? juce::String ("Paste") : "Paste " + boardText(), keysOf ('V'), boardText().isNotEmpty(), [this] { paste(); });
-  m.addSeparator();
-  item (m, many > 1 ? "Delete " + str (count (many, "track")) + "\u2026"_u : "Delete\u2026"_u, {}, true, [this] { removeTracks (chosenTracks()); });
-  m.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withMinimumWidth (170).withParentComponent (this));
+  if (t->bus) item (m, "Delete bus\u2026"_u, {}, true, [this, id] { routes.removeBus (id); });
+  else item (m, n > 1 && all ? "Delete" + some + "\u2026"_u : "Delete track\u2026"_u, {}, true, [this, id, list, all] { removeTracks (all ? list : std::vector { id }); });
+  open (m, 200);
 }
 void Shell::colors (const std::string& id, juce::Component& under) {
   const auto* t = desk_.song().strip (id);
   if (! t || t->bus) return;
+  if (panel->mixing()) rows->reveal (id);
   const int place = desk_.song().place (id), y = View::RULER + 31 + place * rows->at.row - rows->at.top;
   const auto area = &under == rows.get() || ! under.isShowing() ? getLocalArea (rows.get(), juce::Rectangle<int> (0, y, 12, rows->at.row)) : getLocalArea (&under, under.getLocalBounds().withWidth (12));
   callout = &juce::CallOutBox::launchAsynchronously (std::make_unique<Swatches> (t->color, [this, id] (int c) {
