@@ -56,8 +56,8 @@ void Hands::open (std::shared_ptr<const Project> still, std::shared_ptr<const Pr
   { const std::scoped_lock sl (door); opened = { std::move (still), std::move (whole), s }; }
   worker.notify();
 }
-void Hands::post (Word w) {
-  w.at = ticks();
+void Hands::post (Word w, std::optional<int64_t> at) {
+  w.at = at.value_or (ticks());
   wanted = std::max<uint32_t> (1, juce::Time::getMillisecondCounter());
   { const std::scoped_lock sl (door); words.push_back (std::move (w)); }
   worker.notify();

@@ -66,6 +66,9 @@ public:
 
   // ---------- time
   Player& player;
+  std::function<void (Song&)> also; // adds something to what the player gets, which is not in the song yet,
+  void again();                     // and is another now
+  std::function<void()> jumps;      // called before the song stops, or goes on somewhere else
   void setBpm (double);
   void setLoop (double start, double end);
   void loopOn (bool);

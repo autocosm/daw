@@ -91,6 +91,7 @@ void Desk::giveUp() {
 }
 
 void Desk::step (bool back) {
+  if (jumps) jumps();
   if (held) end();
   const auto id = now.id;
   const auto bpm = now.bpm;
@@ -168,9 +169,11 @@ void Desk::card (double r) { rate = r; pool.setRate (r); sent.reset(); pool.want
 /* Hands the song to the player, and no more of it than has to be. */
 void Desk::sync (std::optional<double> at) {
   if (rate <= 0) return;
+  Song all = now;
+  if (also) also (all);
   if (now.loop.has()) player.setRange (now.loop.start, now.loop.end);
   player.setLoop (now.loop.on && now.loop.has());
-  auto next = bareOf (now);
+  auto next = bareOf (all);
   if (sent && ! at && ! reading && next == *bare) {
     bool levels = sent->volume != now.volume;
     const auto differ = [&] (const auto& a, const auto& b) { for (size_t i = 0; i < a.size(); i++) if (! a[i].same (b[i])) return true; return false; };
@@ -178,9 +181,11 @@ void Desk::sync (std::optional<double> at) {
     sent = now;
     if (! levels || player.steer (levelsOf (now))) return;
   }
-  player.open ([song = now] { return std::make_shared<const Project> (Project::from (song.json())); }, now.end(), pool.sounds (now), at);
+  player.open ([song = all] { return std::make_shared<const Project> (Project::from (song.json())); }, all.end(), pool.sounds (now), at);
   sent = now; bare = std::move (next); reading = false;
 }
+
+void Desk::again() { sync(); }
 
 void Desk::setBpm (double bpm) {
   const double was = now.bpm;
@@ -200,13 +205,13 @@ void Desk::loopOn (bool on) {
     turn ([&] (Song& s) { s.loop = { 0, now.end() > 0 ? bars.barAfter (now.end() - 1e-6) : bars.timeOf (4), true }; });
   } else turn ([&] (Song& s) { s.loop.on = on; });
 }
-void Desk::playPause() { if (player.playing()) player.stop(); else player.play (countIn); notify(); }
+void Desk::playPause() { if (player.playing()) { if (jumps) jumps(); player.stop(); } else player.play (countIn); notify(); }
 void Desk::stop() {
-  if (player.playing()) player.stop();
+  if (player.playing()) { if (jumps) jumps(); player.stop(); }
   else player.seek (now.loop.on && now.loop.has() && player.position() > now.loop.start + .001 ? now.loop.start : 0);
   notify();
 }
-void Desk::seek (double t) { player.seek (std::max (0., t)); notify(); }
+void Desk::seek (double t) { if (jumps) jumps(); player.seek (std::max (0., t)); notify(); }
 
 // ---------- files
 bool Desk::free() { if (job.empty()) return true; if (say) say ("Still working on the last one. Try again in a moment."); return false; }
@@ -218,6 +223,7 @@ void Desk::rename (const std::string& name) { if (! name.empty() && name != now.
 
 /* Puts another song in place of this one, as a step that can be undone. */
 void Desk::take (Opened o, std::optional<Song> saved) {
+  if (jumps) jumps();
   if (held) end();
   player.stop();
   if (! now.tracks.empty() || ! now.buses.empty() || changed() || history.canUndo()) history.mark (now); // and not the empty one that the app begins with

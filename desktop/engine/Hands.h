@@ -27,11 +27,11 @@ public:
   void open (std::shared_ptr<const Project> still, std::shared_ptr<const Project> whole, const SoundMap&);
   std::function<std::optional<double>()> where; // in the song it is now, while it plays, for sequences that go along with it
 
-  // ----- from any thread but the sound card's. A track is given by its id
+  // ----- from any thread but the sound card's. A track is given by its id, and when it was, in high resolution ticks, may be a moment ago
   enum class Wheel { bend, mod, sustain }; // semitones, 0 to 1, and down from .5 on
-  void on (const std::string& track, int note, double velocity, const std::string& part = {}) { post ({ Word::on, track, note, velocity, part }); }
-  void off (const std::string& track, int note, const std::string& part = {}) { post ({ Word::off, track, note, 0, part }); }
-  void turn (const std::string& track, Wheel w, double to) { post ({ Word::turn, track, (int) w, to, {} }); }
+  void on (const std::string& track, int note, double velocity, const std::string& part = {}, std::optional<int64_t> at = {}) { post ({ Word::on, track, note, velocity, part }, at); }
+  void off (const std::string& track, int note, const std::string& part = {}, std::optional<int64_t> at = {}) { post ({ Word::off, track, note, 0, part }, at); }
+  void turn (const std::string& track, Wheel w, double to, std::optional<int64_t> at = {}) { post ({ Word::turn, track, (int) w, to, {} }, at); }
   /* Makes the instrument of a track, so that its first note is not late. */
   void ready (const std::string& track) { post ({ Word::ready, track, 0, 0, {} }); }
   void silence() { post ({ Word::silence, {}, 0, 0, {} }); } // at once
@@ -78,7 +78,7 @@ private:
     int64_t born = -1; // the sound card's
     std::atomic<bool> over { false };
   };
-  void post (Word);
+  void post (Word, std::optional<int64_t> at = {});
   void grain (double seconds);
   void run();
   void work (const Word&);

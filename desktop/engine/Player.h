@@ -43,6 +43,8 @@ public:
   void setLoop (bool on);
   /* Goes round these seconds, and not the loop that the project has. */
   void setRange (double start, double end);
+  /* Goes on after the end, as while something is recorded. Without this it only stops there by itself if it began before it. */
+  void setEndless (bool on) { wish.endless = on; }
   void setMetronome (bool on) { wish.click = on; }
   void setVolume (double gain) { wish.volume = (float) gain; } // beside that of the project
 
@@ -114,7 +116,7 @@ private:
   int maxBlock = 512, fadeLength = 220;
   std::unique_ptr<Crew> crew;
 
-  struct { std::atomic<bool> play { false }, loop { false }, count { false }, click { false }; std::atomic<float> volume { 1 }; } wish;
+  struct { std::atomic<bool> play { false }, loop { false }, count { false }, click { false }, endless { false }; std::atomic<float> volume { 1 }; } wish;
   std::atomic<int64_t> target { 0 };   // samples: where to play from
   std::atomic<int64_t> turn { 0 };     // goes up whenever another act is needed,
   std::atomic<int64_t> jump { 0 };     // and this as well when the one that plays has to end at once
@@ -147,6 +149,7 @@ private:
   struct { int64_t at = -1, bar = 0, beat = 1, late = 0; } count; // in samples. `at` is -1 when there is none
   int64_t click = -1; double clickHz = 0; // samples since the last beat of the metronome
   float volume = 1;
+  int64_t pressed = 0;   // where the song was when Play was pressed
   int64_t out = 0;       // all samples that ever went out
   float lent = 1;        // how much of what is played by hand goes into the act that plays,
   float calm = 0;        // and how much is heard of the one that stands still
@@ -156,6 +159,7 @@ private:
   std::atomic<int> lastBlock { 512 };
 
   std::atomic<int64_t> place { 0 };
+  std::atomic<int64_t> ended { -1 };    // where it stopped by itself, at its end
   // when the last block began, and where the song was then, or NAN while it stands still. While `writing` is odd they are being written
   std::atomic<uint32_t> writing { 0 };
   std::atomic<int64_t> blockAt { 0 };

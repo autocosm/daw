@@ -40,7 +40,7 @@ void Player::prepare (double r, int most, const juce::AudioWorkgroup& group) {
   incoming = nullptr; current = nullptr; leaving = nullptr; act = nullptr;
   sounding = false; blend = 0; count.at = -1; click = -1; inCount = false;
   spareL.assign ((size_t) most, 0); spareR.assign ((size_t) most, 0);
-  wish.play = false; target = 0; place = 0; songEnd = 0;
+  wish.play = false; wish.endless = false; target = 0; place = 0; ended = -1; songEnd = 0;
   stood = {}; rested = -1; restNext = nullptr; resting = nullptr; restBefore = nullptr;
   out = 0; lent = 1; calm = 0; turnover = 0; quiet = 0; blockSong = NAN;
   hands.prepare (r, most);
@@ -142,7 +142,7 @@ void Player::process (float* left, float* right, int n) noexcept {
       inCount = false;
       if (! take()) continue;
       sounding = true; fade = fadeLength; blend = 0; leaving = nullptr; lent = 1 - calm;
-      place = (int64_t) (act->from * rate);
+      place = pressed = (int64_t) (act->from * rate);
       continue;
     }
 
@@ -180,9 +180,9 @@ void Player::process (float* left, float* right, int n) noexcept {
         if (act->jump != jump) place = target.load();
         else if (! wish.play) { target = place.load(); ++jump; ++turn; } // so that Play goes on from here
       }
-    } else if ((double) place > (act->end + LINGER) * rate && ! act->options.loop) {
+    } else if (! act->options.loop && ! wish.endless && act->end > 0 && (double) place > (act->end + LINGER) * rate && (double) pressed < act->end * rate) {
       wish.play = false; sounding = false;
-      place = (int64_t) (act->end * rate); target = place.load(); ++jump; ++turn;
+      place = (int64_t) (act->end * rate); target = place.load(); ended = place.load(); ++jump; ++turn;
     }
     at += run;
   }
@@ -250,11 +250,11 @@ void Player::rest (float* left, float* right, int n, int64_t first) noexcept {
     for (int i = 0; i < run; i++) top = std::max ({ top, std::abs (spareL[(size_t) i]), std::abs (spareR[(size_t) i]) });
     const float step = 1 / (float) fadeLength;
     float g = calm;
-    const auto add = [&] (float over, float slope) {
+    const auto add = [&] (float share, float slope) {
       g = calm;
       for (int i = 0; i < run; i++) {
         g = aim > g ? std::min (aim, g + step) : std::max (aim, g - step);
-        const float x = g * (over + slope * (float) i);
+        const float x = g * (share + slope * (float) i);
         left[at + i] += spareL[(size_t) i] * x; right[at + i] += spareR[(size_t) i] * x;
       }
     };
@@ -413,7 +413,7 @@ std::shared_ptr<Player::Act> Player::build() {
   if (! p) return none();
   if (! round) round = { p->loop.start, p->loop.end };
   const auto jumps = jump.load();
-  const auto last = (int64_t) (p->end() * rate), a = (int64_t) whole (round->first * rate), b = (int64_t) whole (round->second * rate);
+  const auto a = (int64_t) whole (round->first * rate), b = (int64_t) whole (round->second * rate);
   const ShowOptions options { FOREVER, FOREVER, wish.loop && round->second - round->first >= Show::SHORTEST, round };
   auto from = target.load();
   auto* before = current.load();
@@ -427,7 +427,7 @@ std::shared_ptr<Player::Act> Player::build() {
     from = before->show.song (joins);
   } else {
     before = nullptr;
-    if (from >= last) from = 0; // it had played to the end
+    if (from == ended) from = 0; // it had played to the end, and nobody moved it
     if (options.loop && (from < a || from >= b - 1)) from = a;
   }
   std::shared_ptr<Act> x;
