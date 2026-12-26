@@ -151,8 +151,6 @@ namespace {
       all.registerFormat (new juce::OpusAudioFormat(), false);
      #if JUCE_MAC
       all.registerFormat (new juce::CoreAudioFormat(), false); // M4A and what else the system knows
-     #elif JUCE_WINDOWS
-      all.registerFormat (new juce::WindowsMediaAudioFormat(), false);
      #endif
       return true; // not JUCE's MP3 decoder: it takes anything for an MP3, and makes noise of it. See openFile
     }();

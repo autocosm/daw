@@ -1,4 +1,5 @@
 #include "Graph.h"
+#include "Mix.h"
 
 #include <algorithm>
 #include <cmath>
@@ -8,8 +9,8 @@ namespace daw {
 void Stereo::add (const Stereo& x, int n) {
   if (x.silent) return;
   if (silent) { std::copy_n (x.l.data(), n, l.data()); std::copy_n (x.r.data(), n, r.data()); silent = false; return; }
-  juce::FloatVectorOperations::add (l.data(), x.l.data(), n);
-  juce::FloatVectorOperations::add (r.data(), x.r.data(), n);
+  mix::add (l.data(), x.l.data(), n);
+  mix::add (r.data(), x.r.data(), n);
 }
 
 void Delay::run (Stereo& s, int n) {
@@ -201,16 +202,16 @@ void Graph::play (Node& x, const Stretch& s) noexcept {
     take.gains (gain, a, n, rate);
     if (! take.block.frozen) {
       if (! levelled) { steady = x.moves.level.fill (x.level.data(), s, (int) (JUMP * rate)); levelled = true; }
-      if (steady) { if (x.level[0] != 1) juce::FloatVectorOperations::multiply (gain, x.level[0], n); }
-      else juce::FloatVectorOperations::multiply (gain, x.level.data() + (to - s.at), n);
+      if (steady) { if (x.level[0] != 1) mix::scale (gain, x.level[0], n); }
+      else mix::scale (gain, x.level.data() + (to - s.at), n);
     }
     if (x.in.silent) { std::fill_n (x.in.l.data(), size, 0.f); std::fill_n (x.in.r.data(), size, 0.f); x.in.silent = false; }
     for (int i = 0; i < n; ) {
       const int64_t from = take.offset + a + i;
       const int piece = (int) (from >> Sound::BITS), in = (int) (from & (Sound::SIZE - 1)), run = std::min (n - i, Sound::SIZE - in);
       if (const auto* data = wait ? take.sound->need (piece) : take.sound->at (piece)) {
-        juce::FloatVectorOperations::addWithMultiply (x.in.l.data() + to + i, data->side (0) + in, gain + i, run);
-        juce::FloatVectorOperations::addWithMultiply (x.in.r.data() + to + i, data->side (take.sound->sides - 1) + in, gain + i, run);
+        mix::add (x.in.l.data() + to + i, data->side (0) + in, gain + i, run);
+        mix::add (x.in.r.data() + to + i, data->side (take.sound->sides - 1) + in, gain + i, run);
       } else missed.fetch_add (1, std::memory_order_relaxed);
       i += run;
     }
@@ -225,7 +226,6 @@ void Graph::render (Node& x) noexcept {
   x.late.run (x.in, size);
 
   /* Multiplies one or both sides by a gain that may move. With `add` it comes on top of what is there. */
-  using Fast = juce::FloatVectorOperations;
   struct Way { const float* from; float* to; bool add = false; };
   float* const scratch = x.gain.data();
   const auto turn = [&] (const Curve& c, std::initializer_list<Way> ways) {
@@ -235,10 +235,10 @@ void Graph::render (Node& x) noexcept {
       for (const auto& w : ways) {
         const float* from = w.from + s.at;
         float* to = w.to + s.at;
-        if (still && w.add) Fast::addWithMultiply (to, from, scratch[0], s.n);
-        else if (still) Fast::multiply (to, from, scratch[0], s.n);
-        else if (w.add) Fast::addWithMultiply (to, from, scratch, s.n);
-        else Fast::multiply (to, from, scratch, s.n);
+        if (still && w.add) mix::add (to, from, scratch[0], s.n);
+        else if (still) mix::scale (to, from, scratch[0], s.n);
+        else if (w.add) mix::add (to, from, scratch, s.n);
+        else mix::scale (to, from, scratch, s.n);
       }
     }
   };

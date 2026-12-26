@@ -25,7 +25,8 @@ New ideas do not go into the port. They are collected under [After the port](#af
 - [x] 2 · Blocks: place, start in the file, length, gain, mute, fades in three shapes, crossfades, no click at a cut, no seam where a cut take goes on
 - [x] 2 · Sounds made of other sounds: left and right files as one, and backward
 - [x] 2 · WAV, MP3, FLAC, OGG and Opus files at any sample rate, beginning at the same sample as in Chrome
-- [ ] 2 · M4A files on Mac and Windows (Linux has no decoder for them)
+- [x] 2 · M4A files on a Mac, with its own decoder
+- [ ] 4 · M4A files on Windows and Linux, which need a decoder to be added
 - [x] 2 · Strips: volume, pan, two-sided pan, mono, split with a level for each side
 - [x] 2 · Mute and solo, also on buses and on buses inside buses
 - [x] 2 · Buses into buses, sends before and after the fader, effects buses that are silent while their effects are off

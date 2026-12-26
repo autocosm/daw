@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW) # a download that changes is unpacked anew
+endif()
 
 # Read before `project`: Monterey is the oldest macOS, and a build for others runs on Intel and Apple processors.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "The oldest macOS")
@@ -53,6 +56,9 @@ endif()
 add_library(daw_engine STATIC
   engine/Automation.cpp engine/Crew.cpp engine/Curve.cpp engine/Graph.cpp engine/Names.cpp engine/Player.cpp
   engine/Project.cpp engine/ProjectFile.cpp engine/Render.cpp engine/Route.cpp engine/Sounds.cpp)
+if(NOT MSVC)
+  target_compile_options(daw_engine PUBLIC -ffp-contract=off) # no a * b + c in one step, which rounds once and not twice, and only where the compiler sees fit
+endif()
 target_link_libraries(daw_engine PUBLIC daw_juce nlohmann_json::nlohmann_json PRIVATE daw_warnings)
 
 add_executable(daw-render cli/main.cpp)

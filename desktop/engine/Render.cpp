@@ -1,4 +1,5 @@
 #include "Render.h"
+#include "Mix.h"
 
 #include <algorithm>
 #include <bit>
@@ -77,7 +78,7 @@ std::vector<Rendered> render (const Project& p, const SoundMap& sounds, const Re
         for (int c : parts[i].channels) sum.add (graph.channel (c), s.n);
         if (! sum.silent) {
           if (volume.fill (gain.data(), s, 1)) std::fill (gain.begin(), gain.end(), gain[0]);
-          juce::FloatVectorOperations::multiply (sum.l.data(), gain.data(), s.n); juce::FloatVectorOperations::multiply (sum.r.data(), gain.data(), s.n);
+          mix::scale (sum.l.data(), gain.data(), s.n); mix::scale (sum.r.data(), gain.data(), s.n);
         }
       }
       if (sum.silent) { std::ranges::fill (sum.l, 0.f); std::ranges::fill (sum.r, 0.f); }

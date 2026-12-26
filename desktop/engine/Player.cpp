@@ -67,10 +67,11 @@ void Player::process (float* left, float* right, int n) noexcept {
   const auto start = juce::Time::getHighResolutionTicks();
   const juce::ScopedNoDenormals fast;
   for (int at = 0; at < n; ) {
-    const bool change = sounding && (! wish.play || wish.seek >= 0 || incoming.load() != nullptr);
+    const bool fresh = incoming.load() && ! outgoing.load(); // until the song before the last one is cleared away, this one goes on
+    const bool change = sounding && (! wish.play || wish.seek >= 0 || fresh);
     if (! sounding) {
       // nothing is heard, so everything may change
-      if (incoming.load() && ! outgoing.load()) { auto* next = incoming.exchange (nullptr); outgoing = song; song = next; }
+      if (fresh) { auto* next = incoming.exchange (nullptr); outgoing = song; song = next; }
       if (const auto to = wish.seek.exchange (-1); to >= 0) { now = to; place = to; }
       if (! wish.play || ! song) { juce::FloatVectorOperations::clear (left + at, n - at); juce::FloatVectorOperations::clear (right + at, n - at); break; }
       begin (now);
