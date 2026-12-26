@@ -8,7 +8,8 @@ namespace ui {
 class Keybed : public juce::Component, private juce::Timer {
 public:
   explicit Keybed (Host&);
-  static constexpr int TALL = 108;
+  bool keys = true; // or only the row above them, while the Mixer needs the room
+  int tall() const { return keys ? 108 : 45; }
 
   void sync();   // another track, or its color
   void light();  // other notes are held

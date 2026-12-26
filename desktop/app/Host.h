@@ -37,10 +37,26 @@ public:
   virtual void chooseFiles() = 0;
   virtual void loadExample() = 0;
   virtual void switchMode() = 0;
+  /* What can be done to buses, sends and effects. */
+  virtual class Routing& routing() = 0;
+  /* Asks before something is lost. `yes` is what the button for it says. */
+  virtual void sure (const juce::String& title, const juce::String& lost, const juce::String& yes, std::function<void()>) = 0;
+  /* Opens a menu at the mouse, or under what was pressed. */
+  virtual void open (juce::PopupMenu&, int width, juce::Component* under = nullptr) = 0;
+  /* How loud a strip has been since the last picture, on both sides. An empty id is the master. */
+  virtual std::pair<float, float> peak (const std::string& strip) const = 0;
 };
 
-/* The settings of a strip that automation moves are shown as they are now, and cannot be turned. */
+/* The settings of a strip that automation moves are shown as they are now, and cannot be turned. `lane` is "volume", "pan", "left" or "right". */
 double heard (const daw::edit::Desk&, const daw::edit::Track&, const char* lane, double set);
 bool follows (const daw::edit::Track&, const char* lane);
+Handle handleOf (Host&, const std::string& strip, const char* lane);
+/* The level of one side of a split strip. */
+Handle sideOf (Host&, const std::string& strip, bool right);
+/* What a strip is painted in, and the ink for what stands on it. */
+Colour paperOf (const daw::edit::Track&);
+void tint (juce::Component&, const daw::edit::Track&);
+/* The master fader, in decibels. */
+Handle masterOf (Host&);
 
 } // namespace ui

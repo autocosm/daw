@@ -1,4 +1,5 @@
 #include "Tracks.h"
+#include "Routing.h"
 
 #include <cmath>
 #include <ranges>
@@ -10,20 +11,7 @@ using namespace daw::edit;
 namespace {
   constexpr int LABEL = 16, EDGE = 7; // the height of a block's name, and the width of the ends of the loop
   juce::String signText (const Sign& s) { return str (s.text()); }
-  Colour mixed (Colour a, Colour b, float k) { return a.interpolatedWith (b, k); }
-  Colour paintOf (const Track& t) { const auto c = t.bus ? BUS : palette (t.color); return t.isFrozen() ? mixed (Colour (222, 238, 247), c, .38f) : c; }
   Colour inkFor (const Track& t) { return t.isFrozen() ? INK : t.bus ? WHITE : inkOn (t.color); }
-}
-
-bool follows (const Track& t, const char* lane) { return t.lane (lane); }
-double heard (const Desk& d, const Track& t, const char* lane, double set) {
-  if (! t.lane (lane)) return set;
-  for (const auto& l : *t.lanes) if (l.is_object() && l.value ("id", std::string()) == lane) {
-    daw::Lane x;
-    for (const auto& p : l["points"]) if (p.is_array() && p.size() >= 2 && p[0].is_number() && p[1].is_number()) x.points.push_back ({ p[0].get<double>(), p[1].get<double>() });
-    return x.points.empty() ? set : daw::valueAt (x, std::string_view (lane) == "volume" ? daw::Knob::volume : daw::Knob::pan, d.player.position());
-  }
-  return set;
 }
 
 // ---------- the controls of a track
@@ -36,10 +24,7 @@ Head::Head (Tracks& v, Host& h, std::string track_) : id (std::move (track_)), v
     host.desk().change ([&] (Song& s) { setKind (*s.edit (id), KINDS[i]); });
     host.say (str (track()->name + " now plays from " + kindName (KINDS[i]) + ". Undo changes it back."));
   }),
-  pan (Dial::pan, { [this] { const auto* t = track(); return t ? heard (host.desk(), *t, "pan", t->strip.pan) : 0; }, [this] (double v_) { host.desk().turn ([&] (Song& s) { s.edit (id)->strip.pan = v_; }); },
-    [this] { return follows (*track(), "pan"); }, [this] { host.say ("The pan of " + str (track()->name) + " follows its automation."); } }),
-  volume (Dial::volume, { [this] { const auto* t = track(); return t ? heard (host.desk(), *t, "volume", t->strip.volume) : 0; }, [this] (double v_) { host.desk().turn ([&] (Song& s) { s.edit (id)->strip.volume = v_; }); },
-    [this] { return follows (*track(), "volume"); }, [this] { host.say ("The volume of " + str (track()->name) + " follows its automation."); } }),
+  pan (Dial::pan, handleOf (h, id, "pan")), volume (Dial::volume, handleOf (h, id, "volume")),
   sides ([this] { const auto* t = track(); return t ? std::pair { heard (host.desk(), *t, "left", t->strip.left), heard (host.desk(), *t, "right", t->strip.right) } : std::pair { -1., 1. }; },
          [this] (double l, double r) { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.left = l; x.right = r; }); }) {
   for (juce::Component* c : std::initializer_list<juce::Component*> { &close, &name, &kind, &mute, &solo, &mode, &fx, &ice, &pan, &volume, &sides }) addAndMakeVisible (c);
@@ -53,7 +38,7 @@ Head::Head (Tracks& v, Host& h, std::string track_) : id (std::move (track_)), v
   mute.onClick = [this] { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.mute = ! x.mute; }); };
   solo.onClick = [this] { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.solo = ! x.solo; }); };
   mode.onClick = [this] { host.desk().change ([&] (Song& s) { auto& t = *s.edit (id); setMode (t, modeOf (t.strip) == Mode::mono ? Mode::stereo : modeOf (t.strip) == Mode::stereo ? Mode::split : Mode::mono); }); };
-  fx.onClick = [this] { host.desk().show (id); host.say ("The effects play as they are set. They can be changed here in a later version."); };
+  fx.onClick = [this] { host.desk().show (id); host.routing().open (id); };
   ice.setInterceptsMouseClicks (false, false);
   for (auto* c : getChildren()) c->addMouseListener (this, true); // so that what is pressed shows its track too, and a right-click opens its menu
 }
@@ -87,7 +72,7 @@ void Head::sync() {
 }
 void Head::follow() {
   if (seen->lanes->is_array() && ! seen->lanes->empty()) { pan.sync(); sides.sync(); volume.sync(); }
-  const auto [l, r] = host.desk().player.peak (id);
+  const auto [l, r] = host.peak (id);
   if (fall.tick (std::max (l, r))) repaint (meterArea());
 }
 juce::Rectangle<int> Head::meterArea() const { return { getWidth() - 15, 3, 7, getHeight() - 8 }; }
@@ -365,7 +350,7 @@ void Lanes::drawRow (juce::Graphics& g, const Track& track, juce::Rectangle<int>
   for (const auto& l : d.song().bars().lines (view.at.left / view.at.pps, (view.at.left + r.getWidth()) / view.at.pps, 14 / view.at.pps)) { g.setColour (l.level == 2 ? t.bar : t.beat); g.fillRect (juce::roundToInt (view.at.x (l.t)), r.getY(), 1, r.getHeight()); }
   if (const auto& l = d.song().loop; l.on && l.has()) { g.setColour (t.loop.withAlpha (.16f)); g.fillRect (juce::Rectangle<double>::leftTopRightBottom (view.at.x (l.start), r.getY(), view.at.x (l.end), r.getBottom()).toFloat()); }
   const bool quiet = ! d.audible (track.id);
-  const auto paint = paintOf (track);
+  const auto paint = paperOf (track);
   std::vector<const Clip*> clips;
   for (const auto& k : track.clips) clips.push_back (&k);
   std::ranges::stable_sort (clips, {}, [] (const Clip* k) { return k->start; });

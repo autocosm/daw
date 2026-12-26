@@ -42,6 +42,21 @@ struct Handle {
   std::function<void()> refused;
 };
 
+/* A field that comes over a value while somebody types another one. */
+class Typing {
+public:
+  Typing() = default;
+  ~Typing() { if (box) box->onFocusLost = nullptr; }
+  void open (juce::Component& owner, juce::Rectangle<int>, float size, const daw::edit::Dial&, double now, std::function<void (double)> put);
+  bool busy() const { return box != nullptr; }
+private:
+  std::unique_ptr<juce::TextEditor> box;
+};
+/* What the arrow keys, Page Up and Down, Home and End make of a value. */
+std::optional<double> stepped (const daw::edit::Dial&, double value, const juce::KeyPress&);
+/* What a screen reader has of a knob, a fader or a slider. */
+std::unique_ptr<juce::AccessibilityHandler> asSlider (juce::Component&, const daw::edit::Dial&, const Handle&, std::function<void (double)> put);
+
 /* Drag up and down, or left and right, with Shift finely. Double-click resets, and on the value it lets one type. */
 class Knob : public juce::Component {
 public:
@@ -50,6 +65,8 @@ public:
   int dial = 34;       // its size
   float size = 11.5f;  // of the text
   bool title = true;   // whether its name stands under it
+  bool plain = false;  // a tiny one: only the ring and its hand, or a letter
+  juce::String letter; // on its middle, such as the side that it is for
   void paint (juce::Graphics&) override;
   void mouseDown (const juce::MouseEvent&) override;
   void mouseDrag (const juce::MouseEvent&) override;
@@ -67,7 +84,55 @@ private:
   double shown = -1e9, place = 0;
   juce::Point<float> last;
   bool turning = false;
-  std::unique_ptr<juce::TextEditor> typing;
+  Typing typing;
+};
+
+/* A fader. The cap moves with the mouse from wherever it is taken, so a click never makes the level jump. */
+class Fader : public juce::Component {
+public:
+  Fader (daw::edit::Dial, Handle);
+  void sync() { if (const double v = handle.get(); v != shown) { shown = v; repaint(); } }
+  static constexpr int CAP = 30; // how high it is
+  void paint (juce::Graphics&) override;
+  void mouseDown (const juce::MouseEvent&) override;
+  void mouseDrag (const juce::MouseEvent&) override;
+  void mouseUp (const juce::MouseEvent&) override { held = false; }
+  void mouseDoubleClick (const juce::MouseEvent&) override { if (! (handle.locked && handle.locked())) put (what.standard); }
+  bool keyPressed (const juce::KeyPress&) override;
+  void focusGained (FocusChangeType) override { repaint(); }
+  void focusLost (FocusChangeType) override { repaint(); }
+  std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override { return asSlider (*this, what, handle, [this] (double v) { put (v); }); }
+  const daw::edit::Dial what;
+private:
+  void put (double v) { if (v != handle.get()) { handle.set (v); sync(); } }
+  Handle handle;
+  double shown = -1e9, place = 0;
+  float last = 0;
+  bool held = false;
+};
+
+/* A value by itself. Double-click it to type another one. */
+class Readout : public juce::Component {
+public:
+  Readout (daw::edit::Dial d, Handle h) : what (std::move (d)), handle (std::move (h)) { setTitle (str (what.label)); setMouseClickGrabsKeyboardFocus (false); }
+  void sync() { if (const auto now = str (what.say (handle.get())); now != shown) { shown = now; repaint(); } }
+  float size = 11.5f;
+  void paint (juce::Graphics& g) override { if (typing.busy()) return; g.setColour (findColour (on, true)); g.setFont (font (size, Weight::bold)); g.drawFittedText (shown, getLocalBounds(), juce::Justification::centred, 1, .8f); }
+  void mouseDoubleClick (const juce::MouseEvent&) override;
+private:
+  const daw::edit::Dial what;
+  Handle handle;
+  juce::String shown;
+  Typing typing;
+};
+
+/* A small outlined button that opens a list. */
+class Opener : public juce::Button {
+public:
+  explicit Opener (const juce::String& name) : juce::Button (name) { setTitle (name); setMouseClickGrabsKeyboardFocus (false); setTriggeredOnMouseDown (true); }
+  bool arrow = false, strong = false; // `strong`: with a plain line and a ground
+  void paintButton (juce::Graphics&, bool over, bool down) override;
+  void say (const juce::String& s) { if (s != getButtonText()) setButtonText (s); }
 };
 
 /* The pan of something stereo: a node for each side. Drag one round the dial, or the middle to turn both. */
@@ -133,12 +198,14 @@ private:
 class NameField : public juce::Component {
 public:
   NameField (const juce::String& label, std::function<juce::String()> get, std::function<void (juce::String)> set) : value (std::move (get)), change (std::move (set)) { setTitle (label); setMouseClickGrabsKeyboardFocus (false); }
+  ~NameField() override { if (box) box->onFocusLost = nullptr; }
   void sync() { if (const auto now = value(); now != shown) { shown = now; repaint(); } }
   void rename();
   void paint (juce::Graphics&) override;
   void resized() override { if (box) box->setBounds (getLocalBounds()); }
   void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isShiftDown() && ! e.mods.isCommandDown()) rename(); }
   float size = 13.5f;
+  bool tape = false; // in the middle of a strip of tape, as on a console
 private:
   void end (bool keep);
   std::function<juce::String()> value; std::function<void (juce::String)> change;

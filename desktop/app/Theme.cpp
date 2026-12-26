@@ -137,6 +137,10 @@ void tint (juce::Component& c, int n) {
   const bool white = inkOn (n) == WHITE;
   c.setColour (on, inkOn (n)); c.setColour (off, white ? INK : WHITE); c.setColour (well, white ? INK.withAlpha (.3f) : WHITE.withAlpha (.35f)); c.setColour (edge, inkOn (n));
 }
+void tint (juce::Component& c, const Colour& paper) {
+  const bool pale = paper == MASTER;
+  c.setColour (on, pale ? INK : WHITE); c.setColour (off, pale ? WHITE : Colour (0xff2b2d35)); c.setColour (well, pale ? WHITE.withAlpha (.35f) : INK.withAlpha (.3f)); c.setColour (edge, pale ? INK : WHITE);
+}
 void untint (juce::Component& c) { for (const int id : { on, off, well, edge }) c.removeColour (id); }
 
 // ---------- what JUCE draws itself

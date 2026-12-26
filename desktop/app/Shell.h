@@ -2,6 +2,7 @@
 /* All that is in the window: the ribbons, the Tracks view, the panel below it and the keyboard at the foot, and what the commands do. */
 #include "Audio.h"
 #include "Keybed.h"
+#include "Mixer.h"
 #include "Panel.h"
 #include "PianoRoll.h"
 #include "Ribbons.h"
@@ -52,6 +53,10 @@ public:
   void chooseFiles() override;
   void loadExample() override;
   void switchMode() override;
+  Routing& routing() override { return routes; }
+  void sure (const juce::String& title, const juce::String& lost, const juce::String& yes, std::function<void()>) override;
+  void open (juce::PopupMenu&, int width, juce::Component* under = nullptr) override;
+  std::pair<float, float> peak (const std::string& strip) const override { const auto it = peaks.find (strip); return it == peaks.end() ? std::pair (0.f, 0.f) : it->second; }
 
   // ---------- commands
   void newProject();
@@ -73,7 +78,7 @@ public:
   const juce::String& said() const { return line; }
   bool asking() const { return sheet != nullptr; }
   void mode (bool dark);
-  void follow() { top->follow(); ribbon->follow(); rows->follow(); roll->follow(); }
+  void follow();
 
   void resized() override;
   void paint (juce::Graphics&) override;
@@ -87,6 +92,8 @@ public:
   Controls* controls() { return ribbon.get(); }
   Tracks* tracks() { return rows.get(); }
   PianoRoll* notes() { return roll.get(); }
+  Mixer* mixer() { return console.get(); }
+  Panel* details() { return panel.get(); }
   Keybed* keybed() { return bed.get(); }
 
 private:
@@ -100,7 +107,6 @@ private:
   void addCopies (const std::vector<daw::edit::Track>&, const juce::String& did);
   juce::String boardText() const;
   juce::String names (const std::vector<std::string>& ids) const;
-  void open (juce::PopupMenu&, int width);
   struct Incoming;
   void partsOf (std::shared_ptr<Incoming>);
   void sidesOf (std::shared_ptr<Incoming>);
@@ -119,7 +125,10 @@ private:
   std::unique_ptr<Controls> ribbon;
   std::unique_ptr<Tracks> rows;
   std::unique_ptr<PianoRoll> roll;
+  std::unique_ptr<Mixer> console;
   std::unique_ptr<Panel> panel;
+  Routing routes { *this };
+  std::map<std::string, std::pair<float, float>, std::less<>> peaks; // of every strip, since the last picture
   std::unique_ptr<Keybed> bed;
   std::unique_ptr<Sheet> sheet;
   juce::Component::SafePointer<juce::CallOutBox> callout;

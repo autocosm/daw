@@ -7,6 +7,7 @@ namespace daw::edit {
 
 namespace {
   constexpr juce::uint32 GRAINS = 45;  // milliseconds between two short sounds while the playhead is dragged
+  constexpr juce::uint32 PAUSE = 800;   // milliseconds after which the next turn of an effect's knob is another step
   constexpr juce::uint32 QUIET = 1000;  // milliseconds after an edit until it is kept for a rescue
   constexpr juce::uint32 PROVEN = 3000; // and after opening a project, until it is sure that it does no harm
   juce::String str (const std::string& s) { return juce::String::fromUTF8 (s.data(), (int) s.size()); }
@@ -79,6 +80,7 @@ void Desk::edited() { tidy(); lastEdit = juce::Time::getMillisecondCounter(); ke
 bool Desk::change (const Edit& f) { return change ({}, f); }
 bool Desk::change (const std::function<void (Step&)>& about, const Edit& f) {
   if (held) end();
+  turned.key.clear();
   const Song before = now;
   f (now);
   if (now == before) return false;
@@ -87,9 +89,14 @@ bool Desk::change (const std::function<void (Step&)>& about, const Edit& f) {
   edited();
   return true;
 }
+void Desk::adjust (const std::string& key, const Edit& f) {
+  const auto at = juce::Time::getMillisecondCounter();
+  if (key == turned.key && at - turned.at < PAUSE) turn (f); else if (! change (f)) return;
+  turned = { key, at };
+}
 void Desk::turn (const Edit& f) { const Song before = now; f (now); if (! (now == before)) edited(); }
 
-void Desk::begin (const std::function<void (Step&)>& about) { if (held) end(); held = Hold { now, now, false, about }; }
+void Desk::begin (const std::function<void (Step&)>& about) { if (held) end(); turned.key.clear(); held = Hold { now, now, false, about }; }
 void Desk::keep (const Edit& f) {
   if (! held) begin();
   Song next = held->from;
@@ -117,6 +124,7 @@ void Desk::giveUp() {
 void Desk::step (bool back) {
   if (jumps) jumps();
   if (held) end();
+  turned.key.clear();
   const auto id = now.id;
   const auto bpm = now.bpm;
   if (! (back ? history.undo (now) : history.redo (now))) return;

@@ -140,6 +140,7 @@ void Keybed::resized() {
   bender.setBounds (b.removeFromLeft (36)); b.removeFromLeft (GAP);
   modder.setBounds (b.removeFromLeft (36)); b.removeFromLeft (GAP + 4);
   piano.setBounds (b);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &pedal, &bender, &modder, &piano }) c->setVisible (keys);
 }
 void Keybed::paint (juce::Graphics& g) {
   const auto& t = theme();

@@ -29,7 +29,10 @@ void item (juce::PopupMenu& m, const juce::String& text, const juce::String& sho
   i.shortcutKeyDescription = shortcut; i.isEnabled = active; i.isTicked = on; i.action = std::move (f); i.itemID = m.getNumItems() + 1;
   m.addItem (std::move (i));
 }
-void Shell::open (juce::PopupMenu& m, int width) { m.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withMinimumWidth (width).withParentComponent (this)); }
+void Shell::open (juce::PopupMenu& m, int width, juce::Component* under) {
+  const auto o = juce::PopupMenu::Options().withMinimumWidth (width).withParentComponent (this);
+  m.showMenuAsync (under ? o.withTargetComponent (under) : o.withMousePosition());
+}
 
 /* The clipboard, in words. */
 juce::String Shell::boardText() const {
