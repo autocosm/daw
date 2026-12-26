@@ -177,15 +177,16 @@
       A[i] = 2 * c / (1 + a); B[i] = (a - 1) / (1 + a); C[i] = (band ? a : type === 'lowpass' ? (1 - c) / 2 : (1 + c) / 2) / (1 + a);
     }
     const open = cents ? (Math.log2(top / cutoff) * 1200 / cents + 1) * STEPS / 2 : cutoff < top ? STEPS + 1 : -1, up = cents >= 0, all = type === 'lowpass' ? 1 : 0; // from there on, the browser lets everything through, or nothing
+    const flat = band && lift ? (1 - q / lift) * STEPS / 2 : -1; // where the resonance of a band falls to nothing, everything passes too
     const w = Math.PI * Math.min(cutoff / top, .95), lean = 2 * Math.cos(w); // how large it rings, wherever in its own wave it is, follows from this
     const still = cutoff < top ? Math.log((1 - Math.sin(w) / (2 * (band ? Math.max(.001, q) : 10 ** (q / 20)))) / (1 + Math.sin(w) / (2 * (band ? Math.max(.001, q) : 10 ** (q / 20))))) / 2 : -9;
     return (once < 24 ? [0, .25, .5, .75] : [0]).every(late => { // with few samples in a turn, it matters where in the wave they are
       let y = 1, z = 0, sum = 0, at = late * turn, over = false, u = 0, v = 0; // y and z ring by themselves, u and v are of a noise that comes in
       for (let i = 1; i <= first + n; i++) {
-        const s = at | 0, k = Math.max(0, Math.min(STEPS, (wave[s] + (wave[s + 1] - wave[s]) * (at - s) + 1) * STEPS / 2)), j = k | 0, part = k - j, pass = up ? k >= open : k <= open;
+        const s = at | 0, k = Math.max(0, Math.min(STEPS, (wave[s] + (wave[s + 1] - wave[s]) * (at - s) + 1) * STEPS / 2)), j = k | 0, part = k - j, bare = band && (lift > 0 ? k <= flat : lift < 0 && k >= flat), pass = bare || (up ? k >= open : k <= open);
         const a = pass ? 0 : A[j] + (A[j + 1] - A[j]) * part, b = pass ? 0 : B[j] + (B[j + 1] - B[j]) * part, x = NOISE[i & 1023];
         if ((at += turn) >= WAVE) at -= WAVE;
-        const now = pass ? all * x : (C[j] + (C[j + 1] - C[j]) * part) * (x + one * NOISE[i - 1 & 1023] + two * NOISE[i - 2 & 1023]) + a * u + b * v, next = a * y + b * z;
+        const now = pass ? (bare ? x : all * x) : (C[j] + (C[j + 1] - C[j]) * part) * (x + one * NOISE[i - 1 & 1023] + two * NOISE[i - 2 & 1023]) + a * u + b * v, next = a * y + b * z;
         v = u; u = now; z = y; y = next;
         if (u > LOUD || u < -LOUD) return false;
         if (i % 16 && i !== first && i !== first + n) continue;
@@ -198,18 +199,23 @@
     });
   }
   /* The largest share of the swing with which all that `list` makes settle. Of what the filter only passes, a sweep or a slide, not every
-     spot can be tried: unless all of the swing is safe there, that takes a share so small that nothing up to it can run away. */
+     spot can be tried: unless all of the swing is safe there, that takes a share so small that nothing up to it can run away, except close
+     to half the sample rate, where only an even smaller one may do. */
   const known = new Map();
   function calm(key, list, {cents, lift, q, band, sweeps}) {
     if (!known.has(key)) {
       if (known.size > 2000) known.clear();
       const all = list(), tries = [];
       let sure = 100, k = 20, worst = 0;
-      while (sure > 0 && Math.abs(cents) * sure / 100 > 1200 * Math.log2(1 + .4 / (band ? q + Math.abs(lift) * sure / 100 : 10 ** ((q + Math.abs(lift) * sure / 100) / 20)))) sure--;
+      const small = share => { const more = Math.abs(lift) * share; return Math.abs(cents) * share <= 1200 * Math.log2(1 + .4 / (band ? q + more : 10 ** ((q + more) / 20))) && !(band && more > q / 2); };
+      while (sure > 0 && !small(sure / 100)) sure--;
       const holds = (o, share) => settles({...o, cents: o.cents * share / 20, lift: o.lift * share / 20});
-      const safe = share => share <= sure / 5 || (tries[share] ??= holds(all[worst], share) && all.every((o, i) => holds(o, share) || (worst = i, false)));
-      if (!safe(20)) { if (sweeps) k = 0; else do k--; while (!(safe(k) && safe(k - 1))); } // two in a row, or it may be luck
-      known.set(key, Math.max(k / 20, sure / 100));
+      const safe = share => tries[share] ??= holds(all[worst], share) && all.every((o, i) => holds(o, share) || (worst = i, false));
+      if (!safe(20)) {
+        if (sweeps) k = 0; else do k--; while (k > sure / 5 && !(safe(k) && safe(k - 1))); // two in a row, or it may be luck
+        if (k <= sure / 5) k = [sure / 5, sure / 10, sure / 20].find(x => x && safe(x)) ?? 0;
+      }
+      known.set(key, k / 20);
     }
     return known.get(key);
   }
