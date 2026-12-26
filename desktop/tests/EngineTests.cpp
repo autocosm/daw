@@ -52,6 +52,7 @@ namespace {
       const auto from = heard.l.size();
       std::vector<float> a ((size_t) size), b ((size_t) size);
       for (int64_t left = (int64_t) (seconds * RATE), done = 0; left > 0; left -= size, done += size) {
+        for (int i = 0; i < 5000 && player.planned() < size / RATE + .01; i++) juce::Thread::sleep (1); // the planner thinks that this is a real card
         player.process (a.data(), b.data(), size);
         heard.l.insert (heard.l.end(), a.begin(), a.end()); heard.r.insert (heard.r.end(), b.begin(), b.end());
         if (speed > 0) if (const double early = start + (double) done / RATE * 1000 / speed - juce::Time::getMillisecondCounterHiRes(); early > 1) juce::Thread::sleep ((int) early);
@@ -181,10 +182,10 @@ namespace {
       card.run (.1); expectEquals (player.position(), stopped);
       expectWithinAbsoluteError (stopped, .2, .03);
       player.play(); card.begin(); card.run (.1);
-      player.seek (10); card.run (.3);
+      player.seek (10); card.run (.3, 1);
       expectWithinAbsoluteError (player.position(), 10.3, .05);
       player.open (std::make_shared<Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 20) })), track ("b", Json::array ({ block ("x", 0, 20) })) }))), s);
-      card.run (.3);
+      card.run (.3, 1);
       expectWithinAbsoluteError (player.position(), 10.6, .08, "the song goes on where it was");
       expectWithinAbsoluteError (juce::FloatVectorOperations::findMaximum (card.heard.l.data() + card.heard.l.size() - 4410, 4410), 1.f, .01f, "with the second track");
       player.stop(); card.run (.1);

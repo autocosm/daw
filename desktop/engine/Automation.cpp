@@ -68,7 +68,7 @@ namespace {
   }
 }
 
-Moves movesOf (const Channel& c, double rate, double from, double until) {
+Moves movesOf (const Channel& c, double rate, double from, double until, bool wide) {
   Moves m;
   Strip strip = c.strip;
   std::vector<double> sends;
@@ -94,7 +94,7 @@ Moves movesOf (const Channel& c, double rate, double from, double until) {
   for (auto& s : m.sends) curves.push_back (&s);
   follow (lines, rate, from, until,
     [&] (size_t i, double v) { *places[i] = v <= OFF && lines[i].knob == &Knob::trim ? -200 : v; }, // all the way down is off
-    [&] { const auto x = strip.matrix(); std::vector<double> out { x.ll, x.rl, x.lr, x.rr, gainOf (strip.volume) }; for (double s : sends) out.push_back (gainOf (s)); return out; }, curves);
+    [&] { const auto x = (wide ? strip.widened() : strip).matrix(); std::vector<double> out { x.ll, x.rl, x.lr, x.rr, gainOf (strip.volume) }; for (double s : sends) out.push_back (gainOf (s)); return out; }, curves);
 
   double loud = c.level;
   if (! level.empty() && (c.type != "audio" || c.frozen)) { loud = level.back().lane->points.front().value; level.clear(); } // what it moves is not in use

@@ -1,0 +1,185 @@
+#include "Rack.h"
+#include "Mix.h"
+
+#include <algorithm>
+
+namespace daw {
+
+using audio::QUANTUM;
+
+void Stereo::add (const Stereo& x, int n) {
+  if (x.silent) return;
+  if (silent) { std::copy_n (x.l.data(), n, l.data()); std::copy_n (x.r.data(), n, r.data()); silent = false; return; }
+  mix::add (l.data(), x.l.data(), n);
+  mix::add (r.data(), x.r.data(), n);
+}
+
+Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::Clock& clock, const Waits& waits)
+  : ctx (rate), hand (ctx), main (ctx.make<audio::Inlet>()), input (ctx.make<audio::Gain>()), tap (ctx.make<audio::Gain>()) {
+  const auto* strip = channel < 0 ? nullptr : &p.channels[(size_t) channel];
+  const Chain& chain = strip ? *strip : p.master;
+  hand.songTime = [this] (double t) -> std::optional<double> {
+    if (passes.empty()) return {};
+    const auto* at = &passes.front();
+    for (const auto& x : passes) if ((double) x.clock / ctx.rate <= t + 1e-6) at = &x;
+    return (double) at->song / ctx.rate + t - (double) at->clock / ctx.rate;
+  };
+
+  /* What moves in each effect. */
+  std::map<std::string, std::vector<Line>> moving;
+  for (const auto& m : chain.motions) if (m.id.starts_with ("fx.")) for (const auto& e : chain.effects) {
+    const auto group = "fx." + e.id;
+    if (! m.id.starts_with (group + ".")) continue;
+    const auto key = m.id.substr (group.size() + 1);
+    if (const auto s = settingOf (e, key)) if (auto l = lineOf (m, group, key, *s, e.type)) moving[group].push_back (std::move (*l));
+  }
+
+  input.sides (2);
+  main.connect (input);
+  audio::Node* last = &input;
+  if (held > 0) { auto& hold = ctx.make<audio::DelayLine> (1.); hold.sides (2); hold.time.set ((double) held / rate); last = &last->connect (hold); }
+  auto& feed = ctx.make<audio::Gain>();
+  feed.sides (2);
+  last = &last->connect (feed);
+  for (size_t i = 0; i < chain.effects.size(); i++) {
+    const auto& saved = chain.effects[i];
+    const auto& mine = moving["fx." + saved.id];
+    fx::Moved moved;
+    fx::Walk walks;
+    if (! mine.empty()) {
+      moved.emplace();
+      for (const auto& l : mine) moved->insert (l.key);
+      std::vector<Line> pace;
+      for (const auto key : fx::paceOf (saved.type)) for (const auto& l : mine) if (l.key == key) pace.push_back (l);
+      if (! pace.empty()) {
+        Settings base (Schema::effect (saved.type));
+        if (const auto params = saved.data.find ("params"); params != saved.data.end()) base.read (*params);
+        walks = [base, pace] (double until, const std::function<void (const Settings&, double)>& step) { walk (base, pace, until, step); };
+      }
+    }
+    auto e = fx::make (hand, saved, clock, std::move (moved), std::move (walks));
+    if (! e) continue; // from a newer version
+    e->listen ([&] (const std::string& id) -> audio::Node* {
+      const int k = p.find (id);
+      if (k < 0 || k == channel) return nullptr;
+      auto ear = std::ranges::find (ears, id, &Ear::id);
+      if (ear == ears.end()) { ears.push_back ({ id, &ctx.make<audio::Inlet>() }); ear = ears.end() - 1; }
+      const auto wait = waits (i, id);
+      if (wait <= 0) return ear->inlet;
+      auto& late = ctx.make<audio::DelayLine> (1.);
+      late.sides (2); late.time.set ((double) wait / rate);
+      return &ear->inlet->connect (late);
+    });
+    last->connect (e->input);
+    last = &e->output;
+    const auto& schema = Schema::effect (saved.type);
+    const int mix = schema.find ("mix");
+    adding.push_back (mix >= 0 && schema.all[(size_t) mix].standard.number < 1);
+    effects.push_back (std::move (e));
+  }
+  last->connect (tap);
+  for (auto& [_, list] : moving) for (auto& l : list) lines.push_back (std::move (l));
+
+  idle = std::ranges::none_of (effects, [] (auto& e) { return e->engaged(); });
+  if (strip) {
+    wide = ! strip->strip.stereo && std::ranges::any_of (effects, [] (auto& e) { return e->widens(); });
+    if (wide) input.sides (1);
+    if (strip->kind != Channel::Kind::bus) return;
+    aux = &ctx.make<audio::Inlet>(); gate = &ctx.make<audio::Gain>();
+    gate->gain.aimed = 1;
+    aux->connect (*gate).connect (input);
+    fx = strip->fx;
+    sense();
+  }
+}
+
+fx::Effect* Rack::effect (std::string_view group) { for (auto& e : effects) if (group.substr (3) == e->id) return e.get(); return nullptr; }
+
+/* An echo, a reverb or a chorus counts for more than what only shapes the sound. */
+bool Rack::works() const {
+  bool some = false, any = false, used = false;
+  for (size_t i = 0; i < effects.size(); i++) { any = any || effects[i]->on; if (adding[i]) { some = true; used = used || effects[i]->used(); } }
+  return some ? used : any;
+}
+void Rack::sense() {
+  if (! fx || shut == ! works()) return;
+  shut = ! shut;
+  hand.aim (gate->gain, shut ? 0 : 1, .01);
+}
+void Rack::apply (const std::string& group) {
+  if (auto* e = group.starts_with ("fx.") ? effect (group) : nullptr) { e->apply(); e->settle(); }
+  sense();
+}
+
+/* Puts everything where it belongs at a time in the song: now, or at a time on the clock. */
+void Rack::place (double t, std::optional<double> clock) {
+  std::vector<std::string> groups;
+  for (const auto& l : lines) {
+    const auto v = l.at (t);
+    if (const auto had = now.find (l.id); had != now.end() && had->second == v) continue;
+    now[l.id] = v;
+    if (auto* e = effect (l.group)) e->move (l.key, v);
+    if (std::ranges::find (groups, l.group) == groups.end()) groups.push_back (l.group);
+  }
+  if (clock) { hand.ahead = *clock; hand.before = *clock - JUMP; }
+  for (const auto& g : groups) apply (g);
+  hand.ahead.reset();
+}
+
+/* On a whole sample, and a hair before it, as in Transport.when. */
+double Rack::when (double t) const {
+  const auto& pass = passes.back();
+  return (whole (((double) pass.clock / ctx.rate + t - (double) pass.song / ctx.rate) * ctx.rate) - 1e-4) / ctx.rate;
+}
+
+void Rack::begin (double from) { entered = from; place (from, {}); }
+
+void Rack::enter (const Pass& pass) {
+  const double pos = (double) pass.song / ctx.rate;
+  if (! passes.empty()) { sent.clear(); entered = pos; place (pos, (double) pass.clock / ctx.rate); }
+  passes.push_back (pass);
+  if (passes.size() > 64) passes.erase (passes.begin(), passes.end() - 32); // long over
+}
+
+void Rack::plan (double from, double to) {
+  for (const auto& c : changes (lines, from, to)) {
+    const auto last = sent.find (c.group);
+    const double ahead = when (c.time), before = std::min (ahead, when (std::max ({ last == sent.end() ? -FOREVER : last->second, c.time - c.near, entered })));
+    hand.ahead = ahead; hand.before = before;
+    for (const auto& [line, v] : c.moves) { now[line->id] = v; if (auto* e = effect (c.group)) e->move (line->key, v); }
+    apply (c.group);
+    hand.ahead.reset();
+    sent[c.group] = c.time;
+  }
+}
+void Rack::leave (double) {}
+
+void Rack::advance (int64_t frame) {
+  hand.run ((double) frame / ctx.rate + 1e-6);
+  ctx.setNow (frame);
+}
+
+void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, int n) noexcept {
+  /* A quantum of nothing but zeros is silence, however long the block around it is. */
+  const auto give = [] (audio::Inlet& to, const Stereo* x, int at) {
+    auto& bus = to.bus();
+    const auto none = [at] (const std::vector<float>& s) { return std::all_of (s.begin() + at, s.begin() + at + QUANTUM, [] (float v) { return v == 0; }); };
+    if (! x || x->silent || (none (x->l) && none (x->r))) { bus.zero(); return; }
+    std::copy_n (x->l.data() + at, QUANTUM, bus.side (0)); std::copy_n (x->r.data() + at, QUANTUM, bus.side (1));
+    bus.silent = false;
+  };
+  bool silent = true;
+  for (int at = 0; at < n; at += QUANTUM) {
+    ctx.begin();
+    give (main, &sound, at);
+    if (aux) give (*aux, from, at);
+    for (size_t i = 0; i < ears.size(); i++) give (*ears[i].inlet, heard[i], at);
+    const auto& out = tap.pull();
+    if (out.silent) { std::fill_n (sound.l.data() + at, QUANTUM, 0.f); std::fill_n (sound.r.data() + at, QUANTUM, 0.f); }
+    else { silent = false; std::copy_n (out.side (0), QUANTUM, sound.l.data() + at); std::copy_n (out.side (out.count > 1 ? 1 : 0), QUANTUM, sound.r.data() + at); }
+    ctx.end();
+  }
+  sound.silent = silent;
+}
+
+} // namespace daw

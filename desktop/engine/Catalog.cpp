@@ -48,6 +48,7 @@ const Schema& Schema::of (const char* part, std::string_view type) {
   if (const auto settings = found->find ("settings"); settings != found->end()) for (const auto& d : *settings) {
     Setting x;
     x.id = d.at ("id"); x.label = d.value ("label", ""); x.min = d.value ("min", 0.); x.max = d.value ("max", 1.); x.log = d.value ("curve", "") == "log";
+    x.step = d.value ("step", 0.); x.fixed = d.value ("fixed", false); x.hidden = d.value ("hidden", false); x.late = d.value ("late", false);
     if (const auto options = d.find ("options"); options != d.end()) for (const auto& o : *options) x.choices.push_back (choice (o[0]).text);
     x.standard = d.at ("def").is_number() && x.choices.empty() ? Value { d.at ("def").get<double>(), {} } : choice (d.at ("def"));
     s.places.emplace (x.id, (int) s.all.size());

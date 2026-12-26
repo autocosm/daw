@@ -46,7 +46,6 @@ public:
   bool active() const override { return on && p["mix"] > 0; }
   bool widens() const override { return engaged() && (p["spread"] > 0 || p.is ("kind", "split") || moves ({ "spread", "kind" })); }
   double tail() const override { return .15 + 2 / p["lowCut"]; }
-  std::vector<std::string_view> pace() const override { return { "tune", "freq", "pitch", "spread", "sync", "rate", "note", "depth" }; }
   void follow (const Clock& c) override { if (unit && c == clock && hand.now() <= 0) return; clock = c; restart(); }
 
   void apply() override {

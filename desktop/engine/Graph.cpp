@@ -6,13 +6,6 @@
 
 namespace daw {
 
-void Stereo::add (const Stereo& x, int n) {
-  if (x.silent) return;
-  if (silent) { std::copy_n (x.l.data(), n, l.data()); std::copy_n (x.r.data(), n, r.data()); silent = false; return; }
-  mix::add (l.data(), x.l.data(), n);
-  mix::add (r.data(), x.r.data(), n);
-}
-
 void Delay::run (Stereo& s, int n) {
   if (! length) return;
   if (s.silent) {
@@ -105,75 +98,111 @@ struct Graph::Node {
   std::atomic<int> open { 0 }; // how many of them are not done yet
   bool master = false, passes = true; // `passes`: not muted
   Moves moves;
+  std::unique_ptr<Rack> rack; // what is made of audio blocks, which holds the sound back by itself. Otherwise `late` does
   Delay late, align;
   std::vector<Out> sends;
-  Stereo in, out;
+  std::vector<const Stereo*> heard; // for the ears of the rack
+  Stereo in, aux, out;     // `aux`: what is sent to an effects bus
+  bool heeded = false;     // an effect of another strip reacts to this one,
+  Stereo tap, before;      // to what comes out of its effects now, or came out a quantum ago
   std::vector<float> gain, level; // scratch
 };
 
-Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, double from, double until) : rate (r), maxBlock (most), route (p, r) {
+Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, double from, double until) : rate (r), maxBlock ((most + audio::QUANTUM - 1) / audio::QUANTUM * audio::QUANTUM), route (p, r) {
   const Gates gates (p);
   const size_t n = p.channels.size();
+  const auto chain = [&] (size_t i) -> const Chain& { return i == n ? p.master : p.channels[i]; };
+  const auto way = [&] (size_t i) -> const Route::Way& { return i == n ? route.master : route.channels[i]; };
+  const auto place = [&] (const std::string& id) { const int b = p.find (id); return b < 0 ? n : (size_t) b; }; // where there is none, it is the master
+
+  /* Who plays into whom, and who has to be there: what comes through to the master, and what an effect of those reacts to. */
+  struct Way { size_t from; int send; };
+  std::vector<std::vector<Way>> into (n + 1);
+  for (int kind = 0; kind < 2; kind++) for (size_t i = 0; i < n; i++) {
+    const auto& c = p.channels[i];
+    if (kind == 0) { if (gates.channels[i].open) into[place (c.to)].push_back ({ i, -1 }); }
+    else for (size_t k = 0; k < c.sends.size(); k++) if (gates.channels[i].sends[k]) into[place (c.sends[k].to)].push_back ({ i, (int) k });
+  }
+  std::vector<bool> needed (n + 1);
+  const std::function<void (size_t)> need = [&] (size_t i) {
+    if (needed[i]) return;
+    needed[i] = true;
+    for (const auto& w : into[i]) need (w.from);
+    for (const auto& e : chain (i).effects) for (const auto& id : e.keys()) if (const int k = p.find (id); k >= 0) need ((size_t) k);
+  };
+  need (n);
+
+  const fx::Clock clock { 60 / p.bpm, LEAD, from };
   for (size_t i = 0; i <= n; i++) {
-    auto x = std::make_unique<Node>();
-    x->in.size (most); x->out.size (most); x->level.resize ((size_t) most); x->gain.resize ((size_t) most);
-    nodes.push_back (std::move (x));
+    auto& x = *nodes.emplace_back (std::make_unique<Node>());
+    x.in.size (maxBlock); x.out.size (maxBlock); x.level.resize ((size_t) maxBlock); x.gain.resize ((size_t) maxBlock);
+    x.late = Delay (way (i).held + way (i).latency);
+    if (! needed[i]) continue;
+    const auto& c = chain (i);
+    if (! c.effects.empty()) {
+      auto rack = std::make_unique<Rack> (p, i == n ? -1 : (int) i, rate, way (i).held, clock, [&] (size_t e, const std::string& id) { const auto& w = way (i).waits[e]; const auto it = w.find (id); return it == w.end() ? 0 : it->second; });
+      if (! rack->idle) { rack->begin (from); built.push_back (rack.get()); x.rack = std::move (rack); }
+      else if (i < n && p.channels[i].fx && ! rack->works()) std::erase_if (into[i], [] (auto& w) { return w.send >= 0; });
+    } else if (i < n && p.channels[i].fx) std::erase_if (into[i], [] (auto& w) { return w.send >= 0; }); // an effects bus gets nothing while its effects do nothing
   }
   auto& master = *nodes.back();
   master.master = true;
-  master.late = Delay (route.master.held + route.master.latency);
   master.moves.fader = volumeOf (p.master, p.volume, rate, from, until);
 
-  for (size_t i = 0; i < n; i++) {
+  for (size_t i = 0; i < n; i++) if (needed[i]) {
     const auto& c = p.channels[i];
-    const auto& way = route.channels[i];
     const auto& gate = gates.channels[i];
     auto& x = *nodes[i];
     x.passes = gate.open;
-    x.late = Delay (way.held + way.latency); x.align = Delay (way.align);
-    x.moves = movesOf (c, rate, from, until);
-    if (! gate.wanted) continue; // nobody hears it
+    x.align = Delay (way (i).align);
+    x.moves = movesOf (c, rate, from, until, x.rack && x.rack->wide);
     for (const auto& b : c.blocks) if (const auto s = sounds.find (b.fileId); ! b.mute && s != sounds.end() && s->second) {
       const auto some = [&] (auto fn) { return std::ranges::any_of (c.blocks, fn); };
       x.takes.push_back ({ b, s->second, some ([&] (auto& k) { return k.joins (b); }), some ([&] (auto& k) { return b.joins (k); }) });
       if (s->second->streamed && std::ranges::count (streamed, s->second) == 0) streamed.push_back (s->second);
     }
     for (size_t s = 0; s < c.sends.size(); s++) {
-      const int to = p.find (c.sends[s].to);
-      const bool open = gate.sends[s] && ! p.channels[(size_t) to].fx && gates.channels[(size_t) to].wanted; // an effects bus gets nothing while its effects do nothing
-      x.sends.push_back ({ x.moves.sends[s], open, c.sends[s].pre, Delay (way.sends[s]), {} });
-      x.sends.back().sound.size (open ? most : 0);
+      const auto to = place (c.sends[s].to);
+      const bool open = needed[to] && std::ranges::any_of (into[to], [&] (auto& w) { return w.from == i && w.send == (int) s; });
+      x.sends.push_back ({ x.moves.sends[s], open, c.sends[s].pre, Delay (way (i).sends[s]), {} });
+      x.sends.back().sound.size (open ? maxBlock : 0);
     }
   }
-  /* Who plays into whom: first what plays there, then what is sent. */
-  std::vector<std::vector<int>> goes (n);
-  for (size_t to = 0; to <= n; to++) for (int kind = 0; kind < 2; kind++) for (size_t i = 0; i < n; i++) {
-    const auto& c = p.channels[i];
-    if (! gates.channels[i].wanted || (to < n && ! gates.channels[to].wanted)) continue;
-    const auto here = [&] (const std::string& id) { const int b = p.find (id); return b < 0 ? to == n : (size_t) b == to; };
-    if (kind == 0 && here (c.to) && nodes[i]->passes) { nodes[to]->feeds.push_back ({ nodes[i].get(), -1 }); goes[i].push_back ((int) to); }
-    if (kind == 1) for (size_t s = 0; s < c.sends.size(); s++) if (here (c.sends[s].to) && nodes[i]->sends[s].open) { nodes[to]->feeds.push_back ({ nodes[i].get(), (int) s }); goes[i].push_back ((int) to); }
+
+  /* Whoever needs something comes after it. */
+  const auto after = [&] (Node& first, Node& second) { if (std::ranges::find (first.next, &second) == first.next.end()) { first.next.push_back (&second); second.comers++; } };
+  for (size_t to = 0; to <= n; to++) if (needed[to]) for (const auto& w : into[to]) {
+    nodes[to]->feeds.push_back ({ nodes[w.from].get(), w.send });
+    after (*nodes[w.from], *nodes[to]);
   }
-  for (size_t i = 0; i < n; i++) {
-    std::ranges::sort (goes[i]);
-    goes[i].erase (std::unique (goes[i].begin(), goes[i].end()), goes[i].end());
-    for (int to : goes[i]) { nodes[i]->next.push_back (nodes[(size_t) to].get()); nodes[(size_t) to]->comers++; }
+  const std::function<bool (const Node&, const Node&)> reaches = [&] (const Node& a, const Node& b) { return std::ranges::any_of (a.next, [&] (const Node* x) { return x == &b || reaches (*x, b); }); };
+  for (auto& x : nodes) if (x->rack) for (const auto& ear : x->rack->ears) {
+    auto& other = *nodes[(size_t) p.find (ear.id)];
+    other.heeded = true;
+    const bool turns = reaches (*x, other);
+    x->heard.push_back (turns ? &other.before : &other.tap);
+    if (! turns) after (other, *x);
+    else if (std::ranges::find (round, &other) == round.end()) round.push_back (&other);
   }
+  if (! round.empty()) maxBlock = audio::QUANTUM;
+  for (auto& x : nodes) {
+    if (x->heeded) { x->tap.size (maxBlock); x->before.size (maxBlock); }
+    if (x->rack) x->aux.size (maxBlock);
+  }
+
   /* Those that wait for nobody first, and then whoever has everything it waits for. */
   std::map<Node*, int> left;
-  std::vector<Node*> ready;
-  for (size_t i = 0; i < n; i++) if (gates.channels[i].wanted) { left[nodes[i].get()] = nodes[i]->comers; if (! nodes[i]->comers) ready.push_back (nodes[i].get()); }
-  for (size_t i = 0; i < ready.size(); i++) { order.push_back (ready[i]); for (auto* x : ready[i]->next) if (x != &master && --left[x] == 0) ready.push_back (x); }
-  order.push_back (&master);
+  for (size_t i = 0; i <= n; i++) if (needed[i]) { left[nodes[i].get()] = nodes[i]->comers; if (! nodes[i]->comers) order.push_back (nodes[i].get()); }
+  for (size_t i = 0; i < order.size(); i++) for (auto* x : order[i]->next) if (--left[x] == 0) order.push_back (x);
 }
 Graph::~Graph() = default;
 
 const Stereo& Graph::mix() const { return nodes.back()->out; }
 const Stereo& Graph::channel (int i) const { return nodes[(size_t) i]->out; }
-void Graph::clear() { for (auto& x : nodes) { x->late.clear(); x->align.clear(); for (auto& s : x->sends) s.hold.clear(); } }
 
 void Graph::process (const Stretch* s, int howMany, int n, Crew* crew, bool mayWait) noexcept {
   stretches = s; count = howMany; size = n; wait = mayWait;
+  for (auto* x : round) std::swap (x->tap, x->before);
   for (auto* x : order) x->open.store (x->comers, std::memory_order_relaxed);
   next.store (0, std::memory_order_release);
   if (crew && order.size() > 3) crew->run (*this); else work();
@@ -220,10 +249,11 @@ void Graph::play (Node& x, const Stretch& s) noexcept {
 
 void Graph::render (Node& x) noexcept {
   const int jump = (int) (JUMP * rate);
-  x.in.silent = true;
+  x.in.silent = x.aux.silent = true;
   for (int i = 0; i < count; i++) play (x, stretches[i]);
-  for (const auto& f : x.feeds) x.in.add (f.send < 0 ? f.node->out : f.node->sends[(size_t) f.send].sound, size);
-  x.late.run (x.in, size);
+  for (const auto& f : x.feeds) (f.send < 0 || ! x.rack ? x.in : x.aux).add (f.send < 0 ? f.node->out : f.node->sends[(size_t) f.send].sound, size);
+  if (x.rack) x.rack->run (x.in, &x.aux, x.heard.data(), size); else x.late.run (x.in, size);
+  if (x.heeded) { x.tap.silent = true; x.tap.add (x.in, size); }
 
   /* Multiplies one or both sides by a gain that may move. With `add` it comes on top of what is there. */
   struct Way { const float* from; float* to; bool add = false; };

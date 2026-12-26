@@ -52,8 +52,21 @@ Route::Route (const Project& p, double rate) {
   };
   through = [&] (int c) { return start (c) + held (c) + effects (c); };
 
+  /* An effect hears another track in time with what comes out of it. */
+  const auto waits = [&] (int c) {
+    std::vector<std::map<std::string, int64_t>> all;
+    int64_t at = start (c) + held (c);
+    for (const auto& e : chain (c).effects) {
+      at += e.latency (rate);
+      auto& mine = all.emplace_back();
+      for (const auto& id : e.keys()) if (const int k = p.find (id); k >= 0 && k != c) mine[id] = std::max<int64_t> (0, at - through (k));
+    }
+    return all;
+  };
+
   for (int i = 0; i < n; i++) {
     Way w;
+    w.waits = waits (i);
     w.held = held (i); w.latency = effects (i);
     w.arrive = late (next[(size_t) i][0]);
     w.align = std::max<int64_t> (0, w.arrive - through (i));
@@ -61,7 +74,7 @@ Route::Route (const Project& p, double rate) {
     channels.push_back (std::move (w));
   }
   latency = through (MASTER);
-  master.held = held (MASTER); master.latency = effects (MASTER);
+  master.waits = waits (MASTER); master.held = held (MASTER); master.latency = effects (MASTER);
 }
 
 Gates::Gates (const Project& p) {

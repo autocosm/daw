@@ -72,6 +72,7 @@ namespace {
     for (const auto& d : list) {
       const auto id = d.is_object() ? text (d, "id") : std::string();
       const Knob* knob = knobOf (strip, id);
+      if ((id.starts_with ("fx.") || (strip && id.starts_with ("snd."))) && at (d, "points").is_array()) c.motions.push_back ({ id, at (d, "points") });
       const Json& points = at (d, "points");
       if (! knob || ! points.is_array()) continue;
       Lane lane { id, {} };
@@ -126,6 +127,13 @@ std::vector<std::string> Effect::heeds() const {
     const Json& params = at (data, "params");
     for (int n = 1; n <= 6; n++) if (const auto i = std::to_string (n); ! key.empty() && text (params, ("hears" + i).c_str()) == "track" && text (params, ("on" + i).c_str()) != "none") all.insert (key);
   } else if (! key.empty()) all.insert (key);
+  return { all.begin(), all.end() };
+}
+
+std::vector<std::string> Effect::keys() const {
+  std::set<std::string> all;
+  if (type != "eq") all.insert (key); else for (const auto& b : at (data, "bands")) all.insert (text (b, "key"));
+  all.erase (std::string());
   return { all.begin(), all.end() };
 }
 

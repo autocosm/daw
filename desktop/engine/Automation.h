@@ -16,8 +16,8 @@ struct Moves {
   Curve ll, rl, lr, rr, fader, level; // `level` is that of the audio track's sound source
   std::vector<Curve> sends;           // in the order of Channel::sends
 };
-/* Changes from `until` on are left out. */
-Moves movesOf (const Channel&, double rate, double from = 0, double until = FOREVER);
+/* Changes from `until` on are left out. `wide`: a mono strip that was folded before its effects, which may have made it stereo. */
+Moves movesOf (const Channel&, double rate, double from = 0, double until = FOREVER, bool wide = false);
 /* The master's volume. `volume` is the fader, which counts when no lane moves it. */
 Curve volumeOf (const Chain& master, double volume, double rate, double from = 0, double until = FOREVER);
 

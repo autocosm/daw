@@ -75,7 +75,6 @@ public:
   bool active() const override { return on && p["mix"] > 0; }
   bool widens() const override { return engaged() && (p["angle"] > .5 || moves ({ "angle" })); }
   double tail() const override { return .2; }
-  std::vector<std::string_view> pace() const override { return { "speed", "slow", "fast", "drum", "rise" }; }
   void follow (const Clock& c) override { clock = c; place(); }
 
   void apply() override {

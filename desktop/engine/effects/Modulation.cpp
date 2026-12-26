@@ -66,7 +66,6 @@ public:
   }
   bool active() const override { return on && p["mix"] > 0; }
   bool widens() const override { return engaged() && (p["stereo"] > .5 || moves ({ "stereo" })); }
-  std::vector<std::string_view> pace() const override { return { "rate", "note", "sync" }; }
 
   void follow (const Clock& c) override {
     clock = c;

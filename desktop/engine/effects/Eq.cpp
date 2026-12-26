@@ -106,6 +106,7 @@ public:
     return .1 + most + latency() * 2;
   }
 
+  ~Eq() override { if (! chain) return; if (chain->before) drop (*chain->before); drop (*chain); }
   void move (std::string_view k, Value v) override {
     if (k == "gain") { level = v.number; return; }
     const auto dot = k.find ('.');
@@ -117,7 +118,7 @@ public:
     if (what == "on") b.on = v.number != 0; else if (what == "freq") b.freq = v.number; else if (what == "gain") b.gain = v.number; else if (what == "q") b.q = v.number;
     else if (what == "slope") b.slope = v.text.empty() ? v.number : std::atof (v.text.c_str());
     else if (what == "duck") b.duck = v.number;
-    else for (auto* one : halves (i)) if (what == "threshold") one->threshold = v.number; else if (what == "attack") one->attack = v.number; else if (what == "release") one->release = v.number;
+    else for (auto* one : halves (i)) if (what == "type") one->type = v.text == "notch" ? Band::Type::notch : Band::Type::bell; else if (what == "threshold") one->threshold = v.number; else if (what == "attack") one->attack = v.number; else if (what == "release") one->release = v.number;
   }
 
   void apply() override {

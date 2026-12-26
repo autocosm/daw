@@ -61,8 +61,8 @@ add_library(daw_engine STATIC
   engine/effects/Compressor.cpp engine/effects/Delay.cpp engine/effects/Distortion.cpp engine/effects/Effect.cpp engine/effects/Eq.cpp engine/effects/GainStage.cpp engine/effects/Graphic.cpp
   engine/effects/Hand.cpp engine/effects/Maximizer.cpp engine/effects/Modulation.cpp engine/effects/Multiband.cpp engine/effects/Parts.cpp engine/effects/Phase.cpp engine/effects/Reverb.cpp engine/effects/Ring.cpp engine/effects/Rotary.cpp
   engine/effects/Saturation.cpp engine/effects/Space.cpp engine/effects/Width.cpp
-  engine/Automation.cpp engine/Catalog.cpp engine/Crew.cpp engine/Curve.cpp engine/Graph.cpp engine/Limiter.cpp engine/Names.cpp engine/Player.cpp
-  engine/Project.cpp engine/ProjectFile.cpp engine/Render.cpp engine/Route.cpp engine/Sounds.cpp)
+  engine/Automation.cpp engine/Catalog.cpp engine/Crew.cpp engine/Curve.cpp engine/Graph.cpp engine/Lanes.cpp engine/Limiter.cpp engine/Names.cpp engine/Player.cpp
+  engine/Project.cpp engine/ProjectFile.cpp engine/Rack.cpp engine/Render.cpp engine/Route.cpp engine/Show.cpp engine/Sounds.cpp)
 if(NOT MSVC)
   target_compile_options(daw_engine PUBLIC -ffp-contract=off) # no a * b + c in one step, which rounds once and not twice, and only where the compiler sees fit
 endif()

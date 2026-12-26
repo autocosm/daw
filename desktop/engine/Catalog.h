@@ -20,7 +20,10 @@ struct Setting {
   std::string id, label;
   Value standard;
   double min = 0, max = 1;
-  bool log = false; // its knob turns by ratios, not by steps of one size
+  double step = 0;    // 0 for none
+  bool log = false;   // its knob turns by ratios, not by steps of one size
+  bool fixed = false; // stays the same through a song
+  bool hidden = false, late = false;
   std::vector<std::string> choices;
   /* A value from a file, or what it is by itself when that is impossible. */
   Value read (const nlohmann::ordered_json&) const;

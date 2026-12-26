@@ -22,6 +22,9 @@ struct Lane {
   std::vector<Point> points;
 };
 
+/* The same for a setting of an effect or an instrument, as it is in the file, since what it can be is for those to say. */
+struct Motion { std::string id; Json points; };
+
 /* A stretch of a sound on the timeline, see src/blocks.js. Times in seconds, `gain` in decibels. */
 struct Block {
   std::string id, name, fileId;
@@ -50,13 +53,16 @@ struct Effect {
   bool idle() const;
   /* The tracks that it reacts to, which must arrive in time. */
   std::vector<std::string> heeds() const;
+  /* All that it is given the sound of. */
+  std::vector<std::string> keys() const;
 };
 
 /* Something with a chain of effects: a track, a bus or the master. */
 struct Chain {
   std::string id, name;
   std::vector<Effect> effects;
-  std::vector<Lane> lanes; // only those that the engine can play: the strip, its sends, and the level of an audio track
+  std::vector<Lane> lanes; // of the strip: its volume and places, its sends, and the level of an audio track
+  std::vector<Motion> motions; // of its effects and its instrument
   const Lane* lane (std::string_view laneId) const;
 };
 
@@ -69,7 +75,7 @@ struct Channel : Chain {
   std::vector<Block> blocks;
   int notes = 0; // how many blocks of notes there are, which no instrument plays yet
   bool frozen = false;
-  bool fx = false; // an effects bus: silent while none of its effects works, see Bus in src/core.js
+  bool fx = false; // an effects bus: what is sent there is only heard while one of its effects works, see Bus in src/core.js
   double level = 1; // of an audio track's sound source
 };
 

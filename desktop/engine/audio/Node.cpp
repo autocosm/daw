@@ -187,6 +187,12 @@ void Context::retire (Group&& g) {
   batch->dead.push_back (std::move (g));
 }
 
+void Context::setNow (int64_t frame) {
+  frame = (frame + QUANTUM - 1) / QUANTUM * QUANTUM;
+  if (frame != at && batch) commit(); // each batch has one time
+  at = frame;
+}
+
 void Context::commit() {
   sweep();
   for (auto* x : fresh) x->live = true;

@@ -31,10 +31,8 @@ public:
   virtual ~Effect() = default;
 
   /* Reads its settings from the project and begins. The rest comes with it, since it decides what has to be there: what moves, and where
-     the song is. `walk` is only there when automation moves something of `pace`. */
+     the song is. `walk` is only there when automation moves something of `paceOf`. */
   void start (const daw::Effect& saved, Moved moved, const Clock& clock, Walk walk);
-  /* The settings that decide how fast its waves go. */
-  virtual std::vector<std::string_view> pace() const { return {}; }
   /* Moves a setting, as a lane does. `apply` and `settle` come after the last one. */
   virtual void move (std::string_view key, Value v);
   virtual void apply() {}
@@ -99,6 +97,8 @@ protected:
   void read (const Json& data) override { const auto it = data.find ("params"); if (it != data.end()) p.read (*it); }
 };
 
+/* The settings that decide how fast the waves of a kind of effect go. */
+std::vector<std::string_view> paceOf (std::string_view type);
 /* A new effect of the project, or nullptr if there is none of its type. */
 std::unique_ptr<Effect> make (Hand&, const daw::Effect& saved, const Clock& = {}, Moved moved = {}, Walk walk = {});
 

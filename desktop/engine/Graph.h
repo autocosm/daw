@@ -1,14 +1,17 @@
 #pragma once
 /* The whole mix, ready to play: every track and bus with its blocks, gains and delays, in an order in which each comes after what plays
-   into it. It is made from a project and does not change after that; when the project does, another one is made and takes its place.
+   into it. It is made from a project and a place in the song to play from, and is used once. When the project changes, or plays from
+   somewhere else, another one is made and takes its place.
 
      blocks → what holds it back → effects → pan → fader → what lines it up → mute → the next bus, or the master
+
+   What is made of audio blocks, which are the effects, is in the racks (Rack.h). Everything else is here.
 
    Several threads can work on one block of sound. Each track adds up what comes in in the same order whoever is faster, so the result
    is the same to the last bit with one core or eight. */
 #include "Automation.h"
 #include "Crew.h"
-#include "Sounds.h"
+#include "Rack.h"
 
 #include <functional>
 #include <map>
@@ -16,14 +19,6 @@
 namespace daw {
 
 using SoundMap = std::map<std::string, std::shared_ptr<Sound>>; // by the id that blocks name
-
-/* Two sides of sound. While `silent`, what is in them means nothing. */
-struct Stereo {
-  std::vector<float> l, r;
-  bool silent = true;
-  void size (int n) { l.resize ((size_t) n); r.resize ((size_t) n); }
-  void add (const Stereo&, int n);
-};
 
 /* Holds sound back by whole samples. */
 class Delay {
@@ -40,7 +35,11 @@ private:
 
 /* When sound arrives everywhere, so that what is late because of its effects lines up with the rest: Engine.route in src/core.js. */
 struct Route {
-  struct Way { int64_t held = 0, latency = 0, align = 0, arrive = 0; std::vector<int64_t> sends; }; // samples. `latency` is that of the effects
+  struct Way {
+    int64_t held = 0, latency = 0, align = 0, arrive = 0; // samples. `latency` is that of the effects
+    std::vector<int64_t> sends;
+    std::vector<std::map<std::string, int64_t>> waits; // for each effect, how long the sound of a track that it reacts to has to wait
+  };
   std::vector<Way> channels;
   Way master;
   int64_t latency = 0; // of the whole mix
@@ -56,22 +55,24 @@ struct Gates {
 
 class Graph : private Job {
 public:
-  /* `from` is where in the song an export begins, which decides how some times are rounded. */
+  /* It plays from the time `from`, which decides how some times are rounded. What automation does from `until` on is left out. */
   Graph (const Project&, const SoundMap&, double rate, int maxBlock, double from = 0, double until = FOREVER);
   ~Graph() override;
 
   const double rate;
-  const int maxBlock;
+  /* The most samples at a time. It is a single quantum when tracks react to each other, so that what comes late is late by as much whatever else happens. */
+  int maxBlock;
   int64_t latency() const { return route.latency; }
   int64_t arrival (int channel) const { return route.channels[(size_t) channel].arrive; }
 
-  /* Renders `n` samples, which are one or more stretches of the song. With `wait` it reads what is not in memory, and otherwise leaves it out. */
+  /* What is made of audio blocks, for whoever plans ahead. */
+  const std::vector<Rack*>& racks() const { return built; }
+
+  /* Renders `n` samples in whole quanta, which are one or more stretches of the song. With `wait` it reads what is not in memory, and otherwise leaves it out. */
   void process (const Stretch* stretches, int count, int n, Crew* = nullptr, bool wait = false) noexcept;
   const Stereo& mix() const;
   /* A track or bus alone, as it plays into the next stage. */
   const Stereo& channel (int) const;
-  /* For playing from somewhere else: nothing of what came before is heard any more. */
-  void clear();
   /* How often a piece of a long sound was not there in time. */
   int gaps() const { return missed; }
 
@@ -87,7 +88,9 @@ private:
 
   const Route route;
   std::vector<std::unique_ptr<Node>> nodes; // in the order of the project's channels, and the master last
-  std::vector<Node*> order;                 // those that are heard
+  std::vector<Node*> order;                 // those that are heard, or that an effect reacts to
+  std::vector<Node*> round;                 // those that an effect reacts to before they are done, so that it gets what they had a quantum ago
+  std::vector<Rack*> built;
   std::vector<std::shared_ptr<Sound>> streamed;
   const Stretch* stretches = nullptr;
   int count = 0, size = 0;

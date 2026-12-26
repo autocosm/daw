@@ -100,7 +100,7 @@ public:
   // ----- for the builder
   /* The time from which on what is done now counts. */
   double now() const { return (double) at / rate; }
-  void setNow (int64_t frame) { at = (frame + QUANTUM - 1) / QUANTUM * QUANTUM; }
+  void setNow (int64_t frame);  // never back
   template <class T, class... A> T& make (A&&... a) {
     auto x = std::make_unique<T> (*this, std::forward<A> (a)...);
     T& r = *x;
