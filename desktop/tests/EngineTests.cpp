@@ -1,0 +1,389 @@
+/* What the comparison with Chrome cannot tell: several cores, live playback, long files from the disk, and files that are read and written. */
+#include "../engine/Names.h"
+#include "../engine/Player.h"
+#include "../engine/ProjectFile.h"
+#include "../engine/Render.h"
+
+namespace {
+  using namespace daw;
+  constexpr double RATE = 44100;
+
+  /* A made-up sound: a function of the side and the sample. */
+  class Made : public Source {
+  public:
+    Made (double seconds, int howManySides, std::function<float (int, int64_t)> f, double r = RATE) : fn (std::move (f)) { sides = howManySides; rate = r; length = (int64_t) (seconds * r); }
+    void fill (float* const* out, int64_t start, int n) override { reads++; for (int c = 0; c < sides; c++) for (int i = 0; i < n; i++) out[c][i] = fn (c, start + i); }
+    std::function<float (int, int64_t)> fn;
+    int reads = 0;
+  };
+  /* The same noise for the same sample, whoever asks. */
+  std::function<float (int, int64_t)> noise (uint32_t seed) {
+    return [seed] (int side, int64_t i) { auto x = (uint64_t) i * 2 + (uint64_t) side + ((uint64_t) seed << 40); x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u; x = (x ^ (x >> 27)) * 0x94d049bb133111ebu; return (float) ((double) ((x ^ (x >> 31)) >> 40) / 16777216 - .5) * .2f; };
+  }
+  std::function<float (int, int64_t)> sine (double hz, float level = .5f, double r = RATE) { return [=] (int, int64_t i) { return level * (float) std::sin (2 * std::numbers::pi * hz * (double) i / r); }; }
+  std::shared_ptr<Sound> sound (double seconds, std::function<float (int, int64_t)> f, int sides = 2) { return std::make_shared<Sound> (std::make_unique<Made> (seconds, sides, std::move (f))); }
+
+  Json block (const std::string& file, double start, double length, double offset = 0) { return { { "id", file + std::to_string (start) }, { "kind", "audio" }, { "fileId", file }, { "start", start }, { "offset", offset }, { "length", length } }; }
+  Json track (const std::string& id, Json blocks, Json more = Json::object()) {
+    Json c { { "id", id }, { "name", id }, { "to", "" }, { "type", "audio" }, { "strip", { { "volume", 0 }, { "left", -1 }, { "right", 1 }, { "stereo", true } } }, { "clips", std::move (blocks) }, { "effects", Json::array() }, { "sources", { { "audio", { { "level", 1 } } } } } };
+    c.update (more, true);
+    return c;
+  }
+  Project song (Json channels, Json more = Json::object()) {
+    Json p { { "version", 24 }, { "name", "Test" }, { "volume", 1 }, { "bpm", 120 }, { "channels", std::move (channels) }, { "master", { { "effects", Json::array() } } } };
+    p.update (more, true);
+    return Project::from (p);
+  }
+
+  struct Sides { std::vector<float> l, r; };
+  Sides whole (const Project& p, const SoundMap& s, RenderOptions o = {}) {
+    Sides out;
+    render (p, s, o, [&] (int, const float* a, const float* b, int n) { out.l.insert (out.l.end(), a, a + n); out.r.insert (out.r.end(), b, b + n); });
+    return out;
+  }
+
+  /* A sound card that asks for sound as fast as `speed` times real time, or as fast as it can. */
+  struct Card {
+    explicit Card (Player& p, int blockSize = 256) : player (p), size (blockSize) {}
+    Player& player; const int size;
+    Sides heard;
+    void run (double seconds, double speed = 0) {
+      const auto start = juce::Time::getMillisecondCounterHiRes();
+      const auto from = heard.l.size();
+      std::vector<float> a ((size_t) size), b ((size_t) size);
+      for (int64_t left = (int64_t) (seconds * RATE), done = 0; left > 0; left -= size, done += size) {
+        player.process (a.data(), b.data(), size);
+        heard.l.insert (heard.l.end(), a.begin(), a.end()); heard.r.insert (heard.r.end(), b.begin(), b.end());
+        if (speed > 0) if (const double early = start + (double) done / RATE * 1000 / speed - juce::Time::getMillisecondCounterHiRes(); early > 1) juce::Thread::sleep ((int) early);
+      }
+      last = from;
+    }
+    size_t last = 0; // where the last run began
+    /* Waits until the disk has what comes first, as the first blocks after Play are silent until then. */
+    size_t begin() { for (int i = 0; i < 2000; i++) { run (size / RATE); for (size_t k = last; k < heard.l.size(); k++) if (heard.l[k] != 0 || heard.r[k] != 0) return k; juce::Thread::sleep (1); } return heard.l.size(); }
+  };
+
+  class EngineTests : public juce::UnitTest {
+  public:
+    EngineTests() : juce::UnitTest ("Engine", "engine") {}
+
+    void runTest() override {
+      cores(); live(); loops(); moves(); disk(); rates(); packed(); writing(); saving(); broken();
+    }
+
+  private:
+    /* How far two sounds are apart, from a place in each. */
+    static float apart (const std::vector<float>& a, size_t i, const std::vector<float>& b, size_t k, size_t n) {
+      float most = 0;
+      for (size_t x = 0; x < n; x++) most = std::max (most, std::abs ((i + x < a.size() ? a[i + x] : 0) - (k + x < b.size() ? b[k + x] : 0)));
+      return most;
+    }
+    static size_t firstLoud (const std::vector<float>& a, size_t from = 0) { while (from < a.size() && a[from] == 0) from++; return from; }
+    /* The largest step from one sample to the next. */
+    static float step (const std::vector<float>& a, size_t from = 1) { float most = 0; for (size_t i = std::max<size_t> (1, from); i < a.size(); i++) most = std::max (most, std::abs (a[i] - a[i - 1])); return most; }
+
+    /* Sixteen tracks on buses in buses, with sends, delays and lanes. */
+    static Project busy() {
+      Json channels = Json::array();
+      for (int i = 0; i < 16; i++) channels.push_back (track ("t" + std::to_string (i), Json::array ({ block ("n" + std::to_string (i % 4), i * .013, 1.4, i % 3 * .05) }), {
+        { "to", "b" + std::to_string (i % 4) }, { "strip", { { "volume", -i / 2.0 }, { "left", -1 + i / 16.0 } } },
+        { "sends", Json::array ({ { { "to", "b4" }, { "level", -10 }, { "pre", i % 2 == 0 } } }) },
+        { "effects", i % 5 ? Json::array() : Json::array ({ { { "id", "e" }, { "type", "eq" }, { "on", true }, { "params", { { "linear", "low" }, { "bands", Json::array() } } } } }) },
+        { "lanes", Json::array ({ { { "id", "volume" }, { "points", { { 0, -20 }, { .7, 0 }, { 1.2, -30 } } } }, { { "id", "left" }, { "points", { { .1, -1 }, { .9, 1 } } } } }) } }));
+      for (int i = 0; i < 5; i++) channels.push_back (track ("b" + std::to_string (i), Json::array(), { { "kind", "bus" }, { "to", i < 3 ? "b3" : "" } }));
+      return song (std::move (channels));
+    }
+
+    void cores() {
+      const auto p = busy();
+      SoundMap s;
+      for (uint32_t i = 0; i < 4; i++) s["n" + std::to_string (i)] = sound (1.6, noise (i));
+      RenderOptions o; o.threads = 1; o.block = 512;
+      const auto one = whole (p, s, o);
+      beginTest ("Several cores give the same bits as one");
+      expectGreaterThan (juce::FloatVectorOperations::findMaximum (one.l.data(), (int) one.l.size()), .05f);
+      for (const int threads : { 2, 3, 4, 8 }) for (int turn = 0; turn < 3; turn++) { o.threads = threads; const auto many = whole (p, s, o); expect (many.l == one.l && many.r == one.r, juce::String (threads) + " threads"); }
+      beginTest ("The size of a block changes nothing");
+      o.threads = 1;
+      for (const int size : { 1, 37, 128, 1000, 4096 }) { o.block = size; const auto x = whole (p, s, o); expect (x.l == one.l && x.r == one.r, "blocks of " + juce::String (size)); }
+    }
+
+    void live() {
+      const auto p = busy();
+      SoundMap s;
+      for (uint32_t i = 0; i < 4; i++) s["n" + std::to_string (i)] = sound (1.6, noise (i));
+      const auto file = whole (p, s);
+      const auto start = firstLoud (file.l);
+      beginTest ("Playing gives the same bits as rendering");
+      for (const int size : { 64, 333, 1024 }) {
+        Player player; player.prepare (RATE, size); player.open (std::make_shared<Project> (p), s);
+        Card card (player, size);
+        card.run (.05);
+        expectEquals (juce::FloatVectorOperations::findMaximum (card.heard.l.data(), (int) card.heard.l.size()), 0.f, "silent before Play");
+        player.play();
+        const auto at = card.begin();
+        card.run (2);
+        const auto n = file.l.size() - start - 5000; // an export fades its last echo out
+        expect (std::equal (file.l.begin() + (int) start, file.l.begin() + (int) (start + n), card.heard.l.begin() + (int) at) && std::equal (file.r.begin() + (int) start, file.r.begin() + (int) (start + n), card.heard.r.begin() + (int) at), "blocks of " + juce::String (size) + ": off by " + juce::String (apart (file.l, start, card.heard.l, at, n)));
+        expectEquals (player.gaps(), 0);
+      }
+      beginTest ("Playing stops by itself after the end, and begins again at the start");
+      Player player; player.prepare (RATE, 256); player.open (std::make_shared<Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, .5) })) }))), { { "x", sound (.5, noise (9)) } });
+      Card card (player);
+      player.play(); card.begin(); card.run (1);
+      expect (player.playing());
+      expectWithinAbsoluteError (player.position(), 1.0, .05);
+      card.run (4);
+      expect (! player.playing());
+      player.play(); card.begin();
+      expectLessThan (player.position(), .1);
+    }
+
+    void loops() {
+      const auto p = song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 3), block ("y", .9, .3) })), track ("b", Json::array ({ block ("y", 1.4, .4, .1) })) }), { { "loop", { { "start", .5 }, { "end", 1.61 }, { "on", true } } } });
+      const SoundMap s { { "x", sound (3, noise (1)) }, { "y", sound (3, noise (2)) } };
+      RenderOptions o; o.from = .5; o.to = 1.61;
+      const auto once = whole (p, s, o);
+      beginTest ("A loop goes round without a gap");
+      Player player; player.prepare (RATE, 480); player.setLoop (true); player.open (std::make_shared<Project> (p), s); player.seek (.5); player.play();
+      Card card (player, 480);
+      const auto at = card.begin() - firstLoud (once.l);
+      card.run (6);
+      const auto length = (size_t) (std::llround (1.61 * RATE) - std::llround (.5 * RATE));
+      expectWithinAbsoluteError ((double) once.l.size(), (double) length, 1.0);
+      for (size_t round = 0; round < 5; round++) expectLessThan (apart (once.l, 0, card.heard.l, at + round * length, length - 1), 1e-6f, "round " + juce::String (round + 1));
+      const double place = player.position();
+      expect (place >= .5 && place <= 1.61);
+      beginTest ("Turning the loop off lets the song go on");
+      player.setLoop (false); card.run (1.8);
+      expectGreaterThan (player.position(), 1.7);
+      beginTest ("A very short loop, many times in one block");
+      const auto tiny = song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 3) })) }), { { "loop", { { "start", 1 }, { "end", 1.1 }, { "on", true } } } });
+      player.setLoop (true); player.prepare (RATE, 8192); player.open (std::make_shared<Project> (tiny), s); player.play();
+      Card big (player, 8192);
+      const auto first = big.begin();
+      big.run (2);
+      expectLessThan (apart (big.heard.l, first, big.heard.l, first + 4410 * 9, 4410 * 5), 1e-6f);
+    }
+
+    void moves() {
+      const auto p = std::make_shared<Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 20) })) })));
+      const SoundMap s { { "x", sound (20, sine (100)) } };
+      const float smooth = .5f * 2 * std::numbers::pi_v<float> * 100 / (float) RATE + .5f / 100; // a step of the tone, and of a fade that takes a hundred samples
+      Player player; player.prepare (RATE, 256); player.open (p, s);
+      Card card (player);
+      beginTest ("Stopping, jumping and changing the song do not click");
+      player.play(); card.begin(); card.run (.2);
+      player.stop(); card.run (.1);
+      expectEquals (card.heard.l.back(), 0.f);
+      const double stopped = player.position();
+      card.run (.1); expectEquals (player.position(), stopped);
+      expectWithinAbsoluteError (stopped, .2, .03);
+      player.play(); card.begin(); card.run (.1);
+      player.seek (10); card.run (.3);
+      expectWithinAbsoluteError (player.position(), 10.3, .05);
+      player.open (std::make_shared<Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 20) })), track ("b", Json::array ({ block ("x", 0, 20) })) }))), s);
+      card.run (.3);
+      expectWithinAbsoluteError (player.position(), 10.6, .08, "the song goes on where it was");
+      expectWithinAbsoluteError (juce::FloatVectorOperations::findMaximum (card.heard.l.data() + card.heard.l.size() - 4410, 4410), 1.f, .01f, "with the second track");
+      player.stop(); card.run (.1);
+      expectLessThan (step (card.heard.l), 2 * smooth);
+      beginTest ("Songs can be changed over and over while one plays");
+      player.play(); card.begin();
+      for (int i = 0; i < 200; i++) { player.open (p, s); if (i % 7 == 0) player.seek (i * .01); card.run (.004 * (i % 5)); }
+      card.run (.5);
+      expectWithinAbsoluteError (juce::FloatVectorOperations::findMaximum (card.heard.l.data() + card.heard.l.size() - 4410, 4410), .5f, .01f);
+    }
+
+    void disk() {
+      beginTest ("A long sound comes from the disk in time, and only a little of it stays in memory");
+      const auto p = song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 100) })), track ("b", Json::array ({ block ("x", 1, 60, 35.5) })) }));
+      const auto x = sound (100, noise (5));
+      expect (x->streamed);
+      Player player; player.prepare (RATE, 512); player.open (std::make_shared<Project> (p), { { "x", x } }); player.play();
+      Card card (player, 512);
+      const auto at = card.begin();
+      int most = 0;
+      for (int i = 0; i < 12; i++) { card.run (1, 12); int here = 0; for (int k = 0; k < x->count(); k++) here += x->at (k) != nullptr; most = std::max (most, here); }
+      expectEquals (player.gaps(), 0);
+      expectLessThan (most, 40); // of 68, at twelve times the speed
+      const auto n = noise (5);
+      float off = 0;
+      for (int64_t i = 200; i < 40000; i++) off = std::max (off, std::abs (card.heard.l[at + (size_t) i] - n (0, i + 1))); // the very first sample is silent, since the block fades in
+      expectLessThan (off, 1e-6f);
+      player.seek (70); card.run (2, 12);
+      expectEquals (player.gaps(), 0);
+      expectWithinAbsoluteError (player.position(), 72.0, .3);
+    }
+
+    void rates() {
+      beginTest ("Sounds are brought to another sample rate");
+      for (const auto& [from, to] : std::vector<std::pair<double, double>> { { 48000, 44100 }, { 44100, 48000 }, { 96000, 44100 }, { 22050, 44100 }, { 44100, 96000 }, { 192000, 44100 } }) {
+        const auto what = juce::String (from / 1000) + " to " + juce::String (to / 1000) + " kHz";
+        const double top = std::min (from, to) * .45;
+        for (const double hz : { 50.0, 997.0, top }) {
+          const auto s = atRate (std::make_unique<Made> (1, 1, sine (hz, .5f, from), from), to);
+          expectWithinAbsoluteError ((double) s->length, to, 1.0, what);
+          std::vector<float> x ((size_t) to);
+          float* const out[1] { x.data() };
+          s->read (out, 0, (int) to);
+          const auto want = sine (hz, .5f, to);
+          double off = 0;
+          for (int64_t i = (int64_t) (to * .1); i < (int64_t) (to * .9); i++) off = std::max (off, (double) std::abs (x[(size_t) i] - want (0, i)));
+          expectLessThan (off, 5e-5, what + " at " + juce::String (hz) + " Hz");
+        }
+        if (to < from) { // nothing of what is too high for the new rate may come back as another tone
+          const auto s = atRate (std::make_unique<Made> (1, 1, sine (to * .56, .5f, from), from), to);
+          std::vector<float> x ((size_t) to);
+          float* const out[1] { x.data() };
+          s->read (out, 0, (int) to);
+          float most = 0;
+          for (size_t i = (size_t) (to * .1); i < (size_t) (to * .9); i++) most = std::max (most, std::abs (x[i]));
+          expectLessThan (most, 5e-5f, what);
+        }
+      }
+      const auto reading = atRate (std::make_unique<Made> (2, 2, noise (3), 48000), 44100);
+      std::vector<float> a (20000), b (20000), c (20000), d (20000);
+      float* const all[2] { a.data(), b.data() };
+      reading->read (all, 1000, 20000);
+      for (int at = 0; at < 20000; at += 777) { float* const some[2] { c.data() + at, d.data() + at }; reading->read (some, 1000 + at, std::min (777, 20000 - at)); }
+      expect (a == c && b == d, "in parts it is the same as at once");
+    }
+
+    /* One second of a tone that rises from 200 Hz to 6 kHz, the right side half as loud. Made with ffmpeg 6 from such a WAV:
+         tagged.mp3  -c:a libmp3lame -b:a 128k                 says how much silence its encoder added
+         bare.mp3    the same with -write_xing 0               does not, so the sound comes later, in Chrome as well
+         varied.mp3  -c:a libmp3lame -write_xing 0 -q:a 4      frames of different sizes
+         low.mp3     -c:a libmp3lame -ar 22050 -b:a 64k
+         chirp.*     -c:a libvorbis -q:a 4, flac, libopus -b:a 96k, aac -b:a 128k */
+    void packed() {
+      const juce::File folder (DAW_SOUNDS);
+      const auto tone = [] (int64_t i) { const double t = (double) i / RATE; return i < 0 || t >= 1 ? 0.f : .5f * (float) std::sin (2 * std::numbers::pi * (200 * t + 2900 * t * t)); };
+      struct Case { const char* name; int64_t length; int late; float most; };
+      std::vector<Case> cases { { "tagged.mp3", 44100, 0, .1f }, { "bare.mp3", 46080, 1105, .1f }, { "varied.mp3", 46080, 1105, .1f }, { "low.mp3", 44100, 0, .1f }, { "chirp.ogg", 44100, 0, .1f }, { "chirp.flac", 44100, 0, 2e-5f }, { "chirp.opus", 44100, 0, .1f } };
+     #if JUCE_MAC || JUCE_WINDOWS
+      cases.push_back ({ "chirp.m4a", 44100, 0, .1f });
+     #endif
+      const auto temporary = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("daw-test", {}, false);
+      for (const auto& k : cases) {
+        beginTest (juce::String ("Reads ") + k.name + " as Chrome does");
+        try {
+          const auto s = atRate (openFile (folder.getChildFile (k.name), { false, temporary }), RATE);
+          expectEquals (s->sides, 2);
+          expectWithinAbsoluteError ((double) s->length, (double) k.length, 1.0);
+          std::vector<float> l (46080), r (46080);
+          float* const out[2] { l.data(), r.data() };
+          s->read (out, 0, 46080);
+          // the place where it fits best
+          std::pair<double, int> best { 1e9, 0 };
+          for (int late = -2400; late <= 2400; late++) { double off = 0; for (int i = 5000; i < 5400; i++) off += std::abs (l[(size_t) (i + late)] - tone (i)); best = std::min (best, { off, late }); }
+          expectEquals (best.second, k.late);
+          float off = 0, sides = 0;
+          for (int i = 3000; i < 30000; i++) { off = std::max (off, std::abs (l[(size_t) (i + k.late)] - tone (i))); sides = std::max (sides, std::abs (r[(size_t) i] - l[(size_t) i] / 2)); }
+          expectLessThan (off, k.most); expectLessThan (sides, k.most);
+        } catch (const std::exception& e) { expect (false, e.what()); }
+      }
+      temporary.deleteRecursively();
+    }
+
+    void writing() {
+      const auto temporary = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("daw-test", {}, false);
+      temporary.createDirectory();
+      const auto n = noise (4);
+      std::vector<float> l (3000), r (3000);
+      for (int i = 0; i < 3000; i++) { l[(size_t) i] = n (0, i) * 6; r[(size_t) i] = i < 1000 ? 0 : n (1, i); } // the left goes over full scale
+      for (const int bits : { 16, 24, 32 }) {
+        beginTest ("Writes WAV files with " + juce::String (bits) + " bits");
+        const auto f = temporary.getChildFile (juce::String (bits) + ".wav");
+        { WavWriter w (f, 48000, bits); w.write (l.data(), r.data(), 1000); w.write (l.data() + 1000, r.data() + 1000, 2000); w.close(); }
+        expectEquals (f.getSize(), (juce::int64) (44 + 3000 * 2 * bits / 8));
+        const auto s = openFile (f, {});
+        expectEquals (s->length, (int64_t) 3000); expectEquals (s->rate, 48000.0); expectEquals (s->sides, 2);
+        std::vector<float> a (3000), b (3000);
+        float* const out[2] { a.data(), b.data() };
+        s->read (out, 0, 3000);
+        float off = 0, quiet = 0;
+        for (size_t i = 0; i < 3000; i++) { off = std::max ({ off, std::abs (a[i] - (bits == 32 ? l[i] : std::clamp (l[i], -1.f, 1.f))), std::abs (b[i] - r[i]) }); if (i < 1000) quiet = std::max (quiet, std::abs (b[i])); }
+        expectLessOrEqual (off, bits == 32 ? 0.f : bits == 24 ? 1.5f / 8388608 : 2.f / 32768);
+        expectEquals (quiet, 0.f, "silence stays silent");
+      }
+      temporary.deleteRecursively();
+    }
+
+    void saving() {
+      const auto temporary = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("daw-test", {}, false);
+      const auto folder = temporary.getChildFile ("Made up");
+      folder.getChildFile ("Audio").createDirectory();
+      const auto accented = juce::String::fromUTF8 ("Caf\xc3\xa9 1.wav"), apartName = juce::String::fromUTF8 ("Cafe\xcc\x81 1.wav");
+      { const std::vector<float> x (500, .25f); WavWriter w (folder.getChildFile ("Audio").getChildFile (apartName), RATE, 24); w.write (x.data(), x.data(), 500); w.close(); }
+      Json p { { "version", 24 }, { "name", "Made up" }, { "volume", .5 }, { "bpm", 91.5 }, { "channels", Json::array ({ track ("a", Json::array ({ block ("x", 0, .01), block ("gone", 1, 1) }), { { "later", "something that only a newer version knows" }, { "sources", { { "synth", { { "cutoff", 1234.5 } } } } } }) }) }, { "master", { { "effects", Json::array() } } }, { "stage", { 1, 2, 3 } } };
+      const Json index { { "app", "Homemade DAW" }, { "format", 1 }, { "name", "Made up" }, { "saved", "2026-01-01T00:00:00.000Z" }, { "files", Json::array ({ { { "id", "x" }, { "name", accented.toStdString() }, { "file", accented.toStdString() } }, { { "id", "gone" }, { "name", "gone.wav" }, { "missing", true } } }) }, { "project", p } };
+      const auto text = index.dump();
+      folder.getChildFile ("project.json").replaceWithData (text.data(), text.size());
+
+      beginTest ("Finds sounds whose names are written another way");
+      expect (decomposed (accented) == decomposed (apartName) && decomposed (accented) != decomposed ("Cafe 1.wav"));
+      ProjectFile file (folder);
+      const auto sounds = file.sounds (RATE);
+      expectEquals ((int) sounds.size(), 1);
+      expect (file.lost == std::vector<std::string> { "gone.wav" });
+
+      beginTest ("Saves a project with everything in it, also what it does not know");
+      const auto to = temporary.getChildFile (juce::String::fromUTF8 ("Another n\xc3\xa4me"));
+      file.saveTo (to);
+      ProjectFile again (to);
+      expect (again.project.name == to.getFileName().toStdString());
+      auto a = file.index, b = again.index;
+      for (auto* j : { &a, &b }) { j->erase ("saved"); j->erase ("name"); (*j)["project"].erase ("name"); }
+      expect (a == b && a.dump() == b.dump(), "nothing changed but the name and the time");
+      expectEquals ((int) again.sounds (RATE).size(), 1);
+      expectEquals (to.getChildFile ("Audio").getNumberOfChildFiles (juce::File::findFiles), 1);
+      again.saveTo (to); // over itself
+      expectEquals ((int) ProjectFile (to).sounds (RATE).size(), 1);
+
+      beginTest ("Opens zips, with or without a folder in them");
+      for (const juce::String top : { "", "Made up/" }) {
+        juce::ZipFile::Builder zip;
+        zip.addEntry (std::make_unique<juce::MemoryInputStream> ("x", 1, true), 5, "__MACOSX/" + top + "project.json", juce::Time());
+        zip.addFile (folder.getChildFile ("project.json"), 9, top + "project.json");
+        zip.addFile (folder.getChildFile ("Audio").getChildFile (apartName), 0, top + "Audio/" + apartName);
+        const auto f = temporary.getChildFile (top.isEmpty() ? "flat.zip" : "folder.zip");
+        { juce::FileOutputStream out (f); zip.writeToStream (out, nullptr); }
+        ProjectFile z (f);
+        expect (z.project.name == "Made up");
+        expectEquals ((int) z.sounds (RATE).size(), 1);
+      }
+      temporary.deleteRecursively();
+    }
+
+    void broken() {
+      beginTest ("Says what is wrong with a file instead of falling over");
+      const auto temporary = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("daw-test", {}, false);
+      temporary.createDirectory();
+      const auto refused = [&] (const juce::String& what, const juce::File& f) { try { ProjectFile p (f); expect (false, what + " was opened"); } catch (const std::runtime_error& e) { expect (juce::String (e.what()).endsWithChar ('.'), e.what()); } };
+      refused ("nothing", temporary.getChildFile ("none"));
+      refused ("an empty folder", temporary);
+      const auto f = temporary.getChildFile ("a.zip");
+      f.replaceWithText ("not a zip"); refused ("text", f);
+      { juce::ZipFile::Builder zip; zip.addEntry (std::make_unique<juce::MemoryInputStream> ("x", 1, true), 5, "readme.txt", juce::Time()); f.deleteFile(); juce::FileOutputStream out (f); zip.writeToStream (out, nullptr); }
+      refused ("a zip of something else", f);
+      const auto index = temporary.getChildFile ("project.json");
+      for (const char* text : { "", "{", "[]", "{\"app\":\"Homemade DAW\"}", "{\"app\":\"Homemade DAW\",\"files\":[],\"project\":5}", "{\"app\":\"Homemade DAW\",\"format\":2,\"files\":[],\"project\":{\"channels\":[]}}", "{\"app\":\"Other\",\"files\":[],\"project\":{\"channels\":[]}}" }) { index.replaceWithText (text); refused (text, temporary); }
+
+      beginTest ("Mends a project with impossible values in it");
+      const auto p = song (Json::array ({ track ("a", Json::array ({ block ("x", -5, 2), block ("x", 1, -1), { { "kind", "audio" } }, 7, block ("x", 0, 1) }), { { "to", "nowhere" }, { "strip", { { "volume", 1e9 }, { "left", "far" } } }, { "sends", Json::array ({ 3, { { "to", "nobody" } } }) } }), 5, track ("b", Json::array(), { { "kind", "bus" }, { "to", "c" } }), track ("c", Json::array(), { { "kind", "bus" }, { "to", "b" } }) }));
+      const auto out = whole (p, { { "x", sound (1, noise (1)) } });
+      for (float x : out.l) if (! std::isfinite (x) || std::abs (x) > 100) { expect (false, "it comes out as " + juce::String (x)); break; }
+      expectGreaterThan ((int) out.l.size(), 40000);
+
+      beginTest ("A sound that ends in the middle of its file is played as far as it goes");
+      const auto wav = temporary.getChildFile ("cut.wav");
+      { const std::vector<float> x (44100, .5f); WavWriter w (wav, RATE, 24); w.write (x.data(), x.data(), 44100); w.close(); }
+      juce::MemoryBlock bytes; wav.loadFileAsData (bytes); bytes.setSize (100000); wav.replaceWithData (bytes.getData(), bytes.getSize());
+      try { const auto s = openFile (wav, {}); std::vector<float> a (44100), b (44100); float* const to[2] { a.data(), b.data() }; s->read (to, 0, 44100); expectWithinAbsoluteError (a[10000], .5f, 1e-4f); expectEquals (a[30000], 0.f); }
+      catch (const std::exception& e) { expect (false, e.what()); }
+      temporary.deleteRecursively();
+    }
+  };
+  EngineTests engineTests;
+}

@@ -1,0 +1,69 @@
+cmake_minimum_required(VERSION 3.22)
+
+# Read before `project`: Monterey is the oldest macOS, and a build for others runs on Intel and Apple processors.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "The oldest macOS")
+project(HomemadeDAW VERSION 0.2.0 LANGUAGES C CXX)
+if(APPLE)
+  enable_language(OBJC OBJCXX)
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Release or Debug" FORCE)
+endif()
+
+option(DAW_APP "Build the app, and not only the engine and daw-render" ON)
+option(DAW_STRICT "Stop at every warning in our own code" OFF)
+
+# ---------- what is not ours. Both are downloaded, and stay out of the repository.
+# To use a copy that is already there: -DFETCHCONTENT_SOURCE_DIR_JUCE=/path/to/JUCE
+include(FetchContent)
+FetchContent_Declare(JUCE URL https://github.com/juce-framework/JUCE/archive/ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a.tar.gz) # 9.0.7
+FetchContent_Declare(json URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
+FetchContent_MakeAvailable(JUCE json)
+
+# JUCE once, for everything below. See "A note about creating static libraries" in its CMake guide.
+add_library(daw_juce STATIC)
+target_link_libraries(daw_juce
+  PRIVATE juce::juce_audio_basics juce::juce_audio_formats juce::juce_core
+    $<$<BOOL:${DAW_APP}>:juce::juce_audio_devices> $<$<BOOL:${DAW_APP}>:juce::juce_audio_utils> $<$<BOOL:${DAW_APP}>:juce::juce_gui_basics> $<$<BOOL:${DAW_APP}>:juce::juce_opengl>
+  PUBLIC juce::juce_recommended_config_flags)
+target_compile_definitions(daw_juce
+  PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_CDREADER=0 JUCE_USE_CDBURNER=0 JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=1 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_USE_OPUS=1
+    JUCE_STANDALONE_APPLICATION=1 JUCE_REPORT_APP_USAGE=0 JUCE_STRICT_REFCOUNTEDPOINTER=1 JUCE_VST3_CAN_REPLACE_VST2=0
+  INTERFACE $<TARGET_PROPERTY:daw_juce,COMPILE_DEFINITIONS>)
+target_include_directories(daw_juce SYSTEM INTERFACE $<TARGET_PROPERTY:daw_juce,INCLUDE_DIRECTORIES>)
+set_target_properties(daw_juce PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# For our own code.
+add_library(daw_warnings INTERFACE)
+if(MSVC)
+  target_compile_options(daw_warnings INTERFACE /utf-8 /W4 $<$<BOOL:${DAW_STRICT}>:/WX>)
+else()
+  target_compile_options(daw_warnings INTERFACE -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion $<$<BOOL:${DAW_STRICT}>:-Werror>)
+endif()
+
+# ---------- the engine
+add_library(daw_engine STATIC
+  engine/Automation.cpp engine/Crew.cpp engine/Curve.cpp engine/Graph.cpp engine/Names.cpp engine/Player.cpp
+  engine/Project.cpp engine/ProjectFile.cpp engine/Render.cpp engine/Route.cpp engine/Sounds.cpp)
+target_link_libraries(daw_engine PUBLIC daw_juce nlohmann_json::nlohmann_json PRIVATE daw_warnings)
+
+add_executable(daw-render cli/main.cpp)
+target_link_libraries(daw-render PRIVATE daw_engine daw_warnings)
+
+# ---------- the app
+if(DAW_APP)
+  add_subdirectory(app)
+endif()
+
+# ---------- tests. Those that compare with Chrome need `node reference/record.js engine` first
+enable_testing()
+add_executable(daw-tests tests/main.cpp tests/EngineTests.cpp tests/ReferenceTests.cpp)
+target_link_libraries(daw-tests PRIVATE daw_engine daw_warnings)
+target_compile_definitions(daw-tests PRIVATE DAW_REFERENCE="${CMAKE_CURRENT_SOURCE_DIR}/reference/out" DAW_SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/../shared/sounds")
+add_test(NAME engine COMMAND daw-tests engine)
+add_test(NAME reference COMMAND daw-tests reference)

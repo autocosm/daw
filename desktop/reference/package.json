@@ -1,0 +1,7 @@
+{
+  "name": "daw-reference",
+  "private": true,
+  "description": "Renders references for the desktop version in Chrome",
+  "scripts": {"record": "node record.js"},
+  "dependencies": {"playwright": "1.63.0"}
+}
