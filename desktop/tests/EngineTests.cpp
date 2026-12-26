@@ -68,7 +68,7 @@ namespace {
     EngineTests() : juce::UnitTest ("Engine", "engine") {}
 
     void runTest() override {
-      cores(); live(); loops(); moves(); disk(); rates(); packed(); writing(); saving(); broken();
+      cores(); live(); loops(); moves(); disk(); rates(); packed(); writing(); saving(); older(); broken();
     }
 
   private:
@@ -90,8 +90,9 @@ namespace {
         { "sends", Json::array ({ { { "to", "b4" }, { "level", -10 }, { "pre", i % 2 == 0 } } }) },
         { "effects", i % 5 ? Json::array() : Json::array ({ { { "id", "e" }, { "type", "eq" }, { "on", true }, { "params", { { "linear", "low" }, { "bands", Json::array() } } } } }) },
         { "lanes", Json::array ({ { { "id", "volume" }, { "points", { { 0, -20 }, { .7, 0 }, { 1.2, -30 } } } }, { { "id", "left" }, { "points", { { .1, -1 }, { .9, 1 } } } } }) } }));
-      for (int i = 0; i < 5; i++) channels.push_back (track ("b" + std::to_string (i), Json::array(), { { "kind", "bus" }, { "to", i < 3 ? "b3" : "" } }));
-      return song (std::move (channels));
+      Json buses = Json::array();
+      for (int i = 0; i < 5; i++) buses.push_back (track ("b" + std::to_string (i), Json::array(), { { "to", i < 3 ? "b3" : "" } }));
+      return song (std::move (channels), { { "buses", std::move (buses) } });
     }
 
     void cores() {
@@ -211,9 +212,13 @@ namespace {
       float off = 0;
       for (int64_t i = 200; i < 40000; i++) off = std::max (off, std::abs (card.heard.l[at + (size_t) i] - n (0, i + 1))); // the very first sample is silent, since the block fades in
       expectLessThan (off, 1e-6f);
-      player.seek (70); card.run (2, 12);
+      player.seek (70);
+      for (int i = 0; i < 2000 && player.position() <= 70; i++) { card.run (512 / RATE); juce::Thread::sleep (1); } // until the disk is there
+      const double place = player.position();
+      expectWithinAbsoluteError (place, 70.0, .1);
+      card.run (2, 12);
       expectEquals (player.gaps(), 0);
-      expectWithinAbsoluteError (player.position(), 72.0, .3);
+      expectWithinAbsoluteError (player.position(), place + 2, .05);
     }
 
     void rates() {
@@ -257,7 +262,7 @@ namespace {
          low.mp3     -c:a libmp3lame -ar 22050 -b:a 64k
          chirp.*     -c:a libvorbis -q:a 4, flac, libopus -b:a 96k, aac -b:a 128k */
     void packed() {
-      const juce::File folder (DAW_SOUNDS);
+      const juce::File folder (juce::SystemStats::getEnvironmentVariable ("DAW_SOUNDS", DAW_SOUNDS));
       const auto tone = [] (int64_t i) { const double t = (double) i / RATE; return i < 0 || t >= 1 ? 0.f : .5f * (float) std::sin (2 * std::numbers::pi * (200 * t + 2900 * t * t)); };
       struct Case { const char* name; int64_t length; int late; float most; };
       std::vector<Case> cases { { "tagged.mp3", 44100, 0, .1f }, { "bare.mp3", 46080, 1105, .1f }, { "varied.mp3", 46080, 1105, .1f }, { "low.mp3", 44100, 0, .1f }, { "chirp.ogg", 44100, 0, .1f }, { "chirp.flac", 44100, 0, 2e-5f }, { "chirp.opus", 44100, 0, .1f } };
@@ -356,6 +361,26 @@ namespace {
       temporary.deleteRecursively();
     }
 
+    void older() {
+      beginTest ("Opens projects from before there were buses, lanes, sends, colors and fades");
+      /* What versions 1 to 5 of the Chrome version wrote: a strip with less in it or none, no effects, and nothing about the rest. */
+      const auto old = [] (int version, Json strip) {
+        Json c { { "id", "a" }, { "name", "a" }, { "type", "audio" }, { "clips", Json::array ({ { { "id", "k" }, { "kind", "audio" }, { "fileId", "x" }, { "start", 0 }, { "offset", 0 }, { "length", 1 } } }) }, { "sources", { { "audio", { { "params", { { "level", .5 } } } } } } } };
+        if (! strip.is_null()) c["strip"] = std::move (strip);
+        return Project::from ({ { "version", version }, { "bpm", 90 }, { "channels", Json::array ({ c }) } });
+      };
+      const SoundMap sounds { { "x", sound (1, sine (100)) } };
+      const auto at = [] (const Sides& s) { return std::pair (s.l[10000], s.r[10000]); };
+      const auto a = at (whole (old (1, nullptr), sounds)), b = at (whole (old (2, { { "volume", -6 }, { "pan", 0 }, { "spread", 1 } }), sounds)), c = at (whole (old (2, { { "volume", 0 }, { "pan", 0 }, { "spread", 0 } }), sounds));
+      const float x = .8f * .5f * .5f * std::sin (2 * 3.14159265f * 100 * 10000 / 44100);
+      expectWithinAbsoluteError (a.first, x, 1e-5f, "without a strip"); expectEquals (a.first, a.second);
+      expectWithinAbsoluteError (b.first, x * .50119f, 1e-5f, "at -6 dB"); expectWithinAbsoluteError (b.second, x * .50119f, 1e-5f);
+      expectWithinAbsoluteError (c.first, c.second, 1e-6f, "with no spread, which is mono"); expect (std::abs (c.first) > .05f);
+      const auto p = old (3, { { "volume", 0 }, { "left", -1 }, { "right", 1 } });
+      expectEquals ((int) p.meter.size(), 1); expectEquals (p.meter[0].beats, 4); expectEquals (p.channels[0].blocks[0].fadeIn, 0.0); expectEquals (p.volume, .8); // the fader as it was then
+      try { Project::from ({ { "version", 25 }, { "channels", Json::array() } }); expect (false, "a project of a newer version was opened"); } catch (const std::runtime_error&) {}
+    }
+
     void broken() {
       beginTest ("Says what is wrong with a file instead of falling over");
       const auto temporary = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("daw-test", {}, false);
@@ -371,7 +396,7 @@ namespace {
       for (const char* text : { "", "{", "[]", "{\"app\":\"Homemade DAW\"}", "{\"app\":\"Homemade DAW\",\"files\":[],\"project\":5}", "{\"app\":\"Homemade DAW\",\"format\":2,\"files\":[],\"project\":{\"channels\":[]}}", "{\"app\":\"Other\",\"files\":[],\"project\":{\"channels\":[]}}" }) { index.replaceWithText (text); refused (text, temporary); }
 
       beginTest ("Mends a project with impossible values in it");
-      const auto p = song (Json::array ({ track ("a", Json::array ({ block ("x", -5, 2), block ("x", 1, -1), { { "kind", "audio" } }, 7, block ("x", 0, 1) }), { { "to", "nowhere" }, { "strip", { { "volume", 1e9 }, { "left", "far" } } }, { "sends", Json::array ({ 3, { { "to", "nobody" } } }) } }), 5, track ("b", Json::array(), { { "kind", "bus" }, { "to", "c" } }), track ("c", Json::array(), { { "kind", "bus" }, { "to", "b" } }) }));
+      const auto p = song (Json::array ({ track ("a", Json::array ({ block ("x", -5, 2), block ("x", 1, -1), { { "kind", "audio" } }, 7, block ("x", 0, 1) }), { { "to", "nowhere" }, { "strip", { { "volume", 1e9 }, { "left", "far" } } }, { "sends", Json::array ({ 3, { { "to", "nobody" } } }) } }), 5 }), { { "buses", Json::array ({ track ("b", Json::array(), { { "to", "c" } }), track ("c", Json::array(), { { "to", "b" } }) }) } });
       const auto out = whole (p, { { "x", sound (1, noise (1)) } });
       for (float x : out.l) if (! std::isfinite (x) || std::abs (x) > 100) { expect (false, "it comes out as " + juce::String (x)); break; }
       expectGreaterThan ((int) out.l.size(), 40000);

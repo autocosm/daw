@@ -14,6 +14,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Release or Debug" FORCE)
 endif()
 
+# So that nothing has to be installed first on Windows.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 option(DAW_APP "Build the app, and not only the engine and daw-render" ON)
 option(DAW_STRICT "Stop at every warning in our own code" OFF)
 
@@ -32,7 +35,7 @@ target_link_libraries(daw_juce
     $<$<BOOL:${DAW_APP}>:juce::juce_audio_devices> $<$<BOOL:${DAW_APP}>:juce::juce_audio_utils> $<$<BOOL:${DAW_APP}>:juce::juce_gui_basics> $<$<BOOL:${DAW_APP}>:juce::juce_opengl>
   PUBLIC juce::juce_recommended_config_flags)
 target_compile_definitions(daw_juce
-  PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_CDREADER=0 JUCE_USE_CDBURNER=0 JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=1 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_USE_OPUS=1
+  PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_CDREADER=0 JUCE_USE_CDBURNER=0 JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=1 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_USE_OPUS=1 $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
     JUCE_STANDALONE_APPLICATION=1 JUCE_REPORT_APP_USAGE=0 JUCE_STRICT_REFCOUNTEDPOINTER=1 JUCE_VST3_CAN_REPLACE_VST2=0
   INTERFACE $<TARGET_PROPERTY:daw_juce,COMPILE_DEFINITIONS>)
 target_include_directories(daw_juce SYSTEM INTERFACE $<TARGET_PROPERTY:daw_juce,INCLUDE_DIRECTORIES>)

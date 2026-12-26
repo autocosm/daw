@@ -1,0 +1,133 @@
+# Builds the desktop version for all three systems, and compares its engine with the Chrome version. See desktop/README.md.
+name: Desktop
+
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'shared/**', '.github/workflows/desktop.yml']
+  pull_request:
+    paths: ['desktop/**', 'shared/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  references:
+    name: Render with Chrome
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm install --no-audit --no-fund
+        working-directory: desktop/reference
+      - run: npx playwright install --with-deps chromium-headless-shell
+        working-directory: desktop/reference
+      - run: node desktop/reference/record.js engine
+      - uses: actions/upload-artifact@v7
+        with: { name: references, path: desktop/reference/out/engine, retention-days: 7, compression-level: 1, if-no-files-found: error }
+
+  build:
+    name: ${{ matrix.name }}
+    needs: references
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac, on: macos-26, generator: Ninja, options: '-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"' }
+          - { name: Windows, on: windows-2025, generator: '', options: '-A x64' }
+          - { name: Linux, on: ubuntu-24.04, generator: Ninja, options: '' }
+    env:
+      DAW_REFERENCE: ${{ github.workspace }}/references
+      OUT: ${{ github.workspace }}/out
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: references, path: references/engine }
+
+      - name: Choose Xcode 26
+        if: runner.os == 'macOS'
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app && xcodebuild -version && (command -v ninja || brew install ninja)
+      - name: Install what JUCE needs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ninja-build xvfb jackd2 libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev libgl1-mesa-dev
+
+      - name: Configure
+        run: cmake -S desktop -B build ${{ matrix.generator && format('-G {0}', matrix.generator) }} ${{ matrix.options }} -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Collect
+        run: |
+          mkdir -p out/app out/check
+          case "$RUNNER_OS" in
+            macOS)
+              app="build/app/daw-app_artefacts/Release/Homemade DAW Test.app"
+              lipo -archs "$app/Contents/MacOS/Homemade DAW Test"
+              codesign --force --deep --sign - "$app" && codesign --verify --deep --strict "$app"
+              mkdir tools && cp build/daw-render build/daw-tests tools/
+              ditto -c -k --keepParent "$app" "out/app/Homemade DAW Test, Mac.zip" ;;
+            Windows)
+              cp "build/app/daw-app_artefacts/Release/Homemade DAW Test.exe" out/app/
+              mkdir tools && cp build/Release/daw-render.exe build/Release/daw-tests.exe tools/ ;;
+            Linux)
+              cp "build/app/daw-app_artefacts/Release/Homemade DAW Test" out/app/
+              mkdir tools && cp build/daw-render build/daw-tests tools/ ;;
+          esac
+      - uses: actions/upload-artifact@v7
+        with: { name: 'Homemade DAW Test, ${{ matrix.name }}', path: out/app, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { name: 'tools, ${{ matrix.name }}', path: tools, retention-days: 7, if-no-files-found: error }
+
+      - name: Test the engine
+        run: tools/daw-tests engine
+      - name: Compare with Chrome
+        run: tools/daw-tests reference
+      - name: Have the app try itself
+        run: |
+          case "$RUNNER_OS" in
+            macOS) "build/app/daw-app_artefacts/Release/Homemade DAW Test.app/Contents/MacOS/Homemade DAW Test" --check "$OUT/check" ;;
+            Windows) "out/app/Homemade DAW Test.exe" --check "$OUT/check" ;;
+            Linux) # with a pretended sound card, whose output is wired to its input as soon as the app has opened both
+              jackd -r -d dummy -r 48000 -p 256 > /dev/null 2>&1 &
+              (for _ in {1..200}; do sleep .1; jack_connect JUCEJack:out_1 JUCEJack:in_1 && jack_connect JUCEJack:out_2 JUCEJack:in_2 && break; done) > /dev/null 2>&1 &
+              xvfb-run -a "out/app/Homemade DAW Test" --check "$OUT/check" --wired ;;
+          esac
+        timeout-minutes: 3
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'check, ${{ matrix.name }}', path: 'out/check/*.*', retention-days: 14 }
+
+  intel:
+    # The same build on the other kind of Mac.
+    name: Mac with an Intel processor
+    needs: build
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    env:
+      DAW_REFERENCE: ${{ github.workspace }}/references
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: references, path: references/engine }
+      - uses: actions/download-artifact@v8
+        with: { name: 'tools, Mac', path: tools }
+      - uses: actions/download-artifact@v8
+        with: { name: 'Homemade DAW Test, Mac', path: app }
+      - run: chmod +x tools/* && tools/daw-tests engine
+      - run: tools/daw-tests reference
+      - run: ditto -x -k app/*.zip app && "app/Homemade DAW Test.app/Contents/MacOS/Homemade DAW Test" --check "$PWD/check"
+        timeout-minutes: 3
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'check, Mac with an Intel processor', path: 'check/*.*', retention-days: 14 }
