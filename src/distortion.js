@@ -116,8 +116,8 @@
       super(ctx);
       const gain = v => { const g = ctx.createGain(); g.gain.value = g.gain.aimed = v; return g; }, wait = n => { const d = ctx.createDelay(.05); d.delayTime.value = n / ctx.sampleRate; return d; };
       const filter = (type, freq, q, db) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = f.frequency.aimed = freq; f.Q.value = f.Q.aimed = q; f.gain.value = f.gain.aimed = db ?? 0; return f; };
-      const bend = () => { const w = ctx.createWaveShaper(); w.oversample = '4x'; return w; }, row = list => list.reduce((a, b) => (a.connect(b), b));
-      // before the bend
+      const bend = () => { const w = DAW.stereo(ctx.createWaveShaper()); w.oversample = '4x'; return w; }, row = list => list.reduce((a, b) => (a.connect(b), b));
+      // before the bend. Both bends stay stereo: the browser starts them anew when a stereo sound ends, and with Lean that is a click
       this.tights = [filter('highpass', 40, FLAT), filter('highpass', 10, FLAT)];
       this.shelf = filter('lowshelf', 200, 0); this.focus = filter('peaking', 900, .8); this.air = filter('lowpass', 11000, FLAT);
       this.gain1 = gain(1 / REACH); this.bend1 = bend();
