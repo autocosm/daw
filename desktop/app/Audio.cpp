@@ -14,13 +14,10 @@ Audio::Audio (juce::PropertiesFile* p) : settings (p) {
   devices.addAudioCallback (this);
   devices.addMidiInputDeviceCallback ({}, this);
   keys.addListener (&collector);
-  findMidi();
-  watch = juce::MidiDeviceListConnection::make ([this] { findMidi(); });
 }
 Audio::~Audio() {
-  watch.reset();
+  deafen();
   keys.removeListener (&collector);
-  devices.removeMidiInputDeviceCallback ({}, this);
   devices.removeAudioCallback (this);
   devices.closeAudioDevice();
   if (recording()) stopRecording();
@@ -31,6 +28,8 @@ juce::String Audio::open() {
   const auto saved = settings ? settings->getXmlValue ("card") : nullptr;
   if (saved) saved->removeAttribute ("audioInputDeviceName"); // see openInput
   const auto problem = devices.initialise (0, 2, saved.get(), true);
+  findMidi();
+  watch = juce::MidiDeviceListConnection::make ([this] { findMidi(); });
   return problem;
 }
 juce::String Audio::use (const juce::AudioDeviceManager::AudioDeviceSetup& s) {
@@ -243,6 +242,8 @@ void Audio::timerCallback() {
 }
 
 // ---------- notes
+void Audio::deafen() { watch.reset(); devices.removeMidiInputDeviceCallback ({}, this); }
+double Audio::late() const { auto* d = devices.getCurrentAudioDevice(); return d && d->getCurrentSampleRate() > 0 ? d->getOutputLatencyInSamples() / d->getCurrentSampleRate() : 0; }
 void Audio::findMidi() {
   juce::StringArray names;
   for (const auto& d : juce::MidiInput::getAvailableDevices()) {
@@ -253,6 +254,7 @@ void Audio::findMidi() {
 }
 void Audio::handleIncomingMidiMessage (juce::MidiInput* from, const juce::MidiMessage& m) {
   if (m.isActiveSense() || m.isMidiClock()) return;
+  if (played) played (from ? from->getIdentifier().toStdString() : std::string(), m, (int64_t) std::llround (m.getTimeStamp() * (double) juce::Time::getHighResolutionTicksPerSecond()));
   keys.processNextMidiEvent (m); // which also hands notes to the collector
   const auto name = [&] { return juce::MidiMessage::getMidiNoteName (m.getNoteNumber(), true, true, 4); };
   const auto channel = juce::String (m.getChannel());

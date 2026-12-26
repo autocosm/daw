@@ -556,7 +556,7 @@ std::optional<Tools::Act> Tools::pencilAct (const Track& track, Hit hit, double 
     [this, put, t0] (const juce::MouseEvent& m, double t) { const double a = snap (t0, m), b = snap (t, m); put (std::min (a, b), std::max (a, b)); },
     [this, put, t0, id] (const juce::MouseEvent&, double, bool dragged) {
       if (! dragged) { const auto bars = host.desk().song().bars(); const auto w = bars.where (t0); put (w.start, w.start + w.span->len); }
-      if (find (id)) { host.desk().end(); host.say ("Made an empty block."); }
+      if (find (id)) { host.desk().end(); host.say ("Made an empty block. Double-click it to write notes, or record into it."); }
     } };
 }
 

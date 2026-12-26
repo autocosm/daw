@@ -63,7 +63,38 @@ namespace {
       if (! text) { finish ("A block cannot be renamed."); return; }
       text->setText ("Low end");
       text->onReturnKey();
-      until ("A block was not renamed.", 10, [&d, id] { return d.song().find (id)->clip->name == "Low end"; }, [this, &d] { d.undo(); bring(); });
+      until ("A block was not renamed.", 10, [&d, id] { return d.song().find (id)->clip->name == "Low end"; }, [this, &d] { d.undo(); notes(); });
+    }
+    void notes() {
+      if (const auto wrong = tryNotes (shell, [this] (const String& n) { picture ("Notes, " + n); }); wrong.isNotEmpty()) { finish (wrong); return; }
+      told.add ("Notes were drawn, moved, copied and deleted, and all of it undone.");
+      if (card) record(); else bring();
+    }
+    /* Plays two notes on the piano while it records. */
+    void record() {
+      auto& d = shell.desk();
+      const auto before = std::ranges::find_if (d.song().tracks, [] (const auto& t) { return t->name == "Piano"; })->get()->clips.size();
+      d.seek (1);
+      shell.record();
+      if (! shell.take().on()) { finish ("It does not record."); return; }
+      until ("It does not play while it records.", 20, [&d] { return d.player.position() > 1.5; }, [this, &d, before] {
+        shell.touch().press ("check", 60, 100); shell.touch().press ("check too", 64, 80);
+        until ("It stopped while it recorded.", 20, [&d] { return d.player.position() > 2; }, [this, &d, before] {
+          shell.touch().release ("check");
+          until ("It stopped while it recorded.", 20, [&d] { return d.player.position() > 2.4; }, [this, &d, before] {
+            picture ("Notes, recording");
+            shell.record();
+            const auto* t = d.current();
+            if (shell.take().on() || t->clips.size() != before + 1) { finish ("Nothing was recorded."); return; }
+            const auto k = t->clips.back();
+            if (k.notes->size() != 2 || (*k.notes)[0].d < .3 || (*k.notes)[0].d > .8 || (*k.notes)[1].d < (*k.notes)[0].d) { finish ("What was recorded is not what was played: " + shell.said()); return; }
+            told.add ("Recorded two notes, " + String (k.start + (*k.notes)[0].t - 1.5, 3) + " seconds after they were due.");
+            picture ("Notes, recorded");
+            d.stop(); d.undo(); shell.keybed()->setTyping (false);
+            bring();
+          });
+        });
+      });
     }
     /* Brings files in, and answers what it asks. */
     void bring() {

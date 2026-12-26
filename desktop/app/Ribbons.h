@@ -65,7 +65,7 @@ private:
   Host& host;
   Press sign { "4/4" };
   NumberField tempo;
-  Press play { Icon::play, "Play" }, stop { Icon::stop, "Stop" };
+  Press play { Icon::play, "Play" }, stop { Icon::stop, "Stop" }, record { Icon::record, "Record notes" };
   Press loop { Icon::loop, "Loop" }, click { Icon::click, "Metronome click" }, count { "1234" }, snap { Icon::snap, "Snap to grid" };
   Press mode { Icon::sun, "Switch to light mode" };
   int signWide = 0;

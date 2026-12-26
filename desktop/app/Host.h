@@ -1,6 +1,6 @@
 #pragma once
 /* What the parts of the window ask of the whole. */
-#include "../edit/Desk.h"
+#include "../edit/Touch.h"
 #include "Controls.h"
 
 namespace ui {
@@ -10,6 +10,10 @@ public:
   virtual ~Host() = default;
   virtual daw::edit::Desk& desk() = 0;
   virtual juce::PropertiesFile& settings() = 0;
+  /* What is played by hand, and what is made of it while it is recorded. */
+  virtual daw::edit::Touch& touch() = 0;
+  virtual daw::edit::Take& take() = 0;
+  virtual void record() = 0; // or stops it
   /* A line at the foot of the window. */
   virtual void say (const juce::String&) = 0;
   virtual void projectMenu (juce::Component& under) = 0;
@@ -26,6 +30,10 @@ public:
   virtual void areaMenu() = 0;
   virtual void laneMenu (const std::string& track, double time) = 0;
   virtual void openBlock (const std::string& id) = 0;
+  /* An empty block for notes at the playhead, on the selected track. */
+  virtual void newBlock() = 0;
+  /* What can be done to the chosen notes, `time` being the place in the block that was clicked. */
+  virtual void notesMenu (double time) = 0;
   virtual void chooseFiles() = 0;
   virtual void loadExample() = 0;
   virtual void switchMode() = 0;

@@ -108,6 +108,7 @@ private:
   void drawClip (juce::Graphics&, const daw::edit::Track&, const daw::edit::Clip&, juce::Rectangle<int> row, Colour paint, bool picked);
   void drawWave (juce::Graphics&, const daw::edit::Clip&, float x0, float a, float b, float top, float high, bool stereo);
   void drawNotes (juce::Graphics&, const daw::edit::Track&, const daw::edit::Clip&, float x0, float a, float b, float top, float high);
+  void drawTake (juce::Graphics&, const daw::edit::Track&, juce::Rectangle<int> row); // what is being recorded
   void drawName (juce::Graphics&, const daw::edit::Clip&, float a, float b, float top);
   void drawFades (juce::Graphics&, const daw::edit::Clip&, float x0, float top, float high, bool shade);
   Tracks& view;
@@ -163,6 +164,7 @@ private:
     bool hitTest (int x, int y) override;
     void mouseDown (const juce::MouseEvent&) override {}
     void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
     Tracks& view;
   };
   void scrollBarMoved (juce::ScrollBar*, double) override;
@@ -172,6 +174,7 @@ private:
   juce::Rectangle<int> rows() const;
   double span() const;
   Host& host;
+  std::string taking; // the track that is recorded on
   bool open = true, over = false, wasIn = true, moving = false, reading = false;
   int dropAt = -1;
   Press add { Icon::add, "Add track" }, noMute { "M" }, noSolo { "S" }, fit { Icon::fit, "Fit the whole song" };

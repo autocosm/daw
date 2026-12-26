@@ -220,14 +220,14 @@ void Ruler::mouseDown (const juce::MouseEvent& e) {
   if (e.mods.isPopupMenu()) return;
   moved = false; part = at (e.getPosition()); before = host.desk().song().loop;
   const double t = view.at.time (e.position.x);
-  if (part == Part::none) { scrubbing = true; host.desk().seek (t); return; }
+  if (part == Part::none) { scrubbing = true; host.desk().scrub (t); return; }
   from = view.snap (t, e.mods); grab = t - before.start;
 }
 void Ruler::mouseDrag (const juce::MouseEvent& e) {
   if (e.mods.isPopupMenu() || (! moved && std::abs (e.getDistanceFromDragStartX()) < 3)) return;
   view.nudge (e.getEventRelativeTo (&view).x);
   const double raw = view.at.time (e.position.x), t = view.snap (raw, e.mods), least = .1;
-  if (scrubbing) { host.desk().seek (raw); return; }
+  if (scrubbing) { host.desk().scrub (raw); return; }
   if (part == Part::none) return;
   moved = true;
   host.desk().turn ([&] (Song& s) {
@@ -240,7 +240,7 @@ void Ruler::mouseDrag (const juce::MouseEvent& e) {
   repaint();
 }
 void Ruler::mouseUp (const juce::MouseEvent&) {
-  if (scrubbing) { scrubbing = false; return; }
+  if (scrubbing) { scrubbing = false; host.desk().endScrub(); return; }
   const auto was = part;
   part = Part::none;
   if (! moved) { if (was == Part::body) host.desk().loopOn (! host.desk().song().loop.on); return; }
@@ -283,13 +283,13 @@ void Signs::mouseDown (const juce::MouseEvent& e) {
   moved = false; picked.clear();
   const auto m = host.desk().song().bars();
   if (const auto* s = spanAt (m, e.position.x)) { picked = s->id; setWantsKeyboardFocus (true); grabKeyboardFocus(); }
-  else host.desk().seek (view.at.time (e.position.x));
+  else host.desk().scrub (view.at.time (e.position.x));
   repaint();
 }
 void Signs::mouseDrag (const juce::MouseEvent& e) {
   if (e.mods.isPopupMenu() || ! view.signsOpen()) return;
   auto& d = host.desk();
-  if (picked.empty()) { view.nudge (e.getEventRelativeTo (&view).x); d.seek (view.at.time (e.position.x)); return; }
+  if (picked.empty()) { view.nudge (e.getEventRelativeTo (&view).x); d.scrub (view.at.time (e.position.x)); return; }
   const auto& all = d.song().meter;
   const auto it = std::ranges::find (all, picked, &Sign::id);
   if (it == all.end() || ! it->bar || (! moved && std::abs (e.getDistanceFromDragStartX()) < 4)) return; // the first one stays at bar 1
@@ -302,6 +302,7 @@ void Signs::mouseDrag (const juce::MouseEvent& e) {
   d.keep ([&] (Song& s) { for (auto& x : s.meter) if (x.id == picked) x.bar = bar; std::ranges::sort (s.meter, {}, &Sign::bar); });
 }
 void Signs::mouseUp (const juce::MouseEvent& e) {
+  host.desk().endScrub();
   if (moved) { moved = false; host.desk().end(); return; }
   if (e.mods.isPopupMenu() || picked.empty() || e.getNumberOfClicks() > 1) return;
   const auto m = host.desk().song().bars();
@@ -400,6 +401,7 @@ void Lanes::drawRow (juce::Graphics& g, const Track& track, juce::Rectangle<int>
     g.setColour (t.dark ? WHITE : INK);
     g.drawRoundedRectangle (juce::Rectangle<float> (a, (float) area.getY() + 3, b - a, (float) area.getHeight() - 6).reduced (1.5f), std::max (1.f, std::min (6.f, (b - a) / 3) - 1), 3);
   }
+  drawTake (g, track, area);
   g.restoreState();
   g.setColour (t.line); g.fillRect (0, r.getBottom() - 1, r.getWidth(), 1);
 }
@@ -422,6 +424,18 @@ void Lanes::drawClip (juce::Graphics& g, const Track& track, const Clip& k, juce
   drawName (g, k, a, b, top);
   if (! picked) { g.setColour (INK.withAlpha (.25f)); g.drawRoundedRectangle (box.reduced (.75f), round, 1.5f); }
   g.restoreState();
+}
+void Lanes::drawTake (juce::Graphics& g, const Track& track, juce::Rectangle<int> row) {
+  const auto& take = host.take();
+  if (take.track() != track.id) return;
+  const auto now = take.shown();
+  if (! now) return;
+  Clip k;
+  k.start = now->start; k.length = std::max (.001, now->far - now->start);
+  auto& notes = k.notes.edit();
+  notes = now->notes;
+  for (auto& n : notes) n.t -= now->start;
+  drawClip (g, track, k, row, Colour (0xffff6b6b), false);
 }
 void Lanes::drawName (juce::Graphics& g, const Clip& k, float a, float b, float top) { if (b - a > 18) { g.setFont (font (11.5f)); g.drawText (str (k.name), juce::Rectangle<float> (a + 8, top + 1, b - a - 12, 14), juce::Justification::centredLeft, true); } }
 void Lanes::drawFades (juce::Graphics& g, const Clip& k, float x0, float top, float high, bool shade) {
@@ -569,6 +583,10 @@ void Tracks::sync() {
 void Tracks::follow() {
   for (auto& h : heads) if (h->getBottom() > 0 && h->getY() < left.getHeight()) h->follow();
   const auto& d = host.desk();
+  if (const auto& on_ = host.take().track(); ! on_.empty() || ! taking.empty()) {
+    if (const int i = d.song().place (on_.empty() ? taking : on_); i >= 0) lanes.repaint (0, i * at.row - at.top, lanes.getWidth(), at.row);
+    taking = on_;
+  }
   const double x = at.x (position());
   const int wide_ = rows().getWidth();
   if (d.player.playing() && ! d.player.counting()) {
@@ -591,7 +609,8 @@ void Tracks::Line::paint (juce::Graphics& g) {
   g.fillPath (p);
 }
 bool Tracks::Line::hitTest (int, int y) { return y < 17; }
-void Tracks::Line::mouseDrag (const juce::MouseEvent& e) { const auto p = e.getEventRelativeTo (&view.ruler); view.nudge (e.getEventRelativeTo (&view).x); view.host.desk().seek (view.at.time (p.position.x)); }
+void Tracks::Line::mouseDrag (const juce::MouseEvent& e) { const auto p = e.getEventRelativeTo (&view.ruler); view.nudge (e.getEventRelativeTo (&view).x); view.host.desk().scrub (view.at.time (p.position.x)); }
+void Tracks::Line::mouseUp (const juce::MouseEvent&) { view.host.desk().endScrub(); }
 
 void Tracks::limits() {
   const auto r = rows();

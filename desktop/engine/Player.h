@@ -6,8 +6,13 @@
    - the reader, which gets long sounds from the disk before they are due, and lets go of what is no longer needed.
 
    After an edit, the new Show plays along for a moment before it is heard, so that echoes, held notes and compressors go on where they were,
-   and then one fades into the other. */
+   and then one fades into the other.
+
+   What is played by hand (Hands.h) goes into the show that plays. While none does, it goes into one of a song that stands still (Still.h),
+   which is only made once somebody plays, and only runs while there is something to hear. */
+#include "Hands.h"
 #include "Show.h"
+#include "Still.h"
 
 #include <optional>
 
@@ -38,12 +43,18 @@ public:
   void setLoop (bool on);
   /* Goes round these seconds, and not the loop that the project has. */
   void setRange (double start, double end);
+  /* Goes on after the end, as while something is recorded. Without this it only stops there by itself if it began before it. */
+  void setEndless (bool on) { wish.endless = on; }
   void setMetronome (bool on) { wish.click = on; }
   void setVolume (double gain) { wish.volume = (float) gain; } // beside that of the project
 
   /* Where the song is that is heard now, as far as we know: the sound card takes some time as well. */
   double position() const { return std::max (0.0, (double) place / rate); }
   double length() const { return songEnd; }
+  /* The same for a moment not long ago, in high resolution ticks, when the sound comes out of the speakers `late` seconds after it is made.
+     It is below the place to play from while the metronome counts in, and nothing while the song stands still. */
+  std::optional<double> heard (int64_t ticks, double late) const;
+  Hands hands;
   /* How often something from the disk, or of the plan, came too late. */
   int gaps() const { return missed; }
   /* The part of the time that there is which making the sound takes, from 0 to 1. */
@@ -70,6 +81,7 @@ private:
     const ShowOptions options;
     std::vector<Beats> beats;
     int64_t turn = 0, jump = 0;
+    bool rests = false;            // the song stands still in it
     const Act* follows = nullptr;  // the one that it goes on from, without a stop,
     int64_t joins = 0;             // and after how many samples of that
     bool catching = false;         // it still plays unheard, to catch up with that one,
@@ -91,7 +103,9 @@ private:
   std::shared_ptr<Act> build();
   bool catchUp();
   void read();
-  void render (Act&, float* left, float* right, int n) noexcept;
+  void render (Act&, float* left, float* right, int n, int64_t out, float gain = 1) noexcept;
+  void rest (float* left, float* right, int n, int64_t out) noexcept;
+  void settle();
   void tell() noexcept;
   void beat (float* left, float* right, int n, int64_t played) noexcept;
   void strike (bool bar) noexcept { click = 0; clickHz = bar ? 1600 : 1000; }
@@ -102,7 +116,7 @@ private:
   int maxBlock = 512, fadeLength = 220;
   std::unique_ptr<Crew> crew;
 
-  struct { std::atomic<bool> play { false }, loop { false }, count { false }, click { false }; std::atomic<float> volume { 1 }; } wish;
+  struct { std::atomic<bool> play { false }, loop { false }, count { false }, click { false }, endless { false }; std::atomic<float> volume { 1 }; } wish;
   std::atomic<int64_t> target { 0 };   // samples: where to play from
   std::atomic<int64_t> turn { 0 };     // goes up whenever another act is needed,
   std::atomic<int64_t> jump { 0 };     // and this as well when the one that plays has to end at once
@@ -120,6 +134,11 @@ private:
   double took = .02;                   // seconds: how long it takes to make one
   double swift = 4;                    // how much faster than time one plays along unheard
   std::atomic<Act*> incoming { nullptr }, current { nullptr }, leaving { nullptr }; // `leaving` is still fading out
+  int64_t version = 0;                 // of the project, the planner's
+  struct { int64_t version = -1, place = 0; std::shared_ptr<const Project> project; } stood; // the song that stands still, as it was made last
+  int64_t rested = -1;                 // the `stood` that has a show, counted by `stands`
+  int64_t stands = 0;
+  std::atomic<Act*> restNext { nullptr }, resting { nullptr }, restBefore { nullptr };
 
   // what the sound card's thread knows
   Act* act = nullptr;
@@ -130,10 +149,21 @@ private:
   struct { int64_t at = -1, bar = 0, beat = 1, late = 0; } count; // in samples. `at` is -1 when there is none
   int64_t click = -1; double clickHz = 0; // samples since the last beat of the metronome
   float volume = 1;
+  int64_t pressed = 0;   // where the song was when Play was pressed
+  int64_t out = 0;       // all samples that ever went out
+  float lent = 1;        // how much of what is played by hand goes into the act that plays,
+  float calm = 0;        // and how much is heard of the one that stands still
+  int turnover = 0;      // samples left until the one before that is gone
+  int64_t quiet = 0;     // for how many samples it has been silent
   std::atomic<bool> inCount { false };
   std::atomic<int> lastBlock { 512 };
 
   std::atomic<int64_t> place { 0 };
+  std::atomic<int64_t> ended { -1 };    // where it stopped by itself, at its end
+  // when the last block began, and where the song was then, or NAN while it stands still. While `writing` is odd they are being written
+  std::atomic<uint32_t> writing { 0 };
+  std::atomic<int64_t> blockAt { 0 };
+  std::atomic<double> blockSong { NAN };
   std::atomic<uint64_t> blocks { 0 };
   std::atomic<double> songEnd { 0 }, busy { 0 };
   std::atomic<int> missed { 0 };

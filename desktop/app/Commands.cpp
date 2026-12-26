@@ -2,6 +2,7 @@
 #include "Shell.h"
 #include "../edit/Import.h"
 
+#include <cmath>
 #include <set>
 
 namespace ui {
@@ -34,6 +35,7 @@ void Shell::open (juce::PopupMenu& m, int width) { m.showMenuAsync (juce::PopupM
 juce::String Shell::boardText() const {
   if (const auto* c = std::get_if<Copied> (&board)) return c->items.size() == 1 ? juce::String ("block") : str (count (c->items.size()));
   if (const auto* t = std::get_if<std::vector<Track>> (&board)) return t->size() == 1 ? juce::String ("track") : str (count (t->size(), "track"));
+  if (const auto* n = std::get_if<CopiedNotes> (&board)) return n->notes.size() == 1 ? juce::String ("note") : str (count (n->notes.size(), "note"));
   return {};
 }
 
@@ -41,6 +43,14 @@ juce::String Shell::boardText() const {
 void Shell::undo (bool redo) { auto& d = desk_; if (redo ? ! d.canRedo() : ! d.canUndo()) return; say (redo ? "Redone" : "Undone"); if (redo) d.redo(); else d.undo(); }
 /* Copies the chosen blocks or the marked tracks, whichever there are. Says whether there was anything. */
 bool Shell::copy() {
+  if (inNotes()) {
+    auto got = roll->roll.copied();
+    if (! got) return false;
+    say ("Copied " + (got->notes.size() == 1 ? juce::String ("the note") : str (count (got->notes.size(), "note"))) + ". Paste puts " + (got->notes.size() == 1 ? "it" : "them") + " at the playhead.");
+    board = std::move (*got);
+    heard();
+    return true;
+  }
   auto& bench = rows->tools.bench;
   if (auto got = bench.copied()) {
     const auto& items = got->items;
@@ -63,6 +73,7 @@ bool Shell::copy() {
 }
 /* A track is not cut, since deleting one is asked about first. */
 void Shell::cut() {
+  if (inNotes()) { if (copy()) roll->roll.remove(); return; }
   auto& bench = rows->tools.bench;
   if (! bench.any()) { if (! chosenTracks().empty()) say ("Tracks can be copied, but not cut."); return; }
   if (! desk_.area() && bench.open().empty()) { bench.remove(); return; } // it says why not
@@ -86,17 +97,19 @@ void Shell::addCopies (const std::vector<Track>& list, const juce::String& did) 
 void Shell::paste (std::optional<double> time) {
   if (std::holds_alternative<std::monostate> (board)) { say ("Nothing has been copied yet."); return; }
   if (const auto* t = std::get_if<std::vector<Track>> (&board)) { addCopies (*t, "Pasted"); return; }
+  if (const auto* n = std::get_if<CopiedNotes> (&board)) { if (roll->roll.clip()) roll->roll.paste (*n, time); else say ("Notes go into a block of notes. Choose one first."); return; }
   if (! desk_.song().track (desk_.track())) { say ("A bus holds no blocks. Select a track first."); return; }
   const auto after = rows->tools.bench.paste (std::get<Copied> (board), desk_.track(), time.value_or (rows->position()));
   if (after && ! time && ! desk_.player.playing()) desk_.seek (*after); // so that another paste goes after it
 }
 void Shell::duplicate() {
+  if (inNotes()) { roll->roll.duplicate (roll->least()); return; }
   if (rows->tools.bench.any()) { rows->tools.bench.duplicate(); return; }
   std::vector<Track> list;
   for (const auto& id : chosenTracks()) list.push_back (*desk_.song().track (id));
   addCopies (list, "Duplicated");
 }
-void Shell::remove (bool close) { if (rows->tools.bench.any()) rows->tools.bench.remove (close); else removeTracks (chosenTracks()); }
+void Shell::remove (bool close) { if (inNotes()) roll->roll.remove(); else if (rows->tools.bench.any()) rows->tools.bench.remove (close); else removeTracks (chosenTracks()); }
 
 // ---------- menus
 void Shell::blockMenu (const std::string& id) {
@@ -182,7 +195,67 @@ void Shell::laneMenu (const std::string& id, double at) {
 void Shell::openBlock (const std::string& id) {
   const auto f = desk_.song().find (id);
   if (! f) return;
-  if (f->clip->sound) rows->tools.settings (id); else say ("Notes can be edited in a later version.");
+  if (f->clip->sound) { rows->tools.settings (id); return; }
+  desk_.show (f->track->id); desk_.pick ({ id });
+  heard();
+}
+/* Four bars at the playhead, named after the track. */
+void Shell::newBlock() {
+  const auto* t = desk_.current();
+  if (! t || t->bus || t->isFrozen()) return;
+  const auto bars = desk_.song().bars();
+  const auto w = bars.where (desk_.player.position());
+  Clip k;
+  k.id = newId(); k.name = t->name; k.start = w.start; k.length = bars.timeOf (w.bar + 4) - w.start;
+  desk_.change ([&] (Song& s) { s.edit (t->id)->clips.push_back (k); });
+  desk_.pick ({ k.id });
+}
+void Shell::notesMenu (double at) {
+  auto& r = roll->roll;
+  const auto* k = r.clip();
+  if (! k) return;
+  const bool some = ! r.picked().empty(), notes = std::holds_alternative<CopiedNotes> (board);
+  const double time = std::clamp (k->start + at - k->offset, k->start, k->end());
+  juce::PopupMenu m;
+  m.addSectionHeader (some ? str (count (r.picked().size(), "note")) : juce::String ("Notes"));
+  item (m, "Cut", keysOf ('X'), some, [this] { cut(); });
+  item (m, "Copy", keysOf ('C'), some, [this] { copy(); });
+  item (m, notes ? "Paste " + boardText() + " at the playhead" : juce::String ("Paste"), keysOf ('V'), notes, [this] { paste(); });
+  item (m, "Paste here", {}, notes, [this, time] { paste (time); });
+  item (m, "Duplicate", keysOf ('D'), some, [this] { duplicate(); });
+  m.addSeparator();
+  item (m, "Select all", keysOf ('A'), ! r.visible().empty(), [this] { roll->roll.selectAll(); heard(); });
+  item (m, "Move the playhead here", {}, true, [this, time] { desk_.seek (time); });
+  m.addSeparator();
+  item (m, "Delete", keysOf (juce::KeyPress::deleteKey), some, [this] { remove(); });
+  open (m, 200);
+}
+
+// ---------- playing by hand
+void Shell::record() {
+  if (take_.on()) { take_.finish(); return; }
+  const auto* t = desk_.current();
+  if (! t || t->bus) { say (t ? "A bus has no sound of its own to play. Select a track first." : "Add a track first."); return; }
+  if (t->isFrozen()) { say (str (t->name) + " is frozen, so it plays a recording of its notes. Unfreeze it to record more."); return; }
+  rows->reveal (t->id);
+  if (! bed->typing()) bed->setTyping (true); // so that the computer's keyboard works straight away
+  const auto name = str (t->name);
+  take_.start (t->id);
+  if (take_.on()) say ("Recording on " + name + (desk_.player.counting() ? " after the count-in" : "") + ". Play some notes.");
+  heard();
+}
+void Shell::strip (bool pan, double v) {
+  const auto* t = desk_.current();
+  if (! t) return;
+  const auto id = t->id;
+  if (! pan) { if (! follows (*t, "volume")) desk_.turn ([&] (Song& s) { s.edit (id)->strip.volume = Dial::volume.value (v); }); return; }
+  if (follows (*t, t->strip.stereo ? "left" : "pan")) return;
+  desk_.turn ([&] (Song& s) {
+    auto& x = s.edit (id)->strip;
+    if (! x.stereo) { x.pan = v; return; }
+    const double by = std::clamp (v - (x.left + x.right) / 2, -1 - std::min (x.left, x.right), 1 - std::max (x.left, x.right));
+    x.left += by; x.right += by;
+  });
 }
 
 // ---------- files that are brought in

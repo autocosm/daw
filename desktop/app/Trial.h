@@ -4,5 +4,7 @@
 /* Uses every tool for blocks with a pretended mouse on the example, and looks at what becomes of the song. Everything is undone again. `picture`
    is called with a name where there is something to see. Gives back what went wrong, or nothing. */
 juce::String tryTools (ui::Shell&, const std::function<void (const juce::String&)>& picture);
+/* The same for notes in the piano roll. */
+juce::String tryNotes (ui::Shell&, const std::function<void (const juce::String&)>& picture);
 /* Writes two sounds and a MIDI file that can be brought in. */
 std::vector<juce::File> makeArrivals (const juce::File& folder);

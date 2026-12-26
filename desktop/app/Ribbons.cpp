@@ -111,7 +111,7 @@ void Display::paint (juce::Graphics& g) {
 
 // ---------- the controls
 Controls::Controls (Host& h) : host (h), tempo ("Tempo", 20, 300, [this] { return host.desk().song().bpm; }, [this] (double v) { host.desk().setBpm (v); }) {
-  for (juce::Component* c : std::initializer_list<juce::Component*> { &tool, &too, &undo, &redo, &split, &copy, &paste, &remove, &bring, &sign, &tempo, &play, &stop, &loop, &click, &count, &snap, &mode }) addAndMakeVisible (c);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &tool, &too, &undo, &redo, &split, &copy, &paste, &remove, &bring, &sign, &tempo, &play, &stop, &record, &loop, &click, &count, &snap, &mode }) addAndMakeVisible (c);
   for (auto* b : { &undo, &redo, &split, &copy, &paste, &remove }) b->faint = true;
   
  #if JUCE_MAC
@@ -123,12 +123,12 @@ Controls::Controls (Host& h) : host (h), tempo ("Tempo", 20, 300, [this] { retur
   sign.size = 15; sign.weight = Weight::bold; count.size = 12; count.weight = Weight::bold;
   play.iconSize = stop.iconSize = 19;
   auto& d = host.desk();
-  undo.onClick = [&d] { d.undo(); }; redo.onClick = [&d] { d.redo(); };
   play.onClick = [&d] { d.playPause(); }; stop.onClick = [&d] { d.stop(); };
   loop.onClick = [&d] { d.loopOn (! d.song().loop.on); }; click.onClick = [&d] { d.setMetronome (! d.metronome); };
   count.onClick = [this, &d] { d.countIn = ! d.countIn; sync(); }; snap.onClick = [this, &d] { d.snap = ! d.snap; sync(); };
   mode.onClick = [this] { host.switchMode(); };
   sign.onClick = [this, &d] { const auto m = d.song().bars(); const auto& s = m.at (d.player.position()); host.signature (s.id, s.bar, signatureArea()); };
+  record.iconSize = 19; record.onClick = [this] { host.record(); };
   count.name ("Count-in");
   sync();
 }
@@ -138,7 +138,8 @@ void Controls::sync() {
   undo.setEnabled (d.canUndo()); redo.setEnabled (d.canRedo());
   for (auto [b, on_] : { std::pair { &loop, d.song().loop.on }, { &click, d.metronome }, { &count, d.countIn }, { &snap, d.snap } }) b->setToggleState (on_, juce::dontSendNotification);
   loop.fill = t.loop; loop.fillInk = t.loopInk;
-  sign.ground = play.ground = stop.ground = t.key;
+  sign.ground = play.ground = stop.ground = record.ground = t.key;
+  record.ink = t.record; record.fill = Colour (0xffd3222a); record.fillInk = WHITE;
   mode.icon = t.dark ? Icon::sun : Icon::moon; mode.name (t.dark ? "Switch to light mode" : "Switch to dark mode");
   tempo.sync();
   follow();
@@ -147,6 +148,7 @@ void Controls::follow() {
   const auto& d = host.desk();
   const bool on_ = d.player.playing();
   if (play.getToggleState() != on_) { play.setToggleState (on_, juce::dontSendNotification); play.icon = on_ ? Icon::pause : Icon::play; play.name (on_ ? "Pause" : "Play"); play.repaint(); }
+  if (const bool r = host.take().on(); record.getToggleState() != r) { record.setToggleState (r, juce::dontSendNotification); record.name (r ? "Stop recording" : "Record notes"); }
   if (const auto s = str (d.song().bars().at (d.player.position()).text()); s != sign.getButtonText()) { sign.setButtonText (s); sign.setTitle ("Signature: " + s); if (const int w = (int) textWidth (font (15, Weight::bold), s); w != signWide) { signWide = w; resized(); } }
 }
 void Controls::resized() {
@@ -155,8 +157,8 @@ void Controls::resized() {
   names = w > 1000;
   // the transport in the middle
   const int mid = w / 2;
-  play.setBounds (mid - 39, (getHeight() - 34) / 2, 37, 34); stop.setBounds (mid + 2, play.getY(), 37, 34);
-  join ({ &loop, &click, &count, &snap }, { stop.getRight() + 14, y, 142, 29 }, { 33, 33, 43, 33 });
+  play.setBounds (mid - 60, (getHeight() - 34) / 2, 37, 34); stop.setBounds (mid - 19, play.getY(), 37, 34); record.setBounds (mid + 22, play.getY(), 37, 34);
+  join ({ &loop, &click, &count, &snap }, { record.getRight() + 14, y, 142, 29 }, { 33, 33, 43, 33 });
   mode.setBounds (r.getRight() - 29, y, 29, 29);
   join ({ &tool, &too }, { r.getX(), y, 88, 29 }, { 34, 54 });
   join ({ &undo, &redo, &split, &copy, &paste, &remove }, { too.getRight() + 10, y, 198, 29 });

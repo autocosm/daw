@@ -114,6 +114,21 @@ private:
   std::function<double()> value; std::function<void (double)> change;
 };
 
+/* A slider for a value that has even steps. `done` is told when it is let go of. */
+class Slide : public juce::Component {
+public:
+  Slide (const juce::String& name, double min, double max, std::function<double()> get, std::function<void (double)> set, std::function<void()> done) : least (min), most (max), value (std::move (get)), change (std::move (set)), over (std::move (done)) { setTitle (name); setMouseClickGrabsKeyboardFocus (false); }
+  void sync() { if (const double v = value(); v != shown) { shown = v; repaint(); } }
+  void paint (juce::Graphics&) override;
+  void mouseDown (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) { held = true; mouseDrag (e); } }
+  void mouseDrag (const juce::MouseEvent&) override;
+  void mouseUp (const juce::MouseEvent&) override { if (std::exchange (held, false)) over(); }
+private:
+  double least, most, shown = -1e9;
+  bool held = false;
+  std::function<double()> value; std::function<void (double)> change; std::function<void()> over;
+};
+
 /* A name that is part of what is around it until it is double-clicked. */
 class NameField : public juce::Component {
 public:

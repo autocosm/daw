@@ -126,6 +126,7 @@ struct Graph::Node {
   std::vector<Way> ways;
   std::vector<Stereo*> apart; // what the rack gives of each of them
   std::vector<const Stereo*> heard; // for the ears of the rack
+  const Stereo* lent = nullptr;
   Stereo in, aux, out;     // `aux`: what is sent to an effects bus
   bool heeded = false;     // an effect of another strip reacts to this one,
   Stereo tap, before;      // to what comes out of its effects now, or came out a quantum ago
@@ -142,6 +143,29 @@ namespace {
     for (const auto& c : p.channels) { Channel x; x.id = c.id; x.kind = c.kind; x.to = c.to; x.strip = c.strip; x.sends = c.sends; x.ways = c.ways; x.frozen = c.frozen; x.lanes = c.lanes; b.channels.push_back (std::move (x)); }
     return b;
   }
+}
+
+inst::Files filesOf (const SoundMap& sounds) {
+  return [sounds] (const std::string& id) -> audio::SamplePtr {
+    static std::mutex lock;
+    static std::map<const Sound*, std::pair<std::weak_ptr<Sound>, std::weak_ptr<const audio::Sample>>> made;
+    const auto it = sounds.find (id);
+    if (it == sounds.end() || ! it->second || it->second->length <= 0) return nullptr;
+    auto& s = *it->second;
+    const std::scoped_lock held (lock);
+    std::erase_if (made, [] (const auto& x) { return x.second.first.expired(); });
+    auto& kept = made[&s];
+    if (auto had = kept.second.lock()) return had;
+    auto out = std::make_shared<audio::Sample>();
+    out->rate = s.rate;
+    for (int c = 0; c < s.sides; c++) {
+      auto& d = out->sides.emplace_back();
+      d.reserve ((size_t) s.length);
+      for (int i = 0; i < s.count(); i++) if (const auto* piece = s.need (i)) d.insert (d.end(), piece->side (c), piece->side (c) + std::min<int64_t> (Sound::SIZE, s.length - (int64_t) i * Sound::SIZE));
+    }
+    kept = { it->second, out };
+    return out;
+  };
 }
 
 Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, double from, double until) : rate (r), maxBlock ((most + audio::QUANTUM - 1) / audio::QUANTUM * audio::QUANTUM), route (p, r), begun (from), bones (bonesOf (p)), gates (bones) {
@@ -170,27 +194,7 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
   };
   need (n);
 
-  /* A sound of the project for an instrument, all of it in one piece. */
-  const inst::Files files = [&] (const std::string& id) -> audio::SamplePtr {
-    static std::mutex lock;
-    static std::map<const Sound*, std::pair<std::weak_ptr<Sound>, std::weak_ptr<const audio::Sample>>> made;
-    const auto it = sounds.find (id);
-    if (it == sounds.end() || ! it->second || it->second->length <= 0) return nullptr;
-    auto& s = *it->second;
-    const std::scoped_lock held (lock);
-    std::erase_if (made, [] (const auto& x) { return x.second.first.expired(); });
-    auto& kept = made[&s];
-    if (auto had = kept.second.lock()) return had;
-    auto out = std::make_shared<audio::Sample>();
-    out->rate = s.rate;
-    for (int c = 0; c < s.sides; c++) {
-      auto& d = out->sides.emplace_back();
-      d.reserve ((size_t) s.length);
-      for (int i = 0; i < s.count(); i++) if (const auto* piece = s.need (i)) d.insert (d.end(), piece->side (c), piece->side (c) + std::min<int64_t> (Sound::SIZE, s.length - (int64_t) i * Sound::SIZE));
-    }
-    kept = { it->second, out };
-    return out;
-  };
+  const auto files = filesOf (sounds);
   const fx::Clock clock { 60 / p.bpm, LEAD, from };
   for (size_t i = 0; i <= n; i++) {
     auto& x = *nodes.emplace_back (std::make_unique<Node>());
@@ -331,6 +335,7 @@ void Graph::render (Node& x) noexcept {
   for (auto& w : x.ways) w.raw.silent = true;
   for (int i = 0; i < count; i++) play (x, stretches[i]);
   for (const auto& f : x.feeds) (f.sent && x.rack ? x.aux : x.in).add (*f.sound, size);
+  if (x.lent) x.in.add (*x.lent, size);
   if (x.rack) x.rack->run (x.in, &x.aux, x.heard.data(), x.apart.data(), size); else x.late.run (x.in, size);
   if (x.heeded) { x.tap.silent = true; x.tap.add (x.in, size); }
 
@@ -438,6 +443,9 @@ bool Graph::steer (const Levels& levels, bool now) {
   }
   return all;
 }
+
+void Graph::lend (std::string_view id, const Stereo& s) noexcept { if (const int i = bones.find (id); i >= 0) nodes[(size_t) i]->lent = &s; }
+void Graph::take() noexcept { for (auto& x : nodes) x->lent = nullptr; }
 
 std::pair<float, float> Graph::peak (std::string_view id) {
   const int i = id.empty() ? (int) nodes.size() - 1 : bones.find (id);
