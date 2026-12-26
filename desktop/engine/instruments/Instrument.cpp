@@ -70,10 +70,23 @@ void Instrument::sweep() {
   }
 }
 
+void Instrument::steer (bool mod, double v) {
+  const double t = ctx.now();
+  if (! mod) { bent = std::abs (v); for (auto& x : voices) x->bend (bent, t); }
+  auto*& hand_ = hands[mod];
+  if (! hand_) {
+    if (v == 0) return;
+    hand_ = &ctx.make<Constant> (0);
+    hand_->start (t);
+    for (auto& x : voices) lean (*x, t, {});
+  }
+  hand_->offset.toward (v, t, .006);
+}
+
 /* What was recorded of the wheels comes with each note. */
 void Instrument::lean (Voice& v, double t, const Wheels& wheels) {
   if (v.pitches.empty()) return;
-  double far = 0;
+  double far = bent;
   for (const auto& [_, x] : wheels.bend) far = std::max (far, std::abs (x));
   v.bend (far, t);
   const Gather gather (ctx, v.blocks);
@@ -82,7 +95,7 @@ void Instrument::lean (Voice& v, double t, const Wheels& wheels) {
     const auto& curve = mod ? wheels.mod : wheels.bend;
     auto& mine = v.leans[i];
     auto* const had = mine.curve;
-    if (curve.empty() && ! had) continue;
+    if (curve.empty() && ! had && ! hands[i]) continue;
     if (! mine.into) {
       mine.into = mod && v.wheel ? v.wheel : &ctx.make<Gain>();
       if (! mod) { auto& cents = ctx.make<Gain> (100); mine.into->connect (cents); for (auto* p_ : v.pitches) cents.connect (*p_); }
@@ -94,6 +107,7 @@ void Instrument::lean (Voice& v, double t, const Wheels& wheels) {
         for (auto* p_ : v.pitches) depth.connect (*p_);
         wave.start (t);
       }
+      if (hands[i]) hands[i]->connect (*mine.into);
     }
     if (had) { had->cancel (t); if (curve.empty()) had->toward (0, t, .006); }
     if (curve.empty()) continue;

@@ -14,6 +14,8 @@ namespace {
   constexpr uint32_t KEEP = 2000;         // milliseconds that a piece stays after it was wanted
   constexpr double SOON = .3;             // seconds: an edit is heard after about this time. Until then the new act plays along unheard,
   constexpr double LEAST = .5, MOST = 4;  // for so many seconds of the song,
+  constexpr uint32_t PLAYED = 60000;      // milliseconds: whoever has not played by hand for so long needs no show for it
+  constexpr double RINGS = 3;             // seconds that it runs on in silence, for echoes
   constexpr double WORTH = 1.6;           // if it does so this much faster than time, or it would take too long
 }
 
@@ -28,17 +30,20 @@ Player::Act::Act (const Project& p, const SoundMap& s, double r, int most, doubl
   }
 }
 
-Player::Player() = default;
-Player::~Player() { planner.end(); reader.end(); crew.reset(); }
+Player::Player() { hands.where = [this]() -> std::optional<double> { return playing() ? std::optional (position()) : std::nullopt; }; }
+Player::~Player() { hands.end(); planner.end(); reader.end(); crew.reset(); }
 
 void Player::prepare (double r, int most, const juce::AudioWorkgroup& group) {
-  planner.end(); reader.end();
+  hands.end(); planner.end(); reader.end();
   rate = r; maxBlock = most; fadeLength = juce::jmax (32, (int) (r * .005));
   project = nullptr; maker = nullptr; levels.reset(); sounds.clear(); pending = nullptr; acts.clear(); bin.clear(); used.clear();
   incoming = nullptr; current = nullptr; leaving = nullptr; act = nullptr;
   sounding = false; blend = 0; count.at = -1; click = -1; inCount = false;
   spareL.assign ((size_t) most, 0); spareR.assign ((size_t) most, 0);
   wish.play = false; target = 0; place = 0; songEnd = 0;
+  stood = {}; rested = -1; restNext = nullptr; resting = nullptr; restBefore = nullptr;
+  out = 0; lent = 1; calm = 0; turnover = 0; quiet = 0; blockSong = NAN;
+  hands.prepare (r, most);
   if (! crew) crew = std::make_unique<Crew> (Crew::fitting(), true);
   if (group) crew->join (group);
   planner.startThread (juce::Thread::Priority::high); reader.startThread (juce::Thread::Priority::high);
@@ -55,14 +60,14 @@ bool Player::steer (const Levels& x) {
   const juce::ScopedLock sl (lock);
   levels = x;
   bool all = true;
-  for (const auto& a : acts) if (! a->left) { const bool can = a->show.graph.steer (x); if (a == acts.back()) all = can; } // the last one is that which stays
+  for (const auto& a : acts) if (! a->left) { const bool can = a->show.graph.steer (x); if (! a->rests) all = can; } // the last one is that which stays
   return all;
 }
 
 std::pair<float, float> Player::peak (std::string_view id) {
   const juce::ScopedLock sl (lock);
-  auto* a = current.load();
-  return a && wish.play ? a->show.graph.peak (id) : std::pair<float, float>();
+  auto* a = wish.play && ! inCount ? current.load() : resting.load();
+  return a ? a->show.graph.peak (id) : std::pair<float, float>();
 }
 
 void Player::seek (double seconds) {
@@ -99,6 +104,10 @@ void Player::process (float* left, float* right, int n) noexcept {
   const auto start = juce::Time::getHighResolutionTicks();
   const juce::ScopedNoDenormals fast;
   lastBlock = n;
+  hands.begin (out, n);
+  double song = NAN;
+  if (sounding && act->jump == jump) song = (double) place / rate; else if (inCount && count.at >= 0) song = (double) (place - (count.bar - count.at)) / rate;
+  ++writing; blockAt = start; blockSong = song; ++writing;
   for (int at = 0; at < n; ) {
     auto* next = incoming.load (std::memory_order_acquire); // it stays until we have gone on, whatever becomes of it
     if (next && (next->turn != turn || next == act)) next = nullptr;
@@ -132,7 +141,7 @@ void Player::process (float* left, float* right, int n) noexcept {
       }
       inCount = false;
       if (! take()) continue;
-      sounding = true; fade = fadeLength; blend = 0; leaving = nullptr;
+      sounding = true; fade = fadeLength; blend = 0; leaving = nullptr; lent = 1 - calm;
       place = (int64_t) (act->from * rate);
       continue;
     }
@@ -150,16 +159,18 @@ void Player::process (float* left, float* right, int n) noexcept {
       }
     }
     const auto played = std::max<int64_t> (act->played, act->show.early());
+    const float gain = lent;
     if (blend > 0) {
       run = std::min (run, blend);
-      render (*act, l, r, run);
-      render (*leaving.load(), spareL.data(), spareR.data(), run);
+      render (*act, l, r, run, out + at, gain);
+      render (*leaving.load(), spareL.data(), spareR.data(), run, out + at, gain);
       for (int i = 0; i < run; i++) { const float g = (float) (blend - i) / (float) fadeLength; l[i] += (spareL[(size_t) i] - l[i]) * g; r[i] += (spareR[(size_t) i] - r[i]) * g; }
       if ((blend -= run) <= 0) leaving = nullptr;
     } else {
       if (stops) run = std::min (run, fade);
-      render (*act, l, r, run);
+      render (*act, l, r, run, out + at, gain);
     }
+    lent = std::min (1.f, gain + (float) run / (float) fadeLength);
     tell();
     if (stops) for (int i = 0; i < run; i++) { const float g = (float) (fade - i) / (float) fadeLength; l[i] *= g; r[i] *= g; }
     beat (l, r, run, played);
@@ -175,6 +186,8 @@ void Player::process (float* left, float* right, int n) noexcept {
     }
     at += run;
   }
+  rest (left, right, n, out);
+  out += n;
   const float aim = wish.volume;
   for (int i = 0; i < n; i++) { volume += (aim - volume) * .002f; left[i] *= volume; right[i] *= volume; }
   ++blocks;
@@ -183,7 +196,7 @@ void Player::process (float* left, float* right, int n) noexcept {
 }
 
 /* The graph works in whole quanta. What is left of the last ones comes first. */
-void Player::render (Act& x, float* left, float* right, int n) noexcept {
+void Player::render (Act& x, float* left, float* right, int n, int64_t first, float gain) noexcept {
   auto& show = x.show;
   const auto& mix = show.graph.mix();
   for (int at = 0; at < n; ) {
@@ -191,12 +204,16 @@ void Player::render (Act& x, float* left, float* right, int n) noexcept {
       const auto ready = show.ready() - show.made();
       if (ready < audio::QUANTUM) { // the planner is late. The song waits for it
         juce::FloatVectorOperations::clear (left + at, n - at); juce::FloatVectorOperations::clear (right + at, n - at);
-        ++missed;
+        if (! x.rests) ++missed;
         return;
       }
       x.held = x.over = (int) std::min<int64_t> ({ (n - at + audio::QUANTUM - 1) / audio::QUANTUM * audio::QUANTUM, show.graph.maxBlock, ready });
       const int before = show.graph.gaps();
+      const int into = at - (show.made() ? 0 : show.early());
+      const float rise = 1 / (float) fadeLength;
+      hands.lend (show.graph, first + into, x.held, gain + rise * (float) into, rise);
       show.process (x.held, crew.get());
+      show.graph.take();
       if (show.made() == x.held) x.over -= show.early();
       if (const int more = show.graph.gaps() - before) missed += more;
     }
@@ -206,6 +223,60 @@ void Player::render (Act& x, float* left, float* right, int n) noexcept {
     x.over -= run; at += run;
   }
   x.played = show.made() - x.over;
+}
+
+/* Adds what is played by hand while the song stands still. */
+void Player::rest (float* left, float* right, int n, int64_t first) noexcept {
+  const float aim = sounding && wish.play && act->jump == jump ? 0 : 1;
+  auto* now = resting.load();
+  if (calm == 0 && aim == 0) { // the next one begins without the echoes of this one
+    if (now) { resting = nullptr; restBefore = nullptr; turnover = 0; planner.notify(); }
+    return;
+  }
+  if (turnover <= 0) if (auto* next = restNext.load (std::memory_order_acquire)) {
+    restBefore = now; resting = next;
+    turnover = now ? fadeLength : 0;
+    if (! now) { calm = 0; quiet = 0; }
+    restNext.compare_exchange_strong (next, nullptr);
+    now = resting;
+  }
+  if (! now) return;
+  if (! hands.sounding() && quiet > (int64_t) (RINGS * rate) + now->show.graph.latency()) { calm = aim; turnover = 0; restBefore = nullptr; return; }
+  float top = 0;
+  for (int at = 0; at < n; ) {
+    int run = std::min (n - at, maxBlock);
+    if (turnover > 0) run = std::min (run, turnover);
+    render (*now, spareL.data(), spareR.data(), run, first + at);
+    for (int i = 0; i < run; i++) top = std::max ({ top, std::abs (spareL[(size_t) i]), std::abs (spareR[(size_t) i]) });
+    const float step = 1 / (float) fadeLength;
+    float g = calm;
+    const auto add = [&] (float over, float slope) {
+      g = calm;
+      for (int i = 0; i < run; i++) {
+        g = aim > g ? std::min (aim, g + step) : std::max (aim, g - step);
+        const float x = g * (over + slope * (float) i);
+        left[at + i] += spareL[(size_t) i] * x; right[at + i] += spareR[(size_t) i] * x;
+      }
+    };
+    if (turnover > 0) {
+      const float gone = (float) turnover / (float) fadeLength;
+      add (1 - gone, step);
+      render (*restBefore.load(), spareL.data(), spareR.data(), run, first + at);
+      add (gone, -step);
+      if ((turnover -= run) <= 0) restBefore = nullptr;
+    } else add (1, 0);
+    calm = g;
+    at += run;
+  }
+  quiet = top > 1e-5f || hands.sounding() ? 0 : quiet + n;
+}
+
+std::optional<double> Player::heard (int64_t ticks, double late) const {
+  double song;
+  int64_t began;
+  for (;;) { const auto w = writing.load(); began = blockAt; song = blockSong; if (w % 2 == 0 && writing == w) break; }
+  if (std::isnan (song)) return {};
+  return song + (double) (ticks - began) / (double) juce::Time::getHighResolutionTicksPerSecond() - late;
 }
 
 /* Where the song is that is heard now. */
@@ -282,7 +353,7 @@ void Player::plan() {
   {
     const juce::ScopedLock sl (lock);
     std::erase_if (acts, [&] (auto& a) {
-      if (a.get() == incoming || a.get() == current || a.get() == leaving || a == pending) { a->left.reset(); return false; }
+      if (a.get() == incoming || a.get() == current || a.get() == leaving || a == pending || a.get() == restNext || a.get() == resting || a.get() == restBefore) { a->left.reset(); return false; }
       if (! a->left) a->left = { blocks, now };
       if (! past (*a->left)) return false;
       gone.push_back (std::move (a));
@@ -294,11 +365,38 @@ void Player::plan() {
     if (built != turn) if (auto x = build()) { here.push_back (std::move (x)); reader.notify(); } // the disk begins at once,
     for (const auto& a : here) if (! a->left) while (a->show.ready() - a->show.made() < (int64_t) (PLANNED * rate) && ! planner.threadShouldExit()) a->show.plan();
   } while (! planner.threadShouldExit() && pending && pending->catching && ! catchUp());
+  settle();
   if (pending && (pending->fetched - pending->played > (int64_t) (rate / 4) || juce::Time::getMillisecondCounter() - pending->made > PATIENCE)) { // not `now`: it may have been made after that
     incoming.store (pending.get(), std::memory_order_release);
     const juce::ScopedLock sl (lock);
     pending = nullptr;
   }
+}
+
+/* Gets the song ready that stands still, for what is played by hand. */
+void Player::settle() {
+  std::shared_ptr<const Project> p;
+  SoundMap s;
+  { const juce::ScopedLock sl (lock); p = project; s = sounds; }
+  if (! p) return;
+  const bool plays = wish.play;
+  const auto now = plays ? place.load() : target.load();
+  if (stood.version != version || (! plays && stood.place != now)) {
+    const bool same = stood.version == version && ! moves (*p);
+    if (! same) { stood.project = std::make_shared<Project> (still (*p, (double) now / rate)); ++stands; hands.open (stood.project, p, s); }
+    stood.version = version; stood.place = now;
+  }
+  const auto asked = hands.asked();
+  if (! asked || juce::Time::getMillisecondCounter() - *asked > PLAYED) return;
+  const bool there = resting.load() || restNext.load();
+  if (there && (rested == stands || plays)) return;
+  std::shared_ptr<Act> x;
+  rested = stands;
+  try { x = std::make_shared<Act> (*stood.project, s, rate, maxBlock, 0, ShowOptions()); } catch (const std::exception&) { return; }
+  x->rests = true; x->fetched = NEVER;
+  while (x->show.ready() - x->show.made() < (int64_t) (PLANNED * rate) && ! planner.threadShouldExit()) x->show.plan();
+  { const juce::ScopedLock sl (lock); if (levels) x->show.graph.steer (*levels, true); acts.push_back (x); }
+  restNext.store (x.get(), std::memory_order_release);
 }
 
 std::shared_ptr<Player::Act> Player::build() {
@@ -308,7 +406,7 @@ std::shared_ptr<Player::Act> Player::build() {
   int64_t now;
   { const juce::ScopedLock sl (lock); make = std::move (maker); maker = nullptr; s = sounds; round = range; now = turn; }
   const auto start = juce::Time::getMillisecondCounterHiRes();
-  if (make) try { auto p = make(); const juce::ScopedLock sl (lock); project = std::move (p); } catch (const std::exception&) {} // a project that cannot be played. What was there before goes on
+  if (make) try { auto p = make(); const juce::ScopedLock sl (lock); project = std::move (p); ++version; } catch (const std::exception&) {} // a project that cannot be played. What was there before goes on
   std::shared_ptr<const Project> p;
   { const juce::ScopedLock sl (lock); p = project; }
   const auto none = [&] { const juce::ScopedLock sl (lock); built = now; pending = nullptr; return std::shared_ptr<Act>(); };
@@ -402,7 +500,7 @@ void Player::read() {
     const auto last = used.find ({ s, i });
     if (last == used.end() || clock - last->second > KEEP) bin.push_back ({ s->drop (i), { blocks, clock } });
   }
-  std::erase_if (bin, [&] (auto& o) { return past (o.since); });
+  if (const std::unique_lock held (hands.reading, std::try_to_lock); held) std::erase_if (bin, [&] (auto& o) { return past (o.since); });
   std::erase_if (used, [&] (auto& u) { return clock - u.second > 2 * KEEP; });
 }
 

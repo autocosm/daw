@@ -88,6 +88,9 @@ public:
   virtual bool struck (const How&) const { return false; }
   /* A new note, or nullptr if it makes no sound. */
   virtual VoicePtr start (int note, double velocity, double t, const How&) = 0;
+  /* A wheel that somebody moves by hand: the bend in semitones, or the mod wheel from 0 to 1. It counts for all notes, from now on. */
+  void steer (bool mod, double v);
+  void hush() { panic(); }
   /* Throws away what has died away. */
   void sweep();
   size_t sounding() const { return voices.size(); }
@@ -100,6 +103,8 @@ protected:
   void aim (Param& x, double v, double soft = .01) { hand.aim (x, v, soft); }
 
   fx::Clock clock;
+  Constant* hands[2] {};           // the bend and the mod wheel, once they were moved by hand
+  double bent = 0;
   size_t most = 24;                // voices at once
   std::list<VoicePtr> voices;      // that sound, with those that have been let go of. The oldest first
   std::list<VoicePtr> dying;       // that had to make room

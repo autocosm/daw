@@ -53,6 +53,9 @@ struct Gates {
   explicit Gates (const Project&);
 };
 
+/* The sounds of a project for an instrument, each all in one piece. */
+inst::Files filesOf (const SoundMap&);
+
 class Graph : private Job {
 public:
   /* It plays from the time `from`, which decides how some times are rounded. What automation does from `until` on is left out. */
@@ -75,6 +78,9 @@ public:
   /* Moves the levels of strips while it plays, which is heard at once. What a lane moves stays with the lane. False if it takes a new graph, as
      when something is to be heard that this one has left out. Not for the sound's thread, and one at a time. `now`: without a slope, before it plays. */
   bool steer (const Levels&, bool now = false);
+  /* Something more that goes into a strip before its effects, until all of that is taken away. For the thread that calls `process`. */
+  void lend (std::string_view id, const Stereo&) noexcept;
+  void take() noexcept;
   /* The loudest sample of each side that a strip has played since the last call, after its fader. `id` is empty for the master. */
   std::pair<float, float> peak (std::string_view id);
   /* A track or bus alone, as it plays into the next stage. */

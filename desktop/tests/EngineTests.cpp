@@ -70,7 +70,11 @@ namespace {
     EngineTests() : juce::UnitTest ("Engine", "engine") {}
 
     void runTest() override {
-      cores(); live(); instruments(); loops(); moves(); steering(); goesOn(); metronome(); disk(); rates(); packed(); writing(); saving(); older(); broken();
+      const auto only = juce::SystemStats::getEnvironmentVariable ("DAW_ONLY", {});
+      const auto run = [&] (const char* which, void (EngineTests::*test)()) { if (only.isEmpty() || only == which) (this->*test)(); };
+#define RUN(x) run (#x, &EngineTests::x)
+      RUN (cores); RUN (live); RUN (instruments); RUN (loops); RUN (moves); RUN (steering); RUN (goesOn); RUN (byHand); RUN (metronome); RUN (disk); RUN (rates); RUN (packed); RUN (writing); RUN (saving); RUN (older); RUN (broken);
+#undef RUN
     }
 
   private:
@@ -321,6 +325,88 @@ namespace {
         expectEquals (player.gaps(), 0);
         card.run (.1);
       }
+    }
+
+    /* Notes that are played while the song stands still, and while it plays. */
+    void byHand() {
+      Json tone = preset ("waveform", 0);
+      tone["params"].update (Json { { "shape", "sine" }, { "attack", .002 }, { "sustain", 1 }, { "decay", .01 }, { "release", .02 }, { "level", 1 }, { "octave", 0 }, { "semi", 0 }, { "fine", 0 } });
+      const Json plays { { "type", "waveform" }, { "sources", { { "waveform", tone } } } };
+      const auto p = std::make_shared<Project> (song (Json::array ({ track ("w", Json::array(), plays), track ("a", Json::array ({ block ("x", 2, 20) })) })));
+      const SoundMap s { { "x", sound (20, [] (int, int64_t) { return 0.f; }) } };
+      Player player; player.prepare (RATE, 256); player.open (p, s);
+      Card card (player);
+      const auto pause = [&] (double t) { card.run (t, 1); };
+      const auto level = [&] (double back, double t) { float most = 0; const auto end = card.heard.l.size() - (size_t) (back * RATE); for (auto i = end - (size_t) (t * RATE); i < end; i++) most = std::max (most, std::abs (card.heard.l[i])); return most; };
+      const auto pitch = [&] (double t) { int ups = 0; for (auto i = card.heard.l.size() - (size_t) (t * RATE); i < card.heard.l.size(); i++) ups += card.heard.l[i - 1] < 0 && card.heard.l[i] >= 0; return ups / t; };
+
+      beginTest ("A note that is played by hand is heard soon, also while the song stands still");
+      player.hands.ready ("w"); pause (.4);
+      expectEquals (level (0, .1), 0.f);
+      std::vector<double> late;
+      for (int i = 0; i < 12; i++) {
+        const auto before = card.heard.l.size();
+        player.hands.on ("w", 69, 100); pause (.08 + .003 * i); player.hands.off ("w", 69); pause (.1);
+        late.push_back ((double) (firstLoud (card.heard.l, before) - before) / RATE);
+      }
+      expectLessThan (*std::ranges::max_element (late), .03, "seconds until a note is heard");
+      expectLessThan (*std::ranges::max_element (late) - *std::ranges::min_element (late), .009, "and how much that differs");
+      expectEquals (level (0, .02), 0.f);
+
+      beginTest ("A held note goes on without a click when the song begins, is changed, and stops");
+      card.heard = {};
+      player.hands.on ("w", 57, 100); pause (.3);
+      const float loud = level (0, .1), steps = 1.3f * step (card.heard.l);
+      expect (loud > .05f);
+      for (const auto& [what, act] : std::vector<std::pair<const char*, std::function<void()>>> { { "play", [&] { player.play(); } }, { "an edit", [&] { player.open (p, s); } }, { "seek", [&] { player.seek (4); } }, { "stop", [&] { player.stop(); } }, { "an edit after that", [&] { player.open (p, s); } }, { "play again", [&] { player.play(); } }, { "stop again", [&] { player.stop(); } } }) {
+        const auto before = card.heard.l.size();
+        act(); pause (.4);
+        expectLessThan (step (card.heard.l, before), steps, what);
+        for (double t = 0; t < .38; t += .02) expectWithinAbsoluteError (level (t, .02), loud, loud * .1f, juce::String (what) + ", " + juce::String (t, 2) + " s before the end");
+      }
+      expectWithinAbsoluteError (pitch (.3), 220., 7.);
+
+      beginTest ("The wheels bend and hold what is played by hand");
+      player.hands.turn ("w", Hands::Wheel::bend, 12); pause (.4); expectWithinAbsoluteError (pitch (.3), 440., 7.);
+      player.hands.turn ("w", Hands::Wheel::bend, 0); pause (.4); expectWithinAbsoluteError (pitch (.3), 220., 7.);
+      player.hands.turn ("w", Hands::Wheel::sustain, 1); player.hands.off ("w", 57); pause (.3); expectWithinAbsoluteError (level (0, .1), loud, loud * .1f, "the pedal holds it");
+      player.hands.turn ("w", Hands::Wheel::sustain, 0); pause (.3); expectEquals (level (0, .1), 0.f, "and lets go");
+      player.hands.on ("w", 57, 100); player.hands.on ("w", 60, 100); pause (.2); expect (level (0, .1) > loud); player.hands.silence(); pause (.2); expectEquals (level (0, .1), 0.f, "silence");
+
+      beginTest ("A note that is held while its instrument changes rings out");
+      player.hands.on ("w", 57, 100); pause (.2);
+      auto other = tone; other["params"]["octave"] = 1;
+      const auto higher = std::make_shared<Project> (song (Json::array ({ track ("w", Json::array(), { { "type", "waveform" }, { "sources", { { "waveform", other } } } }) })));
+      player.open (higher, {}); pause (.3); expectWithinAbsoluteError (pitch (.2), 220., 7.);
+      player.hands.off ("w", 57); pause (.2); expectEquals (level (0, .1), 0.f);
+      player.hands.on ("w", 57, 100); pause (.4); expectWithinAbsoluteError (pitch (.2), 440., 7.);
+      player.hands.off ("w", 57); pause (.2);
+
+      beginTest ("What lanes move is where it belongs while the song stands still");
+      const auto moving = std::make_shared<Project> (song (Json::array ({ track ("w", Json::array(), { { "type", "waveform" }, { "sources", { { "waveform", tone } } }, { "lanes", Json::array ({ { { "id", "volume" }, { "points", { { 0, 0 }, { 10, 0 }, { 10, -20 } } } }, { { "id", "snd.waveform.octave" }, { "points", { { 0, 0 }, { 20, 1 } } } } }) } }) })));
+      player.open (moving, {}, 5.); pause (.2); player.hands.on ("w", 57, 100); pause (.4);
+      expectWithinAbsoluteError (level (0, .1), loud, loud * .1f); expectWithinAbsoluteError (pitch (.2), 220., 7.);
+      player.seek (15); pause (.4); expectWithinAbsoluteError (level (0, .1), loud * .1f, loud * .02f);
+      player.hands.silence(); player.seek (25); pause (.4); player.hands.on ("w", 57, 100); pause (.4); expectWithinAbsoluteError (pitch (.2), 440., 7.);
+      player.hands.silence(); pause (.1);
+
+      beginTest ("Dragging the playhead sounds the recordings that are there");
+      player.open (std::make_shared<Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 20), block ("y", 40, 40) })) }))), { { "x", sound (20, sine (1000)) }, { "y", sound (40, sine (500)) } }, 0.);
+      pause (.2);
+      for (int i = 0; i < 12; i++) { player.hands.scrub (3 + i * .1); pause (.045); }
+      expect (level (0, .1) > .2f); expectWithinAbsoluteError (pitch (.2), 1000., 30.);
+      pause (.3); expectEquals (level (0, .05), 0.f);
+      for (int i = 0; i < 12; i++) { player.hands.scrub (50 + i * .1); pause (.045); }
+      expectWithinAbsoluteError (pitch (.2), 500., 30.);
+
+      beginTest ("Says where the song was when somebody played a note");
+      expect (! player.heard (juce::Time::getHighResolutionTicks(), 0));
+      player.seek (1); player.play(); pause (1);
+      if (const auto now = player.heard (juce::Time::getHighResolutionTicks(), .02)) expectWithinAbsoluteError (*now, player.position() - .02, .012); else expect (false);
+      player.stop(); pause (.1); player.seek (4); pause (.1);
+      player.play (true); pause (.5);
+      if (const auto now = player.heard (juce::Time::getHighResolutionTicks(), 0)) expectWithinAbsoluteError (*now, 2.5, .15); else expect (false);
+      expectEquals (player.gaps(), 0);
     }
 
     void metronome() {
