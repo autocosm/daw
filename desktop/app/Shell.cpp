@@ -199,6 +199,7 @@ void Shell::projectMenu (juce::Component& under) {
   item (m, "Save", keysOf ('S'), true, [this] { save(); });
   item (m, "Save as\u2026"_u, keysOf ('S', true), true, [this] { saveAs(); });
   m.addSeparator();
+  item (m, "Export the mix\u2026"_u, {}, true, [this] { exportMix(); });
   item (m, "Project options\u2026"_u, {}, true, [this] { options(); });
   item (m, "Show in folder", {}, saved, [this] { desk_.folder().revealToUser(); });
   m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (under).withMinimumWidth (190).withParentComponent (this));
@@ -233,7 +234,7 @@ void Shell::removeTracks (const std::vector<std::string>& ids) {
 void Shell::trackMenu (const std::string& id) {
   const auto* t = desk_.song().strip (id);
   juce::PopupMenu m;
-  if (id.empty()) { m.addSectionHeader ("Master"); item (m, "Show effects", {}, true, [this] { routes.open ({}); }); open (m, 170); return; }
+  if (id.empty()) { m.addSectionHeader ("Master"); item (m, "Show effects", {}, true, [this] { routes.open ({}); }); item (m, "Export the mix\u2026"_u, {}, true, [this] { exportMix(); }); open (m, 170); return; }
   if (! t) return;
   auto list = routes.several();
   if (std::ranges::find (list, id) == list.end()) list = { id };
@@ -290,6 +291,7 @@ void Shell::colors (const std::string& id, juce::Component& under) {
 void Shell::signature (const std::string& id, int bar, juce::Rectangle<int> under) {
   callout = &juce::CallOutBox::launchAsynchronously (std::make_unique<SignEditor> (*this, id, bar), getLocalArea (nullptr, under), this);
 }
+void Shell::exportMix() { if (take_.on()) record(); ask (std::make_unique<ExportSheet> (desk_, settings_, home())); }
 void Shell::soundCard() { ask (std::make_unique<CardSheet> (audio, [this] (juce::String t) { say (t); })); }
 
 // ---------- the window

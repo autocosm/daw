@@ -26,7 +26,7 @@ New ideas do not go into the port. They are collected under [After the port](#af
 - [x] 2 · Sounds made of other sounds: left and right files as one, and backward
 - [x] 2 · WAV, MP3, FLAC, OGG and Opus files at any sample rate, beginning at the same sample as in Chrome
 - [x] 2 · M4A files on a Mac, with its own decoder
-- [ ] 4 · M4A files on Windows and Linux, which need a decoder to be added
+- [x] 4 · M4A files on Windows and Linux: by Windows itself, and by ffmpeg on Linux
 - [x] 2 · Strips: volume, pan, two-sided pan, mono, split with a level for each side
 - [x] 2 · Mute and solo, also on buses and on buses inside buses
 - [x] 2 · Buses into buses, sends before and after the fader, effects buses that are silent while their effects are off
@@ -155,9 +155,9 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 ## Export
 
-- [ ] 4 · WAV at 16, 24 and 32 bits, and MP3 at 128 to 320 kbps; 44.1 or 48 kHz; the song or the loop
-- [ ] 4 · One mix, or a file for each bus and one for the rest; effects on or bypassed
-- [ ] 4 · Mastering levels: Open, Streaming, Loud, As mixed; loudness and true peak of the file
+- [x] 4 · WAV at 16, 24 and 32 bits, and MP3 at 128 to 320 kbps; 44.1 or 48 kHz; the song or the loop
+- [x] 4 · One mix, or a file for each bus and one for the rest; effects on or bypassed
+- [x] 4 · Mastering levels: Open, Streaming, Loud, As mixed; loudness and true peak of the file
 
 ## Mastering
 

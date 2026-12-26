@@ -8,12 +8,12 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 1 | A test app: sound card, recording, delay, MIDI keyboard, folders, a big timeline | done, but no MIDI keyboard has been tried yet |
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
-| 4 | The first version to work in | being built, in five parts: 1. the window, the Tracks view, playing, opening and saving; 2. editing blocks; 3. the piano roll; 4. the Mixer and knobs for everything; 5. export. The first four are there |
+| 4 | The first version to work in | done: the window, the Tracks view, playing, opening and saving; editing blocks; the piano roll; the Mixer and knobs for everything; export |
 | 5 to 7 | Recording and gear, the pictures to edit in, installers | |
 
 ## Build and run
 
-It takes CMake 3.22, a C++20 compiler (Xcode 26, Visual Studio 2022 or GCC 13, or newer) and a connection for the first build, which downloads [JUCE](https://github.com/juce-framework/JUCE) 9.0.7 and [JSON for Modern C++](https://github.com/nlohmann/json). The oldest macOS it runs on is 12.
+It takes CMake 3.22, a C++20 compiler (Xcode 26, Visual Studio 2022 or GCC 13, or newer) and a connection for the first build, which downloads [JUCE](https://github.com/juce-framework/JUCE) 9.0.7, [JSON for Modern C++](https://github.com/nlohmann/json) and [LAME](https://lame.sourceforge.io/), which writes MP3s. The oldest macOS it runs on is 12.
 
 ```sh
 cmake -S desktop -B build -DCMAKE_BUILD_TYPE=Release
@@ -30,7 +30,7 @@ GitHub builds all three systems for every pull request that changes `desktop/` o
 
 `Homemade DAW` opens the projects of the Chrome version, from their folders or as a zip, and saves them again. It keeps what has not been saved in its own folder a second after each change, and goes on from there at the next start, also after a crash. That folder, with the settings, is called "Homemade DAW" and lies in `~/Library/Application Support`, `%APPDATA%` or `~/.config`.
 
-`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks and notes, the Mixer, every effect and every kind of sound, brings files in, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else. With `--size 1024x660` the window is that large, as on a small screen.
+`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks and notes, the Mixer, every effect and every kind of sound, brings files in, exports a mix and the buses, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else. With `--size 1024x660` the window is that large, as on a small screen.
 
 ### The test app
 
@@ -74,7 +74,8 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 - **The end of a sound.** When nothing goes into an effect any more, Chrome starts it anew: it cuts off what a bend still holds, and plays what is left of a stereo sound in mono in some places. Here everything rings out.
 - **Two effects that react to each other's tracks.** One of them has to hear the other a little late. Here it is always the second in the order of the tracks.
 - **Moving settings in an export.** Chrome sometimes begins a change up to 12 ms late. Here it is on time.
-- **MP3 files.** The last 20 ms of some differ a little, since another decoder reads them. M4A files open only on a Mac so far, which comes with a decoder for them.
+- **MP3 files.** The last 20 ms of some differ a little, since another decoder reads them. M4A files are read by the Mac or Windows itself, and on Linux by `ffmpeg`, which has to be installed there.
+- **Exports.** The new files go to a folder that is chosen once, beside the projects at first, and nothing is written over: a second "Song.wav" is called "Song 2.wav". A file for each bus comes in a folder and not in a zip. MP3s are made by LAME from the sound as it is, without going through 16 bits.
 - **Joined blocks.** The very first hit of a sound stays as sharp as it is when it is played. Chrome softens it a little when it writes the new file.
 - **Wheels while the song plays.** The pitch bend and the mod wheel move what is played by hand. In Chrome they also move the notes that the track plays from the timeline at that moment.
 - **Drums played by hand.** They all go into their track. A drum that has its own way out takes it only when it plays from the timeline.
@@ -103,13 +104,15 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `engine/Crew` | The processor cores that share the tracks |
 | `engine/Player` | Playing live: play, stop, jump, loop |
 | `engine/Hands`, `engine/Still` | Notes that are played by hand, and short stretches of the recordings while the playhead is dragged; the song as it stands at one moment, for both |
-| `engine/Render` | The same into a file, as fast as it goes |
+| `engine/Render`, `engine/Mp3Writer`, `engine/Loudness` | The same into a file, as fast as it goes; MP3s; how loud a mix is, and making it as loud as wanted |
+| `engine/WindowsDecoder` | M4A files on Windows |
 | `cli/` | `daw-render` |
 | `edit/Song`, `edit/History` | A project as it is edited. A song is a value whose copies share what they have in common, so an undo step is simply a copy |
 | `edit/Edits`, `edit/Blocks`, `edit/Meter` | What can be done to a song; what a block can have; bars and beats |
 | `edit/Bench`, `edit/Steering` | The commands for chosen blocks and for what is inside of the marquee; pedal and wheels of a block |
 | `edit/Roll`, `edit/Touch`, `edit/Take` | Editing the notes of a block; what is played by hand, wherever it comes from; recording it |
 | `edit/Import`, `edit/MidiFile` | Sound and MIDI files that become tracks and blocks |
+| `edit/Export` | A song as finished files: one mix, or one for each bus |
 | `edit/Desk` | What the app has in hand: the open song, undo, what is chosen, its files and the player. It has no window, so that the tests can use it |
 | `edit/Store`, `edit/Pool` | Saving, opening and keeping what is not saved; the sounds and their pictures, read in the background |
 | `app/Shell`, `app/Commands` | The window: what lies where, and the keys; what the commands do, their menus, and files that are brought in |
@@ -118,6 +121,7 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `app/Panel`, `app/PianoRoll`, `app/Keybed` | The panel below the tracks; the piano roll in it; the keys, wheels and pedal at the foot |
 | `app/Mixer`, `app/Routing` | The Mixer; what can be done to buses, sends and effects from anywhere, and its menus |
 | `app/Sound`, `app/Effects`, `app/Settings` | What a track sounds like and its effects, with plain knobs for all of it |
+| `app/Exporting` | The window for exports |
 | `app/Tools` | The nine tools, the handles of blocks, the marquee, the box for gain and fades |
 | `app/Trial` | What `--check` does with every tool, with notes and in the Mixer, with a pretended mouse |
 | `app/Controls`, `app/Theme` | Buttons, knobs and fields; colors, type and icons |
@@ -132,4 +136,4 @@ The engine knows nothing of windows, and the audio thread never waits for the di
 
 ## Licenses
 
-JUCE is used under its Starter license, which is free for anyone who earns less than the limit in [its terms](https://juce.com/get-juce/). JSON for Modern C++ is under the MIT license. The building blocks in `engine/audio/` follow those of [Chromium](https://www.chromium.org/), whose license is in [`engine/audio/LICENSE.chromium`](engine/audio/LICENSE.chromium).
+JUCE is used under its Starter license, which is free for anyone who earns less than the limit in [its terms](https://juce.com/get-juce/). JSON for Modern C++ is under the MIT license, and LAME, which is downloaded unchanged and built into the app, under the [LGPL](https://www.gnu.org/licenses/old-licenses/lgpl-2.0.html): whoever wants another version of it can put that into `cmake/lame.cmake` and build the app again. The building blocks in `engine/audio/` follow those of [Chromium](https://www.chromium.org/), whose license is in [`engine/audio/LICENSE.chromium`](engine/audio/LICENSE.chromium).

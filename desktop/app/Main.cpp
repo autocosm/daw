@@ -114,8 +114,36 @@ namespace {
             if (room.name != "Room" || room.clips.size() != 1 || room.clips[0].start != 4 || ! room.strip.stereo || notes.clips.size() != 1 || notes.clips[0].notes->size() != 24) { finish ("The files are not where they should be."); return; }
             told.add ("A pair of sounds and a MIDI file were brought in.");
             picture ("Import, done");
-            change();
+            exportIt();
           });
+        });
+      });
+    }
+    /* Makes an MP3 of a few bars at a loudness for streaming, and then a WAV for each bus. */
+    void exportIt() {
+      shell.desk().setLoop (2, 8);
+      shell.exportMix();
+      auto* s = dynamic_cast<ui::ExportSheet*> (shell.asked());
+      if (! s) { finish ("There is no window for exporting."); return; }
+      s->plan = { .each = false, .mp3 = true, .loop = true, .level = "stream" };
+      s->draw(); s->go();
+      until ("The mix was not exported.", 120, [s] { return ! s->working(); }, [this, s] {
+        const auto file = s->made();
+        const auto length = [] (const juce::File& f) { const auto x = daw::openFile (f, {}); return (double) x->length / x->rate; };
+        try { if (! file.hasFileExtension ("mp3") || std::abs (length (file) - 6) > .001) { finish ("The MP3 is not right. " + s->told()); return; } } catch (const std::exception& e) { finish (String::fromUTF8 (e.what()) + " " + s->told()); return; }
+        told.add (s->told());
+        picture ("Export, a mix");
+        s->plan = { .each = true, .loop = true };
+        s->draw(); s->go();
+        until ("The buses were not exported.", 120, [s] { return ! s->working(); }, [this, s, length] {
+          const auto files = s->made().findChildFiles (juce::File::findFiles, false);
+          if (files.isEmpty()) { finish ("No bus was exported. " + s->told()); return; }
+          for (const auto& f : files) if (! f.hasFileExtension ("wav") || std::abs (length (f) - 6) > .001) { finish (f.getFileName() + " is not right."); return; }
+          told.add (s->told());
+          picture ("Export, buses");
+          s->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+          if (shell.asking()) { finish ("The window for exporting stays open."); return; }
+          change();
         });
       });
     }
@@ -212,7 +240,7 @@ namespace {
       juce::PropertiesFile::Options o;
       o.applicationName = getApplicationName(); o.filenameSuffix = ".settings"; o.osxLibrarySubFolder = "Application Support"; o.folderName = getApplicationName(); o.millisecondsBeforeSaving = 1000;
       const auto file = at < 0 ? o.getDefaultFile() : checking.getChildFile ("App/check.settings"); // a check leaves what is there alone, and finds nothing
-      if (at >= 0) { file.getParentDirectory().deleteRecursively(); checking.getChildFile ("Saved").deleteRecursively(); checking.getChildFile ("Example song").deleteRecursively(); }
+      if (at >= 0) { file.getParentDirectory().deleteRecursively(); for (const auto* made : { "Saved", "Exports" }) checking.getChildFile (made).deleteRecursively(); checking.getChildFile ("Example song").deleteRecursively(); }
       juce::LookAndFeel::setDefaultLookAndFeel (&look);
       settings = std::make_unique<juce::PropertiesFile> (file, o);
       if (at >= 0) { settings->setValue ("home", checking.getFullPathName()); settings->setValue ("dark", args.contains ("--dark")); }

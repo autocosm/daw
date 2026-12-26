@@ -18,6 +18,8 @@ public:
   virtual void say (const juce::String&) = 0;
   virtual void projectMenu (juce::Component& under) = 0;
   virtual void soundCard() = 0;
+  /* Makes finished files of the song. */
+  virtual void exportMix() = 0;
   virtual void addTrack() = 0;
   /* Asks first. */
   virtual void removeTracks (const std::vector<std::string>& ids) = 0;
