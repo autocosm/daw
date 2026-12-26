@@ -331,6 +331,9 @@ Both share envelopes, LFOs, effects and the settings in `src/routing.js`:
 - **Cables**, up to 8: `c1From`, `c1To`, `c1Amt` and so on. An amount is squared, so it is fine near the middle. What a full amount comes to is in
   each class's `static REACH`; the same ids are the keys of `reaches` in the note's class, which says what audio parameters a cable moves.
   `static LINKS` lists the connections that have a knob of their own; the patch bay shows them dotted.
+- Oscillator B on the cutoff or the resonance swings the filter as fast as a note, and at some speeds the browser's filter then gets louder without
+  end. `calm` in `src/voice.js` tries each new note out in numbers and says how much of the swing is safe: all of it for most sounds, which stay as
+  they are, and less where it would run away. `Cables.brace` asks before a knob moves anything, and `Cables.recalm` before a slide or a bend.
 - **Source modules**, up to 4: `m1Kind` is `steps` or `knob`. A step sequencer has up to 32 levels, a note length for a step, a shape (hold, glide,
   fall, rise), and semitones or free levels. It is a looping buffer that each note starts at the place where the song is (`Engine.songTime`), so
   exports, background recordings and playback agree, also after a loop. While the song stands still, or with `Run: note`, it begins with the note.
@@ -509,7 +512,8 @@ A band that ducks changes all the time and stays an ordinary filter after it.
 
 `Engine.route` lines everything up: strips where they meet, sends, and also what effects listen to. An effect that reacts to a later channel makes its own
 strip wait at the entry (`held`), and a key that would come too early is held back (`Effect.listenTo(tap, wait)`). `Effect.settle` calls it when `latency` or `heeds`
-change. A strip can be held back by up to one second. `engine.latency` is how late the whole mix is; `transport.heard`, the metronome and stage cues allow for it, and exports cut it off.
+change. A delay or a convolver that holds the sound of a track goes through `DAW.stereo`: the browser takes a silent input for a mono one, and would play the rest
+of a stereo sound in mono. A strip can be held back by up to one second. `engine.latency` is how late the whole mix is; `transport.heard`, the metronome and stage cues allow for it, and exports cut it off.
 
 ## Adding an effect
 

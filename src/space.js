@@ -214,7 +214,7 @@
       this.through = gain(1); this.send = gain(0); this.back = two(gain(1));
       this.body.connect(this.through).connect(this.wet);
       this.door = gain(1); // closed while frozen
-      this.wait = ctx.createDelay(1); this.wait.delayTime.value = .02;
+      this.wait = DAW.stereo(ctx.createDelay(1)); this.wait.delayTime.value = .02;
       const mono = gain(.25), sum = two(gain(1)), straight = gain(.75); // a sound on one side is heard from the whole room
       mono.channelCount = 1; mono.channelCountMode = 'explicit';
       this.hot = gain(1); // from here to `sum` by way of the overdrive, while there is any
@@ -338,7 +338,7 @@
       if (much > 0 && !this.voices) {
         const sweep = new DAW.Sweep(ctx, .43, this.output);
         this.voices = {sweep, list: [[0, .0113], [.31, .0171]].map(([ahead, base]) => {
-          const tap = sweep.tap(ahead), late = ctx.createDelay(.05), by = this.gain(0), level = this.gain(0);
+          const tap = sweep.tap(ahead), late = DAW.stereo(ctx.createDelay(.05)), by = this.gain(0), level = this.gain(0);
           late.delayTime.value = base; tap.output.connect(by).connect(late.delayTime);
           this.heard.connect(late).connect(level).connect(this.air);
           return {late, by, level};
@@ -405,7 +405,7 @@
         const into = this.gain(0), out = this.gain(0), all = this.gain(0), lag = DAW.loopLag() / ctx.sampleRate;
         this.room.connect(into);
         const lines = TANK.map(t => {
-          const late = ctx.createDelay(.5), again = this.gain(0), sum = this.gain(1);
+          const late = DAW.stereo(ctx.createDelay(.5)), again = this.gain(0), sum = this.gain(1);
           sum.channelCount = 2; sum.channelCountMode = 'explicit';
           late.delayTime.value = DAW.whole(t, ctx.sampleRate) - lag;
           into.connect(sum); sum.connect(late).connect(again).connect(sum); again.connect(all); all.connect(sum); late.connect(out);

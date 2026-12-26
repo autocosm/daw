@@ -215,7 +215,7 @@ DAW.registerEffect = C => { DAW.effects[C.type] = C; };
       this.input = ctx.createGain(); this.output = ctx.createGain();
     }
     change(buffer) {
-      const {ctx, now: old} = this, t = DAW.now(ctx), now = this.now = {gate: ctx.createGain(), node: ctx.createConvolver(), fade: ctx.createGain()};
+      const {ctx, now: old} = this, t = DAW.now(ctx), now = this.now = {gate: ctx.createGain(), node: DAW.stereo(ctx.createConvolver()), fade: ctx.createGain()};
       now.node.normalize = this.normalize; now.node.buffer = buffer;
       this.input.connect(now.gate).connect(now.node).connect(now.fade).connect(this.output);
       const drop = x => { this.old = this.old.filter(o => o !== x); if (x.gate) this.input.disconnect(x.gate); x.gate = null; x.fade.disconnect(); };
@@ -268,7 +268,7 @@ DAW.registerEffect = C => { DAW.effects[C.type] = C; };
     static taps(quality, rate) { return {low: 4096, medium: 8192, high: 16384}[quality] * (rate > 64000 ? 2 : 1); }
     get full() { return (this.long ?? this.taps) / this.ctx.sampleRate; } // seconds until a new one sounds as it should
     unit(make) {
-      const {ctx} = this, parts = make(), buffer = ctx.createBuffer(parts.length, parts[0].length, ctx.sampleRate), node = ctx.createConvolver(), fade = ctx.createGain();
+      const {ctx} = this, parts = make(), buffer = ctx.createBuffer(parts.length, parts[0].length, ctx.sampleRate), node = DAW.stereo(ctx.createConvolver()), fade = ctx.createGain();
       parts.forEach((d, c) => buffer.copyToChannel(d, c));
       this.long = parts[0].length;
       node.normalize = false; node.buffer = buffer;

@@ -42,7 +42,7 @@
       this.rest = new DAW.Rest(engine, project, this.transport);
       this.load = new DAW.Load(engine, project, this.transport);
       // the two ways to the master volume: through the chain, and past it
-      const after = this.after = ctx.createGain(), before = this.before = ctx.createGain(), hold = this.hold = ctx.createDelay(2);
+      const after = this.after = ctx.createGain(), before = this.before = ctx.createGain(), hold = this.hold = DAW.stereo(ctx.createDelay(2));
       before.gain.value = 0;
       main.tap.disconnect(master); main.tap.connect(after); after.connect(master);
       hold.connect(before); before.connect(master);

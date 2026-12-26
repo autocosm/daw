@@ -82,7 +82,7 @@
       this.gate = gain(1); this.gate.connect(this.wet);
       const sides = split(this.body);
       this.ways = [0, 1].map(() => {
-        const cells = [0, 1, 2, 3].map(() => gain(0)), to = ctx.createChannelMerger(2), late = ctx.createDelay(.1);
+        const cells = [0, 1, 2, 3].map(() => gain(0)), to = ctx.createChannelMerger(2), late = DAW.stereo(ctx.createDelay(.1));
         cells.forEach((g, i) => { sides.connect(g, i >> 1); g.connect(to, 0, i & 1); });
         to.connect(late).connect(this.gate);
         return {cells, late};

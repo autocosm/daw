@@ -464,7 +464,7 @@ void ProjectPanel::tell() {
   if (problem.isNotEmpty()) lines.add (problem);
   if (opened.isNotEmpty()) lines.add (opened);
   if (current) {
-    if (const auto m = current->missing(); ! m.empty()) { juce::StringArray x; for (const auto& s : m) x.add (String::fromUTF8 (s.c_str())); lines.add ("Not heard yet: " + x.joinIntoString (", ") + "."); }
+    for (const auto& s : current->missing()) lines.add (String::fromUTF8 (s.c_str()));
     if (file && ! file->lost.empty()) { juce::StringArray x; for (const auto& s : file->lost) x.add (String::fromUTF8 (s.c_str())); lines.add ("These sounds could not be read: " + x.joinIntoString (", ") + "."); }
     if (played > 1) lines.add ("Played " + clock (played) + ", " + (gaps ? count (gaps, "gap", "gaps") + " since the disk was too slow" : String ("without gaps")) + ". Making the sound takes up to " + String (juce::roundToInt (mostLoad * 100)) + "% of the time there is, on " + count (all.audio.player.helpers() + 1, "core", "cores") + ".");
   }

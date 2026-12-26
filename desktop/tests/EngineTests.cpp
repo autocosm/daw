@@ -192,6 +192,7 @@ namespace {
       beginTest ("Songs can be changed over and over while one plays");
       player.play(); card.begin();
       for (int i = 0; i < 200; i++) { player.open (p, s); if (i % 7 == 0) player.seek (i * .01); card.run (.004 * (i % 5)); }
+      for (int i = 0; i < 5000; i++) { player.open (p, s); card.run (card.size / RATE); } // so fast that the disk's thread is met at every point of its round
       const auto last = [&] { return juce::FloatVectorOperations::findMaximum (card.heard.l.data() + card.heard.l.size() - 4410, 4410); };
       for (int i = 0; i < 200 && (i < 2 || std::abs (last() - .5f) > .01f); i++) { card.run (.2); juce::Thread::sleep (10); } // this card is faster than any, and the songs before have to be cleared away meanwhile
       expectWithinAbsoluteError (last(), .5f, .01f, "the last song is the one that is heard");

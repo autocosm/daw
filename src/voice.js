@@ -144,6 +144,82 @@
   }
   DAW.Note = Note;
 
+  /* ---------- oscillator B on the filter
+     The browser's filter keeps its last two samples, and when its cutoff swings about twice as fast as it rings, each swing pushes them
+     up a little more. The note then grows without end within milliseconds, and leaves nothing but NaN in every echo after it. How far a
+     cutoff or a resonance may swing without that follows from trying it out in numbers, for a new note a few milliseconds.
+     `settles` says whether the filter calms down by itself, `calm` how much of the swing is safe: 1 for most sounds, which stay as they
+     are. */
+  const CALM = .3, LOUD = 30, SHAKES = new Map(), WAVE = 512, STEPS = 256; // it has to calm down at least this share as fast as when nothing moves it, and may not make a noise this many times louder meanwhile
+  /* One turn of a wave as the browser plays it, at a pitch of `share` of half the sample rate. It has a table for every third of an octave
+     with the overtones that fit, goes over from one to the next, and scales down what swings over at the corners. */
+  const TURN = Float32Array.from({length: WAVE}, (_, i) => Math.sin(2 * Math.PI * i / WAVE));
+  const shakes = (shape, share) => {
+    const place = Math.round(20 * (1 + Math.max(0, 3 * Math.log2(share * 2048)))) / 20, key = shape === 'sine' ? shape : shape + place;
+    if (!SHAKES.has(key)) {
+      const table = Math.floor(place), fits = n => 2048 * 2 ** (-n / 3), out = new Float32Array(WAVE + 1), saw = shape === 'sawtooth', soft = shape === 'triangle';
+      for (let k = 1; k < WAVE / 2 && (k === 1 || shape !== 'sine' && k <= fits(table)); k += saw ? 1 : 2) {
+        const size = shape === 'sine' ? 1 : soft ? 8 / (Math.PI * k) ** 2 * (k % 4 === 1 ? 1 : -1) : (saw ? k % 2 ? 2 : -2 : 4) / (Math.PI * k) / 1.179, some = k <= fits(table + 1) ? size : size * (table + 1 - place);
+        for (let i = 0; i <= WAVE; i++) out[i] += some * TURN[i * k % WAVE];
+      }
+      if (SHAKES.size > 500) SHAKES.clear();
+      SHAKES.set(key, out);
+    }
+    return SHAKES.get(key);
+  };
+  const NOISE = Int8Array.from({length: 1024}, (seed => () => ((seed = Math.imul(seed, 48271) + 11 | 0) >> 16 & 1) * 2 - 1)(7));
+  function settles({rate, hz, shape, cutoff, cents, q, lift, type}) {
+    const top = rate / 2, wave = shakes(shape, hz / top), turn = hz / rate * WAVE, once = rate / hz, first = Math.round(once * Math.max(1, Math.min(6, Math.round(1500 / once)))), n = Math.round(once * Math.max(4, Math.min(16, Math.round(4500 / once)), Math.ceil(600 / once)));
+    /* What it keeps of the last two samples it gave, and how much it lets in, for every place between the lowest and the highest cutoff. */
+    const band = type === 'bandpass', [one, two] = {lowpass: [2, 1], highpass: [-2, 1], bandpass: [0, -1]}[type], A = new Float64Array(STEPS + 2), B = new Float64Array(STEPS + 2), C = new Float64Array(STEPS + 2);
+    for (let i = 0; i <= STEPS + 1; i++) {
+      const x = i / STEPS * 2 - 1, w = Math.PI * Math.min(cutoff * 2 ** (cents * x / 1200) / top, 1), res = q + lift * x, a = Math.sin(w) / (2 * (band ? Math.max(.001, res) : 10 ** (res / 20))), c = Math.cos(w);
+      A[i] = 2 * c / (1 + a); B[i] = (a - 1) / (1 + a); C[i] = (band ? a : type === 'lowpass' ? (1 - c) / 2 : (1 + c) / 2) / (1 + a);
+    }
+    const open = cents ? (Math.log2(top / cutoff) * 1200 / cents + 1) * STEPS / 2 : cutoff < top ? STEPS + 1 : -1, up = cents >= 0, all = type === 'lowpass' ? 1 : 0; // from there on, the browser lets everything through, or nothing
+    const flat = band && lift ? (1 - q / lift) * STEPS / 2 : -1; // where the resonance of a band falls to nothing, everything passes too
+    const w = Math.PI * Math.min(cutoff / top, .95), lean = 2 * Math.cos(w); // how large it rings, wherever in its own wave it is, follows from this
+    const still = cutoff < top ? Math.log((1 - Math.sin(w) / (2 * (band ? Math.max(.001, q) : 10 ** (q / 20)))) / (1 + Math.sin(w) / (2 * (band ? Math.max(.001, q) : 10 ** (q / 20))))) / 2 : -9;
+    return (once < 24 ? [0, .25, .5, .75] : [0]).every(late => { // with few samples in a turn, it matters where in the wave they are
+      let y = 1, z = 0, sum = 0, at = late * turn, over = false, u = 0, v = 0; // y and z ring by themselves, u and v are of a noise that comes in
+      for (let i = 1; i <= first + n; i++) {
+        const s = at | 0, k = Math.max(0, Math.min(STEPS, (wave[s] + (wave[s + 1] - wave[s]) * (at - s) + 1) * STEPS / 2)), j = k | 0, part = k - j, bare = band && (lift > 0 ? k <= flat : lift < 0 && k >= flat), pass = bare || (up ? k >= open : k <= open);
+        const a = pass ? 0 : A[j] + (A[j + 1] - A[j]) * part, b = pass ? 0 : B[j] + (B[j + 1] - B[j]) * part, x = NOISE[i & 1023];
+        if ((at += turn) >= WAVE) at -= WAVE;
+        const now = pass ? (bare ? x : all * x) : (C[j] + (C[j + 1] - C[j]) * part) * (x + one * NOISE[i - 1 & 1023] + two * NOISE[i - 2 & 1023]) + a * u + b * v, next = a * y + b * z;
+        v = u; u = now; z = y; y = next;
+        if (u > LOUD || u < -LOUD) return false;
+        if (i % 16 && i !== first && i !== first + n) continue;
+        const size = Math.sqrt(y * y + z * z - lean * y * z);
+        if (!(size > 1e-30)) { over = true; y = 1; z = 0; continue; } // it has forgotten all that was
+        if (i > first) sum += Math.log(size);
+        y /= size; z /= size;
+      }
+      return over || sum / n < CALM * still;
+    });
+  }
+  /* The largest share of the swing with which all that `list` makes settle. Of what the filter only passes, a sweep or a slide, not every
+     spot can be tried: unless all of the swing is safe there, that takes a share so small that nothing up to it can run away, except close
+     to half the sample rate, where only an even smaller one may do. */
+  const known = new Map();
+  function calm(key, list, {cents, lift, q, band, sweeps}) {
+    if (!known.has(key)) {
+      if (known.size > 2000) known.clear();
+      const all = list(), tries = [];
+      let sure = 100, k = 20, worst = 0;
+      const small = share => { const more = Math.abs(lift) * share; return Math.abs(cents) * share <= 1200 * Math.log2(1 + .4 / (band ? q + more : 10 ** ((q + more) / 20))) && !(band && more > q / 2); };
+      while (sure > 0 && !small(sure / 100)) sure--;
+      const holds = (o, share) => settles({...o, cents: o.cents * share / 20, lift: o.lift * share / 20});
+      const safe = share => tries[share] ??= holds(all[worst], share) && all.every((o, i) => holds(o, share) || (worst = i, false));
+      if (!safe(20)) {
+        if (sweeps) k = 0; else do k--; while (k > sure / 5 && !(safe(k) && safe(k - 1))); // two in a row, or it may be luck
+        if (k <= sure / 5) k = [sure / 5, sure / 10, sure / 20].find(x => x && safe(x)) ?? 0;
+      }
+      known.set(key, k / 20);
+    }
+    return known.get(key);
+  }
+
   class Voice extends Note {
     constructor(ctx, dest, p, note, velocity, t, fromFreq) {
       super(ctx, dest, p, note);
@@ -200,7 +276,7 @@
         this.addSource(s, t, DAW.chance(ctx, t, note) * 2);
       }
       this.tweak(p, true);
-      if (start !== this.freq) this.glideTo(note, t);
+      if (start !== this.freq) { this.slid = start; this.glideTo(note, t); }
 
       const vel = (velocity / 127) ** 1.5;
       this.amp = new Env(this.vca.gain, {a: p.attack, d: p.decay, s: p.sustain, peak: .25 * vel}, t);
@@ -238,6 +314,33 @@
       };
     }
     jack(id) { return id === 'oscB' ? this.oscB : null; }
+    /* How much of what cables do from oscillator B to the filter is safe with the settings `p`, and on the way there from `was`: `cents` to
+       the cutoff and `lift` to the resonance. `reach` gives the least and the most that the other cables add to one of `reaches`, and `from`
+       is a pitch from which the note slides. */
+    calm(p, was, cents, lift, reach, from = this.freq) {
+      if (!this.filtered || p.filterType === 'off' || !cents && !lift) return 1;
+      const {fenv, bent = 0} = this, rate = this.ctx.sampleRate, band = p.filterType === 'bandpass', steep = p.slope === 24, sum = (...all) => [0, 1].map(i => all.reduce((n, x) => n + x[i], 0));
+      const both = id => Math.max(p[id], was[id]), swing = v => [-v, v], way = v => [Math.min(0, v), Math.max(0, v)], tune = x => 1200 * x.oscBOct + 100 * x.oscBSemi + x.oscBFine;
+      const wide = sum(reach('cutoff'), way(fenv.peak), [fenv.base, fenv.base], swing(both('lfoFilter') * 1200), way(1200 * Math.log2(was.cutoff / p.cutoff)));
+      const high = sum(reach('pitch'), reach('pitchB'), swing(both('lfoPitch') + bent * 100), way(tune(was) - tune(p)));
+      const low = Math.min(from, this.freq) * 2 ** ((tune(p) + high[0]) / 1200), top = Math.max(from, this.freq) * 2 ** ((tune(p) + high[1]) / 1200), mid = Math.sqrt(low * top), half = 600 * Math.log2(top / low);
+      const loud = both('resonance') + reach('resonance')[1], q = band ? .5 + loud * .5 : loud + (steep ? 2.33 : 0), stages = [{q, lift: band ? lift / 2 : lift}, ...steep ? [{q: band ? .7 : -5.33, lift: 0}] : []];
+      /* What counts most is how fast the swing is next to the cutoff, so this goes through all that the two can be to each other, and
+         through the pitches meanwhile: some are in step with the sample rate, which helps or harms. */
+      const list = () => {
+        const out = [], first = wide[0] - half - 50, last = wide[1] + half + 50, n = Math.min(240, Math.ceil((last - first) / 10));
+        const add = (hz, cutoff) => { for (const x of stages) out.push({rate, hz: Math.min(hz, rate * .49), shape: p.oscBShape, cutoff: p.cutoff * 2 ** (cutoff / 1200), cents, type: p.filterType, ...x}); };
+        for (let i = 0; i <= n; i++) {
+          const at = first + (last - first) * i / n, least = Math.min(half, Math.max(-half, wide[0] - at)), up = least + (Math.min(half, Math.max(least, wide[1] - at)) - least) * (i * .618 % 1);
+          add(mid * 2 ** (up / 1200), at + up);
+        }
+        for (let k = Math.ceil(rate / top); k <= Math.min(24, rate / low); k++) for (const at of [0, .5, 1]) add(rate / k, wide[0] + (wide[1] - wide[0]) * at);
+        return out;
+      };
+      return calm([rate, p.oscBShape, p.filterType, p.slope, p.cutoff, cents, lift, q, ...wide, low, top].join(' '), list, {cents, lift: stages[0].lift, q, band, sweeps: wide[1] - wide[0] + 2 * half > 200});
+    }
+    /* The pitch wheel goes up to `most` semitones away. */
+    bend(most, t) { if (most > (this.bent ?? 0)) { this.bent = most; this.cables?.recalm(t); } }
     addOsc(kind, freq, t) {
       const o = this.ctx.createOscillator();
       o.kind = kind;
@@ -255,6 +358,7 @@
     /* Apply live setting changes to a note that is already sounding. */
     tweak(p, first) {
       const old = this.p, {ctx} = this;
+      if (!first) this.cables?.brace(p); // before anything moves
       this.p = p;
       const to = (param, v) => first ? param.value = param.aimed = v : DAW.aim(ctx, param, v, .015, true);
       for (const o of this.oscs) {
@@ -293,8 +397,10 @@
       if (this.cables) this.cables.set(p); else if (DAW.Routing.list(p).length) this.cables = new DAW.Routing.Cables(this, this.note, this.start[1], this.start[2]);
     }
     glideTo(note, t) {
+      const from = this.freq;
       this.note = note;
       this.freq = mtof(note);
+      this.cables?.glide(note, t, from); // first, so that it is safe when the pitch moves
       const tau = Math.max(this.p.glide, .001) / 4;
       for (const o of this.oscs) {
         o.frequency.cancelScheduledValues(t);
@@ -302,7 +408,6 @@
       }
       if (this.fm) this.fm.gain.setTargetAtTime(this.fm.gain.aimed = this.p.fm * this.freq, t, tau);
       for (const d of this.lates ?? []) d.delayTime.setTargetAtTime(d.delayTime.aimed = this.p.oscAWidth / (this.freq * this.ratio('A')), t, tau);
-      this.cables?.glide(note, t);
     }
   }
   DAW.Voice = Voice;
