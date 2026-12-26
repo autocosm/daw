@@ -23,6 +23,8 @@ void setKind (Track&, const std::string& type);
 /* The settings of a source, or of an effect, as it is when it is new. */
 Json freshSource (const std::string& type);
 Fx freshEffect (const std::string& type);
+/* Whether an effect is on and set to change the sound. */
+bool works (const Fx&);
 
 // ---------- strips
 enum class Mode { mono, stereo, split }; // `split` is stereo with a fader and a pan for each side

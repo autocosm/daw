@@ -78,33 +78,33 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 ## The window
 
-- [ ] 4 · Project name, clock with bar, beat and time, Load, master fader on its meter
+- [x] 4 · Project name, clock with bar, beat and time, Load, master fader on its meter
 - [ ] 4 · Tracks above, Details or Mixer below, with a handle between them
-- [ ] 4 · Light and dark
-- [ ] 4 · Knobs: drag, Shift for fine steps, double-click to put back, type a value
+- [x] 4 · Light and dark
+- [x] 4 · Knobs: drag, Shift for fine steps, double-click to put back, type a value
 - [ ] 4 · Right-click menus on tracks, blocks, notes, drums, effects and sends
-- [ ] 4 · Undo and Redo
+- [x] 4 · Undo and Redo
 - [ ] 4 · All keyboard shortcuts of the guide, shown with the keys of the computer in use
-- [ ] 4 · An example song to load
+- [x] 4 · An example song to load
 
 ## Projects and files
 
-- [ ] 4 · New project: empty, or starter tracks; name, tempo, signature
+- [x] 4 · New project: empty, or starter tracks; name, tempo, signature
 - [ ] 6 · New project written by Claude
-- [ ] 4 · Open, Save, Save as, Project options, Show in folder; ask before unsaved work is lost
-- [ ] 4 · Autosave, and recovery after a crash
+- [x] 4 · Open, Save, Save as, Project options, Show in folder; ask before unsaved work is lost
+- [x] 4 · Autosave, and recovery after a crash
 - [ ] 4 · Import WAV, MP3 and the rest by dropping or with Import; "Piano L" and "Piano R" as one track
 - [ ] 4 · Import MIDI files: notes, instruments, volume, pan, pedal, wheels, tempo and signature; each part a track, or all on one
 
 ## Tracks
 
-- [ ] 4 · Add, name, color (72), reorder, duplicate, copy between projects, delete with a question
-- [ ] 4 · Mute, solo, all mutes and solos off
-- [ ] 4 · Pan and volume on the track, level meter, lamp for effects
-- [ ] 4 · Zoom in both directions, fit the song
+- [x] 4 · Add, name, color (72), reorder, duplicate, copy between projects, delete with a question
+- [x] 4 · Mute, solo, all mutes and solos off
+- [x] 4 · Pan and volume on the track, level meter, lamp for effects
+- [x] 4 · Zoom in both directions, fit the song
 - [ ] 4 · Several tracks at once: consolidate, join as left and right, new bus, sends
-- [ ] 4 · Time signatures at any bar; tempo from 20 to 300
-- [ ] 4 · Metronome, snap, loop range with guides and an exact readout, count-in
+- [x] 4 · Time signatures at any bar; tempo from 20 to 300
+- [x] 4 · Metronome, snap, loop range with guides and an exact readout, count-in
 
 ## Blocks
 
@@ -112,7 +112,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [ ] 4 · Nine tools: pointer, pencil, eraser, scissors, glue, mute, fade, slip, marquee; a second tool on Ctrl
 - [ ] 4 · Split, join, duplicate, delete with or without closing the gap, trim to the playhead, select from here on
 - [ ] 4 · Gain, fades and their shapes, crossfades, Normalize, Reverse, loop this block
-- [ ] 4 · Waveforms and notes drawn in the blocks
+- [x] 4 · Waveforms and notes drawn in the blocks
 
 ## Playing and recording notes
 

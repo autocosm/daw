@@ -8,7 +8,8 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 1 | A test app: sound card, recording, delay, MIDI keyboard, folders, a big timeline | done, but no MIDI keyboard has been tried yet |
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
-| 4 to 7 | The screens, recording and gear, installers | |
+| 4 | The first version to work in | being built, in five parts: 1. the window, the Tracks view, playing, opening and saving; 2. editing blocks; 3. the piano roll; 4. the Mixer and knobs for everything; 5. export. The first is there |
+| 5 to 7 | Recording and gear, the pictures to edit in, installers | |
 
 ## Build and run
 
@@ -19,13 +20,21 @@ cmake -S desktop -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel
 ```
 
+The app's typeface, [Excon](https://www.fontshare.com/fonts/excon), is downloaded as well and built into the app, as its license allows. It must not lie in a repository. Without it, or with `-DDAW_FONT=OFF`, the app uses the computer's own.
+
 On Linux, the packages that JUCE needs are listed in [the workflow](../.github/workflows/desktop.yml). `-DDAW_APP=OFF` leaves out the app, and needs none of them.
 
 GitHub builds all three systems for every pull request that changes `desktop/` or `shared/`. The apps are at the bottom of the run's page, under Artifacts. They are not signed yet, so a Mac asks for a right-click and Open the first time, and Windows for "More info" and "Run anyway".
 
+### The app
+
+`Homemade DAW` opens the projects of the Chrome version, from their folders or as a zip, and saves them again. It keeps what has not been saved in its own folder a second after each change, and goes on from there at the next start, also after a crash. That folder, with the settings, is called "Homemade DAW" and lies in `~/Library/Application Support`, `%APPDATA%` or `~/.config`.
+
+`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, changes it, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else.
+
 ### The test app
 
-`Homemade DAW Test` has six steps at the left. Each says at the end what it found out, and Results puts it all into one text to copy.
+`Homemade DAW Test` is what phase 1 was tried out with. It has six steps at the left. Each says at the end what it found out, and Results puts it all into one text to copy.
 
 `--check <folder>` has the app try by itself what needs nobody: it makes an example song, plays it if there is a sound card, saves a copy, draws the timeline, and leaves pictures and a report in the folder. With `--wired` it also records and measures the delay, for a computer whose output is wired to its input.
 
@@ -48,12 +57,13 @@ cd desktop/reference && npm install && npx playwright install chromium-headless-
 node record.js            # everything, about 1 GB in desktop/reference/out
 node record.js engine     # only the test projects
 
+build/daw-tests edit      # editing, saving, undo and recovery
 build/daw-tests engine    # needs no recordings
 build/daw-tests reference # the test projects
 build/daw-tests presets   # every preset of every instrument and effect, 460 or so
 ```
 
-`record.js` also renders every preset of every instrument and effect in `shared/catalog.json`, and three made-up songs. The recordings are too big for the repository, but they come out the same each time. Make them again after a change to the sound of the Chrome version. GitHub runs `engine` and `reference` for every pull request, but not `presets`: run those yourself after a change to an instrument or an effect. `DAW_ONLY=effects/delay` picks some of them by name.
+`record.js` also renders every preset of every instrument and effect in `shared/catalog.json`, and three made-up songs. The recordings are too big for the repository, but they come out the same each time. Make them again after a change to the sound of the Chrome version. GitHub runs `edit`, `engine` and `reference` for every pull request, but not `presets`: run those yourself after a change to an instrument or an effect. `DAW_ONLY=effects/delay` picks some of them by name.
 
 How close it has to be: a millionth of full scale, which is what is left of rounding. Slopes of automation may be two millionths apart, since Chrome works them out with fewer digits. Where a sound has another sample rate than the song, the two convert it in different ways, and a difference of 0.4 % is allowed. A preset may be off by a thousandth of its own loudness (-60 dB). Most are below -100 dB. What is left is rounding that a bend or a loop of echoes makes larger.
 
@@ -88,7 +98,15 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `engine/Player` | Playing live: play, stop, jump, loop |
 | `engine/Render` | The same into a file, as fast as it goes |
 | `cli/` | `daw-render` |
-| `app/` | The test app |
+| `edit/Song`, `edit/History` | A project as it is edited. A song is a value whose copies share what they have in common, so an undo step is simply a copy |
+| `edit/Edits`, `edit/Blocks`, `edit/Meter` | What can be done to a song; what a block can have; bars and beats |
+| `edit/Desk` | What the app has in hand: the open song, undo, what is chosen, its files and the player. It has no window, so that the tests can use it |
+| `edit/Store`, `edit/Pool` | Saving, opening and keeping what is not saved; the sounds and their pictures, read in the background |
+| `app/Shell` | The window: what lies where, commands and keys |
+| `app/Tracks`, `app/Ribbons`, `app/Sheets` | The Tracks view, the two ribbons at the top, the windows that ask something |
+| `app/Controls`, `app/Theme` | Buttons, knobs and fields; colors, type and icons |
+| `app/Audio` | The sound card, inputs and MIDI, which the test app uses as well |
+| `testapp/` | The test app |
 | `tests/` | `daw-tests` |
 | `reference/` | Has Chrome render what the tests compare with |
 | `docs/` | The list of features |

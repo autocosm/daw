@@ -247,4 +247,15 @@ void moveSign (Song& s, const std::string& id, int bar, int by) {
 }
 void removeSign (Song& s, const std::string& id) { std::erase_if (s.meter, [&] (auto& m) { return m.id == id && m.bar > 0; }); }
 
+bool works (const Fx& fx) {
+  if (! fx.on) return false;
+  if (fx.type == "eq") { Effect e; e.type = fx.type; e.on = true; e.data = *fx.data; return ! e.idle(); }
+  const auto& schema = Schema::effect (fx.type);
+  Settings now (schema);
+  if (fx.data->is_object()) if (const auto it = fx.data->find ("params"); it != fx.data->end()) now.read (*it);
+  if (now.has ("mix")) return now["mix"] > 0;
+  if (fx.type != "gain" && fx.type != "graphic" && fx.type != "width" && fx.type != "phase") return true;
+  return std::ranges::any_of (schema.all, [&] (const Setting& x) { return ! (now.at (x.id) == x.standard); }); // these four do nothing until something is set
+}
+
 } // namespace daw::edit

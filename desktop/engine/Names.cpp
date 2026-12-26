@@ -30,4 +30,15 @@ juce::String decomposed (const juce::String& s) {
   return out;
 }
 
+juce::String fileName (const juce::String& text, const juce::String& other) {
+  juce::String out;
+  for (auto p = text.trim().getCharPointer(); ! p.isEmpty(); ) { const auto c = p.getAndAdvance(); out << juce::String::charToString (c < 32 || juce::String ("/\\:*?\"<>|").containsChar (c) ? '-' : c); }
+  while (out.startsWithChar ('.')) out = out.substring (1);
+  out = out.substring (0, 80);
+ #if JUCE_WINDOWS
+  out = out.trimCharactersAtEnd (". "); // which Windows takes away without a word
+ #endif
+  return out.isEmpty() ? other : out;
+}
+
 } // namespace daw

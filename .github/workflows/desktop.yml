@@ -69,26 +69,28 @@ jobs:
 
       - name: Collect
         run: |
-          mkdir -p out/app out/check
+          mkdir -p out/app out/check out/testcheck tools
           case "$RUNNER_OS" in
             macOS)
-              app="build/app/daw-app_artefacts/Release/Homemade DAW Test.app"
-              lipo -archs "$app/Contents/MacOS/Homemade DAW Test"
+              app="build/app/daw-app_artefacts/Release/Homemade DAW.app"
+              lipo -archs "$app/Contents/MacOS/Homemade DAW"
               codesign --force --deep --sign - "$app" && codesign --verify --deep --strict "$app"
-              mkdir tools && cp build/daw-render build/daw-tests tools/
-              ditto -c -k --keepParent "$app" "out/app/Homemade DAW Test, Mac.zip" ;;
+              cp build/daw-render build/daw-tests tools/
+              ditto -c -k --keepParent "$app" "out/app/Homemade DAW, Mac.zip" ;;
             Windows)
-              cp "build/app/daw-app_artefacts/Release/Homemade DAW Test.exe" out/app/
-              mkdir tools && cp build/Release/daw-render.exe build/Release/daw-tests.exe tools/ ;;
+              cp "build/app/daw-app_artefacts/Release/Homemade DAW.exe" out/app/
+              cp build/Release/daw-render.exe build/Release/daw-tests.exe tools/ ;;
             Linux)
-              cp "build/app/daw-app_artefacts/Release/Homemade DAW Test" out/app/
-              mkdir tools && cp build/daw-render build/daw-tests tools/ ;;
+              cp "build/app/daw-app_artefacts/Release/Homemade DAW" out/app/
+              cp build/daw-render build/daw-tests tools/ ;;
           esac
       - uses: actions/upload-artifact@v7
-        with: { name: 'Homemade DAW Test, ${{ matrix.name }}', path: out/app, if-no-files-found: error }
+        with: { name: 'Homemade DAW, ${{ matrix.name }}', path: out/app, if-no-files-found: error }
       - uses: actions/upload-artifact@v7
         with: { name: 'tools, ${{ matrix.name }}', path: tools, retention-days: 7, if-no-files-found: error }
 
+      - name: Test editing, saving and undo
+        run: tools/daw-tests edit
       - name: Test the engine
         run: tools/daw-tests engine
       - name: Compare with Chrome
@@ -96,13 +98,19 @@ jobs:
       - name: Have the app try itself
         run: |
           case "$RUNNER_OS" in
-            macOS) "build/app/daw-app_artefacts/Release/Homemade DAW Test.app/Contents/MacOS/Homemade DAW Test" --check "$OUT/check" ;;
-            Windows) "out/app/Homemade DAW Test.exe" --check "$OUT/check" ;;
-            Linux) # with a pretended sound card, whose output is wired to its input as soon as the app has opened both
+            macOS) "build/app/daw-app_artefacts/Release/Homemade DAW.app/Contents/MacOS/Homemade DAW" --check "$OUT/check" ;;
+            Windows) "out/app/Homemade DAW.exe" --check "$OUT/check" ;;
+            Linux) # with a pretended sound card
               jackd -r -d dummy -r 48000 -p 256 > /dev/null 2>&1 &
-              (for _ in {1..200}; do sleep .1; jack_connect JUCEJack:out_1 JUCEJack:in_1 && jack_connect JUCEJack:out_2 JUCEJack:in_2 && break; done) > /dev/null 2>&1 &
-              xvfb-run -a "out/app/Homemade DAW Test" --check "$OUT/check" --wired ;;
+              xvfb-run -a "out/app/Homemade DAW" --check "$OUT/check" ;;
           esac
+        timeout-minutes: 4
+      - name: Have the test app record, and measure the delay
+        if: runner.os == 'Linux'
+        run: | # the output of the pretended card is wired to its input as soon as the app has opened both
+          pgrep jackd || (jackd -r -d dummy -r 48000 -p 256 > /dev/null 2>&1 &)
+          (for _ in {1..200}; do sleep .1; jack_connect JUCEJack:out_1 JUCEJack:in_1 && jack_connect JUCEJack:out_2 JUCEJack:in_2 && break; done) > /dev/null 2>&1 &
+          xvfb-run -a "build/testapp/daw-testapp_artefacts/Release/Homemade DAW Test" --check "$OUT/testcheck" --wired
         timeout-minutes: 3
       - uses: actions/upload-artifact@v7
         if: always()
@@ -123,11 +131,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: 'tools, Mac', path: tools }
       - uses: actions/download-artifact@v8
-        with: { name: 'Homemade DAW Test, Mac', path: app }
-      - run: chmod +x tools/* && tools/daw-tests engine
+        with: { name: 'Homemade DAW, Mac', path: app }
+      - run: chmod +x tools/* && tools/daw-tests edit && tools/daw-tests engine
       - run: tools/daw-tests reference
-      - run: ditto -x -k app/*.zip app && "app/Homemade DAW Test.app/Contents/MacOS/Homemade DAW Test" --check "$PWD/check"
-        timeout-minutes: 3
+      - run: ditto -x -k app/*.zip app && "app/Homemade DAW.app/Contents/MacOS/Homemade DAW" --check "$PWD/check"
+        timeout-minutes: 4
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: 'check, Mac with an Intel processor', path: 'check/*.*', retention-days: 14 }

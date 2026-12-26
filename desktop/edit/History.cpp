@@ -1,6 +1,7 @@
 #include "History.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace daw::edit {
 
@@ -23,7 +24,8 @@ bool History::step (Song& s, std::vector<Step>& from, std::vector<Step>& to) {
   next.name = now.name;
   if (! back.master) next.volume = now.volume;
   const double k = now.bpm / next.bpm;
-  next.loop = { now.loop.start * k, now.loop.end * k, now.loop.on }; // it follows the tempo
+  const Loop loop { now.loop.start * k, now.loop.end * k, now.loop.on }; // it follows the tempo
+  if (std::abs (loop.start - next.loop.start) < 1e-9 && std::abs (loop.end - next.loop.end) < 1e-9) next.loop.on = loop.on; else next.loop = loop; // and comes back exactly
   if (const auto it = now.more->find ("mastering"); it != now.more->end()) { if (! next.more->contains ("mastering") || (*next.more)["mastering"] != *it) next.more.edit()["mastering"] = *it; }
   else if (next.more->contains ("mastering")) next.more.edit().erase ("mastering");
 

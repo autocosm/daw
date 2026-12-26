@@ -40,14 +40,14 @@ namespace {
   }
 }
 
-ProjectFile::ProjectFile (const juce::File& file)
+ProjectFile::ProjectFile (const juce::File& file, const juce::File& unpackInto)
   : place (file.getFileName() == INDEX ? file.getParentDirectory() : file),
     temporary (juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("daw-project-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()), {}, false)) {
   if (! place.exists()) throw std::runtime_error ("There is nothing at " + place.getFullPathName().toStdString() + ".");
   temporary.createDirectory();
   try {
     if (place.isDirectory()) base = place;
-    else { base = temporary.getChildFile ("project"); base.createDirectory(); unpack (place, base); }
+    else { base = unpackInto == juce::File() ? temporary.getChildFile ("project") : unpackInto; base.createDirectory(); unpack (place, base); }
     const auto file_ = base.getChildFile (INDEX);
     if (! file_.existsAsFile()) throw std::runtime_error ("There is no project in this folder.");
     juce::MemoryBlock bytes;
@@ -56,13 +56,15 @@ ProjectFile::ProjectFile (const juce::File& file)
     if (! index.is_object() || text (index, "app") != "Homemade DAW" || ! index.contains ("files") || ! index["files"].is_array() || ! index.contains ("project")) throw std::runtime_error ("This is not a Homemade DAW project.");
     if (index.value ("format", 0) > FORMAT) throw std::runtime_error ("This project was saved by a newer version of the app. Update the app to open it.");
     project = Project::from (index["project"]);
+    if (const auto name = text (index, "name"); ! name.empty()) project.name = name;
     // the folder's name wins when somebody renamed it
-    project.name = place.isDirectory() ? place.getFileName().toStdString() : text (index, "name").empty() ? project.name : text (index, "name");
+    if (place.isDirectory() && decomposed (fileName (str (project.name), "Untitled")) != decomposed (place.getFileName())) project.name = place.getFileName().toStdString();
   } catch (...) { temporary.deleteRecursively(); throw; }
 }
 ProjectFile::~ProjectFile() { temporary.deleteRecursively(); }
 
 juce::File ProjectFile::audio (const std::string& name) const {
+  if (name.empty() || name.find_first_of ("/\\") != std::string::npos) return {};
   const auto folder = base.getChildFile (SOUNDS);
   if (const auto exact = folder.getChildFile (str (name)); exact.existsAsFile()) return exact;
   // letters with accents can be written in two ways, and a Mac's zip has the other one
@@ -80,9 +82,7 @@ SoundMap ProjectFile::sounds (double rate, bool likeChrome, const std::function<
     if (! f || depth > 8) throw std::runtime_error ("missing");
     if (f->contains ("pair") && (*f)["pair"].is_array() && (*f)["pair"].size() == 2) return pairOf (open (juce::String ((*f)["pair"][0].get<std::string>()).toStdString(), depth + 1), open ((*f)["pair"][1].get<std::string>(), depth + 1));
     if (const auto back = text (*f, "back"); ! back.empty()) return backward (open (back, depth + 1));
-    const auto name = text (*f, "file");
-    if (name.empty() || name.find_first_of ("/\\") != std::string::npos) throw std::runtime_error ("missing");
-    const auto file = audio (name);
+    const auto file = audio (text (*f, "file"));
     if (file == juce::File()) throw std::runtime_error ("missing");
     return atRate (openFile (file, how), rate);
   };
@@ -107,7 +107,6 @@ void ProjectFile::saveTo (const juce::File& folder) const {
   if (! to.createDirectory()) throw std::runtime_error ("Nothing can be saved in " + folder.getFullPathName().toStdString() + ".");
   for (const auto& f : index["files"]) {
     const auto name = text (f, "file");
-    if (name.empty() || name.find_first_of ("/\\") != std::string::npos) continue;
     const auto from = audio (name), target = to.getChildFile (str (name));
     if (from == juce::File() || from == target || (target.existsAsFile() && target.getSize() == from.getSize())) continue;
     if (! from.copyFileTo (target)) throw std::runtime_error ("There is no room for " + name + ".");

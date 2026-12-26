@@ -1,5 +1,5 @@
 #include "Panels.h"
-#include "Example.h"
+#include "../app/Example.h"
 #include "../engine/instruments/Dls.h"
 
 using juce::String;
