@@ -1,5 +1,6 @@
 #include "Example.h"
 
+#include "../engine/Catalog.h"
 #include "../engine/Render.h"
 
 #include <cmath>
@@ -65,7 +66,18 @@ juce::File makeExample (const juce::File& folder) {
     c.merge_patch (more);
     channels.push_back (std::move (c));
   };
-  const auto bus = [&] (const char* id, const char* name, double volume) { buses.push_back ({ { "id", id }, { "name", name }, { "to", "" }, { "strip", { { "volume", volume }, { "left", -1 }, { "right", 1 }, { "stereo", true } } }, { "effects", Json::array() } }); };
+  const auto preset = [] (const daw::Schema& s, std::string_view name) { // all settings, with those of a preset
+    Json out = Json::object();
+    for (const auto& x : s.all) { if (x.standard.text.empty()) out[x.id] = x.standard.number; else out[x.id] = x.standard.text; }
+    for (const auto& [as, settings] : s.presets) if (as == name) out.update (settings);
+    return out;
+  };
+  const auto effect = [&] (const char* type, const char* name) { return Json { { "id", "e" + std::to_string (++ids) }, { "type", type }, { "on", true }, { "params", preset (daw::Schema::effect (type), name) } }; };
+  const auto bus = [&] (const char* id, const char* name, double volume, Json effects, bool fx = false) { buses.push_back ({ { "id", id }, { "name", name }, { "to", "" }, { "fx", fx }, { "strip", { { "volume", volume }, { "left", -1 }, { "right", 1 }, { "stereo", true } } }, { "effects", std::move (effects) } }); };
+  const auto note = [] (double beat, double beats, int key, int vel) { return Json { { "t", beat * BEAT }, { "d", beats * BEAT }, { "note", key }, { "vel", vel } }; };
+  /* The same four bars of notes from one bar to another. */
+  const auto phrases = [&] (int from, int to_, const Json& notes) { Json out = Json::array(); for (int bar = from; bar < to_; bar += 4) out.push_back ({ { "id", "k" + std::to_string (++ids) }, { "kind", "notes" }, { "name", "Notes" }, { "start", bar * BAR }, { "offset", 0 }, { "length", std::min (4, to_ - bar) * BAR }, { "notes", notes } }); return out; };
+  const auto send = [] (double level) { return Json::array ({ { { "to", "room" }, { "level", level }, { "pre", false } } }); };
   const auto beats = [&] (const char* sound, double length, std::initializer_list<double> at) { Json out = Json::array(); for (int bar = 2; bar < BARS - 2; bar++) for (double b : at) out.push_back (block (sound, bar * BAR + b * BEAT, length)); return out; };
   const auto bars = [&] (const char* sound, int from, int to_) { Json out = Json::array(); for (int bar = from; bar < to_; bar += 4) out.push_back (block (sound, bar * BAR, std::min (4, to_ - bar) * BAR)); return out; };
   channel ("Kick", 18, beats ("Kick", .4, { 0, 2, 2.5 }), { { "to", "drums" } });
@@ -80,11 +92,29 @@ juce::File makeExample (const juce::File& folder) {
   Json turned = Json::array ({ block ("Air, a long file", 20, 20, 30) });
   turned[0]["fadeIn"] = 3; turned[0]["fadeOut"] = 3;
   channel ("Air again", 34, turned, { { "strip", { { "volume", -10 } } }, { "lanes", Json::array ({ { { "id", "left" }, { "points", { { 20, -1 }, { 40, 1 } } } } }) } });
-  bus ("drums", "Drums", -5);
-  bus ("wide", "Wide", -2);
+
+  Json keys = Json::array(), pluck = Json::array(), bells = Json::array(), hits = Json::array();
+  for (int bar = 0; bar < 4; bar++) {
+    const int root = roots[bar], third = root + (bar == 0 ? 27 : 28);
+    for (const double at : { 0., 1.5, 3. }) for (const int key : { root + 24, third, root + 31 }) keys.push_back (note (bar * 4 + at, .9, key, at == 0 ? 90 : 64));
+    for (int i = 0; i < 16; i++) { const int tones[] { root + 24, third, root + 31, root + 36 }; pluck.push_back (note (bar * 4 + i * .25, .2, tones[i * 3 % 4] + (i % 8 > 4 ? 12 : 0), i % 4 ? 60 : 100)); }
+    bells.push_back (note (bar * 4 + 2, 2, root + 43, 70));
+    for (int i = 0; i < 8; i++) hits.push_back (note (bar * 4 + i * .5 + .25, .1, i % 3 == 0 ? 46 : i % 3 == 1 ? 50 : 47, i % 2 ? 50 : 80));
+  }
+  const auto& synth = daw::Schema::source ("synth"); const auto& additive = daw::Schema::source ("additive"); const auto& midi = daw::Schema::source ("midi");
+  Json pads = daw::Schema::catalog().at ("sources").at ("drums").at ("kits").at ("Percussion kit");
+  int pad = 0;
+  for (auto& x : pads) x["id"] = "d" + std::to_string (pad++);
+  channel ("Piano", 3, phrases (6, BARS - 4, keys), { { "type", "midi" }, { "sources", { { "midi", { { "parts", Json::array ({ { { "id", "p" }, { "params", preset (midi, "Acoustic grand piano") } } }) } } } } }, { "strip", { { "volume", -9 }, { "left", -.8 }, { "right", .5 } } }, { "sends", send (-9) } });
+  channel ("Pluck", 6, phrases (10, BARS - 8, pluck), { { "type", "synth" }, { "sources", { { "synth", { { "params", preset (synth, "Muted pluck") } } } } }, { "strip", { { "volume", -7 } } }, { "sends", send (-6) }, { "effects", Json::array ({ effect ("delay", "Ping-pong eighths") }) } });
+  channel ("Bells", 9, phrases (2, BARS - 4, bells), { { "type", "additive" }, { "sources", { { "additive", { { "params", preset (additive, "Glass bell") } } } } }, { "strip", { { "volume", -8 }, { "left", 0 } } }, { "sends", send (-3) } });
+  channel ("Percussion", 12, phrases (6, BARS - 4, hits), { { "type", "drums" }, { "to", "drums" }, { "sources", { { "drums", { { "pads", pads } } } } }, { "strip", { { "volume", 0 }, { "right", .3 } } } });
+  bus ("drums", "Drums", -5, Json::array ({ effect ("compressor", "Drum punch") }));
+  bus ("wide", "Wide", -2, Json::array ({ effect ("chorus", "Widen the pad"), effect ("phaser", "Two-bar wash") }));
+  bus ("room", "Room", -4, Json::array ({ effect ("reverb", "Hall") }), true);
 
   const Json index { { "app", "Homemade DAW" }, { "format", 1 }, { "name", to.getFileName().toStdString() }, { "saved", juce::Time::getCurrentTime().toISO8601 (true).toStdString() }, { "files", files },
-    { "project", { { "version", daw::Project::VERSION }, { "name", to.getFileName().toStdString() }, { "volume", .8 }, { "bpm", 60 / BEAT }, { "meter", Json::array ({ { { "id", "m" }, { "bar", 0 }, { "beats", 4 }, { "unit", 4 } } }) }, { "loop", { { "start", 2 * BAR }, { "end", 6 * BAR }, { "on", false } } }, { "channels", channels }, { "buses", buses }, { "master", { { "effects", Json::array() } } } } } };
+    { "project", { { "version", daw::Project::VERSION }, { "name", to.getFileName().toStdString() }, { "volume", .8 }, { "bpm", 60 / BEAT }, { "meter", Json::array ({ { { "id", "m" }, { "bar", 0 }, { "beats", 4 }, { "unit", 4 } } }) }, { "loop", { { "start", 2 * BAR }, { "end", 6 * BAR }, { "on", false } } }, { "channels", channels }, { "buses", buses }, { "master", { { "effects", Json::array ({ effect ("maximizer", "Only catch peaks") }) } } } } } };
   const auto text = index.dump();
   if (! to.getChildFile ("project.json").replaceWithData (text.data(), text.size())) throw std::runtime_error ("Nothing can be saved in " + folder.getFullPathName().toStdString() + ".");
   return to;

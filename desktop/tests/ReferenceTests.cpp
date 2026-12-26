@@ -157,11 +157,14 @@ namespace {
           const auto project = Project::from ({ { "version", Project::VERSION }, { "volume", 1 }, { "bpm", 120 }, { "channels", Json::array ({ x.channel }) } });
           RenderOptions o;
           o.likeChrome = true; o.to = 5; o.threads = 1;
+          /* When a sound ends, Chrome cuts off what a bend still holds, or clicks when the bend has its middle elsewhere (Lean). Ours lets it
+             ring out, so these two are compared up to shortly before the end of the sound. */
+          const size_t until = x.type == "effects/saturation" || x.type == "effects/distortion" ? (size_t) (2.98 * 44100) : SIZE_MAX;
           double most = 0, sum = 0, loud = 0;
           size_t at = 0, where = 0;
           const auto began = juce::Time::getMillisecondCounterHiRes();
           render (project, sounds, o, [&] (int, const float* l, const float* r, int n) {
-            for (int c = 0; c < 2; c++) for (int k = 0; k < n && at + (size_t) k < theirs.sides[c].size(); k++) {
+            for (int c = 0; c < 2; c++) for (int k = 0; k < n && at + (size_t) k < std::min (until, theirs.sides[c].size()); k++) {
               const double y = theirs.sides[c][at + (size_t) k], d = std::abs ((double) (c ? r : l)[k] - y);
               sum += d * d; loud += y * y;
               if (d > most) { most = d; where = at + (size_t) k; }

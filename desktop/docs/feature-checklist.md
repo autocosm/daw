@@ -42,39 +42,39 @@ New ideas do not go into the port. They are collected under [After the port](#af
 
 For each: the sound itself, all its presets, and automation of every setting. Counts are from `shared/catalog.json`.
 
-- [ ] 3 · Audio from the keys: start, end, transpose, fades, three ways a key plays, original key (9 settings)
-- [ ] 3 · MIDI: the 129 instruments as stand-ins, and from a DLS sound bank; up to 16 instruments on one track
-- [ ] 3 · Waveform: eight shapes, unison, envelope (11 presets)
-- [ ] 3 · Subtractive: two oscillators, three kinds of filter, two envelopes, inner effects (34 presets)
-- [ ] 3 · Additive: two tones, morph, color, inner effects (20 presets)
-- [ ] 3 · Cables and modules in both synths: envelopes, LFOs, step sequencers, macro knobs, wheels as sources
-- [ ] 3 · Drum machine: five kits, patterns, rolls, swing, own samples, a drum's own bus
-- [ ] 3 · Pitch bend with its range, mod wheel, sustain pedal
+- [x] 3 · Audio from the keys: start, end, transpose, fades, three ways a key plays, original key (9 settings)
+- [x] 3 · MIDI: the 129 instruments as stand-ins, and from a DLS sound bank; up to 16 instruments on one track
+- [x] 3 · Waveform: eight shapes, unison, envelope (11 presets)
+- [x] 3 · Subtractive: two oscillators, three kinds of filter, two envelopes, inner effects (34 presets)
+- [x] 3 · Additive: two tones, morph, color, inner effects (20 presets)
+- [x] 3 · Cables and modules in both synths: envelopes, LFOs, step sequencers, macro knobs, wheels as sources
+- [x] 3 · Drum machine: five kits, patterns, rolls, swing, own samples, a drum's own bus
+- [x] 3 · Pitch bend with its range, mod wheel, sustain pedal
 - [ ] 4 · Save an own preset of a sound
 
 ## Effects
 
 For each: the sound, all its presets, and automation. The order is that of the plan.
 
-- [ ] 3 · EQ: bands on both sides, left, right, middle or sides, linear phase, ducking when another track plays (12 presets)
-- [ ] 3 · Compressor: five flavors, reacts to another track (12)
-- [ ] 3 · Gain Stage: gain, polarity, mono (11)
-- [ ] 3 · Reverb (8)
-- [ ] 3 · Advanced Reverb: movement, equalizer, width, duck, freeze (15)
-- [ ] 3 · Delay: echo, ping-pong, left and right, slapback, steps, in time with the song (18)
-- [ ] 3 · Saturation (15)
-- [ ] 3 · Graphic EQ (14)
-- [ ] 3 · Multiband: up and down, linear phase (25)
-- [ ] 3 · Distortion: nine voices, cabinets (28)
-- [ ] 3 · Phaser (11)
-- [ ] 3 · Flanger (11)
-- [ ] 3 · Chorus (11)
-- [ ] 3 · Rotary (12)
-- [ ] 3 · Ring Modulator (13)
-- [ ] 3 · Phase Control (14)
-- [ ] 3 · Width: four bands (22)
-- [ ] 3 · Maximizer (11)
-- [ ] 3 · Any effect in any order on tracks, buses and the master; off keeps its delay, so nothing moves
+- [x] 3 · EQ: bands on both sides, left, right, middle or sides, linear phase, ducking when another track plays (12 presets)
+- [x] 3 · Compressor: five flavors, reacts to another track (12)
+- [x] 3 · Gain Stage: gain, polarity, mono (11)
+- [x] 3 · Reverb (8)
+- [x] 3 · Advanced Reverb: movement, equalizer, width, duck, freeze (15)
+- [x] 3 · Delay: echo, ping-pong, left and right, slapback, steps, in time with the song (18)
+- [x] 3 · Saturation (15)
+- [x] 3 · Graphic EQ (14)
+- [x] 3 · Multiband: up and down, linear phase (25)
+- [x] 3 · Distortion: nine voices, cabinets (28)
+- [x] 3 · Phaser (11)
+- [x] 3 · Flanger (11)
+- [x] 3 · Chorus (11)
+- [x] 3 · Rotary (12)
+- [x] 3 · Ring Modulator (13)
+- [x] 3 · Phase Control (14)
+- [x] 3 · Width: four bands (22)
+- [x] 3 · Maximizer (11)
+- [x] 3 · Any effect in any order on tracks, buses and the master; off keeps its delay, so nothing moves
 
 ## The window
 
@@ -189,7 +189,7 @@ These need the way to reach Claude that is still to be decided.
 
 ## New in the desktop version
 
-- [x] 1 · Test app: tone, recording to a file, delay, MIDI, folders, drawing speed (built and tested automatically; the owner's own computer is still to come)
+- [x] 1 · Test app: tone, recording to a file, delay, MIDI, folders, drawing speed (tried on a real Mac, except for the MIDI keyboard)
 - [ ] 5 · Record from a microphone or line input: input for each track, arm, level, monitoring, several inputs at once
 - [ ] 5 · Recordings move by the measured delay, so that they line up
 - [ ] 7 · Installers for Mac, Windows and Linux, signed; projects open with a double-click; a notice about new versions
