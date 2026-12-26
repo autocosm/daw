@@ -53,8 +53,13 @@ public:
   juce::MidiKeyboardState keys;
   std::deque<Note> takeNotes(); // what came in since the last call
   std::atomic<bool> hearKeys { true };
+  /* Who gets all of it at once, on the thread that it comes in on. Set it before `open`, and call `deafen` before it goes. */
+  std::function<void (const std::string& device, const juce::MidiMessage&, int64_t ticks)> played;
   juce::StringArray midiDevices; // those that are open
   std::function<void()> midiChanged;
+
+  void deafen(); // no notes come in any more
+  double late() const; // seconds until what is played comes out of the speakers, as the sound card has it
 
   double sampleRate() const { return rate; }
   juce::String describe() const;

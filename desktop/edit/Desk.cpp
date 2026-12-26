@@ -6,6 +6,7 @@
 namespace daw::edit {
 
 namespace {
+  constexpr juce::uint32 GRAINS = 45;  // milliseconds between two short sounds while the playhead is dragged
   constexpr juce::uint32 QUIET = 1000;  // milliseconds after an edit until it is kept for a rescue
   constexpr juce::uint32 PROVEN = 3000; // and after opening a project, until it is sure that it does no harm
   juce::String str (const std::string& s) { return juce::String::fromUTF8 (s.data(), (int) s.size()); }
@@ -205,13 +206,28 @@ void Desk::loopOn (bool on) {
     turn ([&] (Song& s) { s.loop = { 0, now.end() > 0 ? bars.barAfter (now.end() - 1e-6) : bars.timeOf (4), true }; });
   } else turn ([&] (Song& s) { s.loop.on = on; });
 }
-void Desk::playPause() { if (player.playing()) { if (jumps) jumps(); player.stop(); } else player.play (countIn); notify(); }
+void Desk::playPause() { if (player.playing()) pause(); else { player.play (countIn); notify(); } }
+void Desk::pause() { if (player.playing()) { if (jumps) jumps(); player.stop(); notify(); } }
 void Desk::stop() {
-  if (player.playing()) { if (jumps) jumps(); player.stop(); }
+  if (player.playing()) pause();
   else player.seek (now.loop.on && now.loop.has() && player.position() > now.loop.start + .001 ? now.loop.start : 0);
   notify();
 }
 void Desk::seek (double t) { if (jumps) jumps(); player.seek (std::max (0., t)); notify(); }
+void Desk::scrub (double t) {
+  if (! dragged.on) { dragged = { true, player.playing(), false, 0 }; pause(); }
+  if (t = std::max (0., t); t == player.position() && dragged.last) return;
+  seek (t);
+  dragged.due = true;
+  grain();
+}
+void Desk::grain() {
+  const auto now_ = juce::Time::getMillisecondCounter();
+  if (! dragged.due || now_ - dragged.last < GRAINS) return;
+  dragged.due = false; dragged.last = now_;
+  player.hands.scrub (player.position());
+}
+void Desk::endScrub() { if (! dragged.on) return; const bool play = dragged.played; dragged = {}; if (play) { player.play (false); notify(); } }
 
 // ---------- files
 bool Desk::free() { if (job.empty()) return true; if (say) say ("Still working on the last one. Try again in a moment."); return false; }
@@ -364,6 +380,7 @@ void Desk::close() {
 
 void Desk::tick() {
   worker.tick();
+  grain();
   if (pool.tick()) { reading = true; notify(); }
   if (reading && ! pool.busy()) sync(); // all at once, since each time costs something
   if (! opened.empty() && ! pool.busy()) { if (say) say (opened + lostSounds (pool.lost (soundsOf (now)))); opened.clear(); }

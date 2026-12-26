@@ -216,13 +216,16 @@ void SidesKnob::mouseDoubleClick (const juce::MouseEvent& e) {
 
 // ---------- zoom
 double ZoomSlider::place() const { return std::log (std::clamp (value(), least, most) / least) / std::log (most / least); }
-void ZoomSlider::paint (juce::Graphics& g) {
-  const auto r = getLocalBounds().toFloat().reduced (7, 0);
-  const float mid = r.getCentreY(), x = r.getX() + (float) place() * r.getWidth();
-  const auto ink = findColour (on, true);
-  g.setColour (theme().line); g.drawRoundedRectangle (r.getX() - 6, mid - 3.5f, r.getWidth() + 12, 7, 3.5f, 1);
+static void drawSlider (juce::Graphics& g, const juce::Component& c, double place) {
+  const auto r = c.getLocalBounds().toFloat().reduced (7, 0);
+  const float mid = r.getCentreY(), x = r.getX() + (float) place * r.getWidth();
+  const auto ink = c.findColour (on, true);
+  g.setColour (c.findColour (edge, true)); g.drawRoundedRectangle (r.getX() - 6, mid - 3.5f, r.getWidth() + 12, 7, 3.5f, 1);
   g.setColour (ink); g.fillRoundedRectangle (r.getX() - 6, mid - 3.5f, x - r.getX() + 6, 7, 3.5f); g.fillEllipse (x - 7, mid - 7, 14, 14);
 }
+void ZoomSlider::paint (juce::Graphics& g) { drawSlider (g, *this, place()); }
+void Slide::paint (juce::Graphics& g) { drawSlider (g, *this, std::clamp ((value() - least) / (most - least), 0., 1.)); }
+void Slide::mouseDrag (const juce::MouseEvent& e) { if (held) { change (least + (most - least) * std::clamp ((e.position.x - 7) / (getWidth() - 14.), 0., 1.)); sync(); } }
 void ZoomSlider::mouseDrag (const juce::MouseEvent& e) { change (least * std::pow (most / least, std::clamp ((e.position.x - 7) / (getWidth() - 14.), 0., 1.))); sync(); }
 
 // ---------- fields

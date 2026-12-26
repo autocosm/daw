@@ -76,6 +76,9 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 - **Moving settings in an export.** Chrome sometimes begins a change up to 12 ms late. Here it is on time.
 - **MP3 files.** The last 20 ms of some differ a little, since another decoder reads them. M4A files open only on a Mac so far, which comes with a decoder for them.
 - **Joined blocks.** The very first hit of a sound stays as sharp as it is when it is played. Chrome softens it a little when it writes the new file.
+- **Wheels while the song plays.** The pitch bend and the mod wheel move what is played by hand. In Chrome they also move the notes that the track plays from the timeline at that moment.
+- **Drums played by hand.** They all go into their track. A drum that has its own way out takes it only when it plays from the timeline.
+- **The computer's keyboard as a piano.** The letters are those that are printed on the keys, wherever a keyboard has them. Chrome goes by the place of the keys.
 
 `daw-render --like-chrome` does the first two as Chrome does, and never takes the instruments of the Mac by itself. The tests use it.
 
@@ -97,18 +100,21 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `engine/Upgrade` | Turns effects of older projects into today's |
 | `engine/Crew` | The processor cores that share the tracks |
 | `engine/Player` | Playing live: play, stop, jump, loop |
+| `engine/Hands`, `engine/Still` | Notes that are played by hand, and short stretches of the recordings while the playhead is dragged; the song as it stands at one moment, for both |
 | `engine/Render` | The same into a file, as fast as it goes |
 | `cli/` | `daw-render` |
 | `edit/Song`, `edit/History` | A project as it is edited. A song is a value whose copies share what they have in common, so an undo step is simply a copy |
 | `edit/Edits`, `edit/Blocks`, `edit/Meter` | What can be done to a song; what a block can have; bars and beats |
 | `edit/Bench`, `edit/Steering` | The commands for chosen blocks and for what is inside of the marquee; pedal and wheels of a block |
+| `edit/Roll`, `edit/Touch`, `edit/Take` | Editing the notes of a block; what is played by hand, wherever it comes from; recording it |
 | `edit/Import`, `edit/MidiFile` | Sound and MIDI files that become tracks and blocks |
 | `edit/Desk` | What the app has in hand: the open song, undo, what is chosen, its files and the player. It has no window, so that the tests can use it |
 | `edit/Store`, `edit/Pool` | Saving, opening and keeping what is not saved; the sounds and their pictures, read in the background |
 | `app/Shell`, `app/Commands` | The window: what lies where, and the keys; what the commands do, their menus, and files that are brought in |
 | `app/Tracks`, `app/Ribbons`, `app/Sheets` | The Tracks view, the two ribbons at the top, the windows that ask something |
+| `app/Panel`, `app/PianoRoll`, `app/Keybed` | The panel below the tracks; the piano roll in it; the keys, wheels and pedal at the foot |
 | `app/Tools` | The nine tools, the handles of blocks, the marquee, the box for gain and fades |
-| `app/Trial` | What `--check` does with every tool, with a pretended mouse |
+| `app/Trial` | What `--check` does with every tool and with notes, with a pretended mouse |
 | `app/Controls`, `app/Theme` | Buttons, knobs and fields; colors, type and icons |
 | `app/Audio` | The sound card, inputs and MIDI, which the test app uses as well |
 | `testapp/` | The test app |

@@ -75,9 +75,13 @@ public:
   bool snap = true, metronome = false, countIn = false;
   void setMetronome (bool on) { metronome = on; player.setMetronome (on); notify(); }
   void playPause();
+  void pause(); // stops where it is
   /* A second stop goes to the beginning. */
   void stop();
   void seek (double seconds);
+  /* While somebody drags the playhead: the song waits, and what lies under it is heard. `endScrub` lets it go on, if it was playing. */
+  void scrub (double seconds);
+  void endScrub();
 
   // ---------- files
   struct Fresh { std::string name = Song::UNNAMED; double bpm = 120; int beats = 4, unit = 4; std::vector<std::pair<std::string, std::string>> tracks {}; }; // type and name
@@ -142,6 +146,8 @@ private:
   std::optional<Song> sent;        // what the player has,
   std::optional<Song> bare;        // and that without what can be turned as it plays
   double rate = 0;
+  struct { bool on = false, played = false, due = false; juce::uint32 last = 0; } dragged; // the playhead
+  void grain();
 public:
   double cardRate() const { return rate > 0 ? rate : 48000; }
 private:

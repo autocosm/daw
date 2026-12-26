@@ -1,6 +1,9 @@
 #pragma once
-/* All that is in the window: the ribbons, the Tracks view and the line at the foot, and what the commands do. */
+/* All that is in the window: the ribbons, the Tracks view, the panel below it and the keyboard at the foot, and what the commands do. */
 #include "Audio.h"
+#include "Keybed.h"
+#include "Panel.h"
+#include "PianoRoll.h"
 #include "Ribbons.h"
 #include "Sheets.h"
 #include "Tracks.h"
@@ -29,6 +32,9 @@ public:
   // ---------- Host
   daw::edit::Desk& desk() override { return desk_; }
   juce::PropertiesFile& settings() override { return settings_; }
+  daw::edit::Touch& touch() override { return touch_; }
+  daw::edit::Take& take() override { return take_; }
+  void record() override;
   void say (const juce::String&) override;
   void projectMenu (juce::Component& under) override;
   void soundCard() override;
@@ -41,6 +47,8 @@ public:
   void areaMenu() override;
   void laneMenu (const std::string& track, double time) override;
   void openBlock (const std::string& id) override;
+  void newBlock() override;
+  void notesMenu (double time) override;
   void chooseFiles() override;
   void loadExample() override;
   void switchMode() override;
@@ -65,19 +73,21 @@ public:
   const juce::String& said() const { return line; }
   bool asking() const { return sheet != nullptr; }
   void mode (bool dark);
-  void follow() { top->follow(); ribbon->follow(); rows->follow(); }
+  void follow() { top->follow(); ribbon->follow(); rows->follow(); roll->follow(); }
 
   void resized() override;
   void paint (juce::Graphics&) override;
   bool keyPressed (const juce::KeyPress&) override;
   void modifierKeysChanged (const juce::ModifierKeys&) override;
   void mouseDown (const juce::MouseEvent&) override;
-  bool keyStateChanged (bool) override { return false; }
+  bool keyStateChanged (bool down) override { if (! down) bed->lift(); return false; }
 
   Audio audio;
   Display* display() { return top.get(); }
   Controls* controls() { return ribbon.get(); }
   Tracks* tracks() { return rows.get(); }
+  PianoRoll* notes() { return roll.get(); }
+  Keybed* keybed() { return bed.get(); }
 
 private:
   using Desk = daw::edit::Desk;
@@ -95,21 +105,29 @@ private:
   void partsOf (std::shared_ptr<Incoming>);
   void sidesOf (std::shared_ptr<Incoming>);
   void arrive (std::shared_ptr<Incoming>);
-  juce::Rectangle<int> foot() const { return getLocalBounds().removeFromBottom (26); }
+  void words(); // the line at the foot
+  void strip (bool pan, double value); // from the faders of a MIDI keyboard
+  bool inNotes() const { return roll->working(); }
 
   Look& look;
   juce::PropertiesFile& settings_;
   const juce::File data;
   Desk desk_;
+  daw::edit::Take take_ { desk_ };
+  daw::edit::Touch touch_ { desk_, take_ };
   std::unique_ptr<Display> top;
   std::unique_ptr<Controls> ribbon;
   std::unique_ptr<Tracks> rows;
+  std::unique_ptr<PianoRoll> roll;
+  std::unique_ptr<Panel> panel;
+  std::unique_ptr<Keybed> bed;
   std::unique_ptr<Sheet> sheet;
   juce::Component::SafePointer<juce::CallOutBox> callout;
-  std::variant<std::monostate, std::vector<daw::edit::Track>, daw::edit::Copied> board; // the tracks or the blocks that were copied last
+  std::variant<std::monostate, std::vector<daw::edit::Track>, daw::edit::Copied, daw::edit::CopiedNotes> board; // the tracks, blocks or notes that were copied last
   std::unique_ptr<juce::FileChooser> chooser;
   juce::String line, card;
   juce::uint32 saidAt = 0;
+  bool played = false, focused = true;
   std::unique_ptr<juce::VBlankAttachment> frames;
   juce::uint32 drawnAt = 0;
 };

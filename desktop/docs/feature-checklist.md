@@ -116,15 +116,15 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 ## Playing and recording notes
 
-- [ ] 4 · Computer keys and the mouse as a piano, with octave, velocity, sustain, bend and wheel
+- [x] 4 · Computer keys and the mouse as a piano, with octave, velocity, sustain, bend and wheel
 - [ ] 5 · MIDI keyboards, also when they are plugged in later; controllers 7 and 10 move volume and pan
-- [ ] 4 · Record notes with pedal and wheels into a new block, with or without count-in and metronome
-- [ ] 4 · Drag on the ruler to listen; Escape silences everything
+- [x] 4 · Record notes with pedal and wheels into a new block, with or without count-in and metronome
+- [x] 4 · Drag on the ruler to listen; Escape silences everything
 
 ## Piano roll
 
-- [ ] 4 · Add, move, stretch, copy, repeat and delete notes, with the mouse and the keys
-- [ ] 4 · Velocity, the keys at the side, zoom, several instruments on a track
+- [x] 4 · Add, move, stretch, copy, repeat and delete notes, with the mouse and the keys
+- [x] 4 · Velocity, the keys at the side, zoom, several instruments on a track
 
 ## Automation
 

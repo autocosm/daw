@@ -19,12 +19,19 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
   desk_.snap = s.getBoolValue ("snap", true); desk_.countIn = s.getBoolValue ("count"); desk_.setMetronome (s.getBoolValue ("click"));
   for (const auto& p : juce::StringArray::fromLines (s.getValue ("recent"))) if (juce::File::isAbsolutePath (p)) desk_.recent.emplace_back (p);
   top = std::make_unique<Display> (*this); ribbon = std::make_unique<Controls> (*this); rows = std::make_unique<Tracks> (*this);
-  for (juce::Component* c : std::initializer_list<juce::Component*> { top.get(), ribbon.get(), rows.get() }) addAndMakeVisible (c);
+  roll = std::make_unique<PianoRoll> (*this); panel = std::make_unique<Panel> (*this); bed = std::make_unique<Keybed> (*this);
+  panel->add ("Piano roll", *roll); panel->moved = [this] { resized(); };
+  for (juce::Component* c : std::initializer_list<juce::Component*> { top.get(), ribbon.get(), rows.get(), panel.get(), bed.get() }) addAndMakeVisible (c);
+  touch_.changed = [this] { bed->light(); }; touch_.strip = [this] (bool pan, double v) { strip (pan, v); };
+  audio.hearKeys = false; // the test app's own tones
+  audio.played = [this] (const std::string& from, const juce::MidiMessage& m, int64_t at) { if (const auto* d = m.getRawData(); m.getRawDataSize() > 1) touch_.midi (from, d[0], d[1], m.getRawDataSize() > 2 ? d[2] : 0, at); };
+  audio.midiChanged = [this] { touch_.releaseNotes(); bed->midi (audio.midiDevices); };
   desk_.heard = [this] { heard(); };
   desk_.say = [this] (const std::string& t) { say (str (t)); };
   desk_.trouble = [this] (const std::string& t) { trouble (t); };
-  audio.cardChanged = [this] { desk_.card (audio.sampleRate()); };
+  audio.cardChanged = [this] { take_.finish(); take_.late = audio.late(); desk_.card (audio.sampleRate()); };
   auto& r = *ribbon;
+  r.undo.onClick = [this] { undo (false); }; r.redo.onClick = [this] { undo (true); };
   r.copy.onClick = [this] { duplicate(); }; r.paste.onClick = [this] { paste(); }; r.remove.onClick = [this] { remove(); };
   r.split.onClick = [this] { rows->tools.bench.split(); };
   r.tool.onClick = [this] { rows->tools.menu (ribbon->tool); }; r.too.onClick = [this] { rows->tools.menu (ribbon->too, true); };
@@ -52,11 +59,12 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
   });
 }
 Shell::~Shell() {
+  audio.deafen(); audio.played = nullptr; audio.midiChanged = nullptr;
   frames.reset(); stopTimer();
   audio.cardChanged = nullptr;
   desk_.heard = nullptr; desk_.say = nullptr; desk_.trouble = nullptr;
   if (callout) callout->dismiss();
-  sheet.reset(); rows.reset(); ribbon.reset(); top.reset();
+  sheet.reset(); bed.reset(); panel.reset(); roll.reset(); rows.reset(); ribbon.reset(); top.reset();
 }
 
 void Shell::begin() {
@@ -70,17 +78,21 @@ void Shell::begin() {
 
 // ---------- what goes on
 void Shell::timerCallback() {
+  touch_.tick();
   desk_.tick();
-  if (line.isNotEmpty() && juce::Time::getMillisecondCounter() - saidAt > 12000) { line.clear(); repaint (foot()); }
+  if (const bool on_ = desk_.player.playing(); on_ != played) { played = on_; if (! on_) touch_.releaseNotes(); }
+  if (const bool f = juce::Process::isForegroundProcess(); f != focused) { focused = f; if (! f) bed->lift (true); } // the keys come up elsewhere
+  if (line.isNotEmpty() && juce::Time::getMillisecondCounter() - saidAt > 12000) { line.clear(); words(); }
   const auto now = audio.devices.getCurrentAudioDevice() ? juce::String() : juce::String ("No sound card is open");
-  if (now != card) { card = now; repaint (foot()); }
+  if (now != card) { card = now; words(); }
 }
 void Shell::heard() {
   const auto& d = desk_;
-  top->sync(); ribbon->sync(); rows->sync();
+  touch_.sync();
+  top->sync(); ribbon->sync(); rows->sync(); panel->sync(); roll->sync(); bed->sync();
   auto& r = *ribbon;
   const auto& bench = rows->tools.bench;
-  const bool some = bench.any() || ! d.marked().empty();
+  const bool some = inNotes() ? ! roll->roll.picked().empty() : bench.any() || ! d.marked().empty();
   r.copy.setEnabled (some); r.remove.setEnabled (some); r.paste.setEnabled (boardText().isNotEmpty()); r.split.setEnabled (bench.any());
   auto& s = settings_;
   s.setValue ("snap", d.snap); s.setValue ("count", d.countIn); s.setValue ("click", d.metronome);
@@ -88,7 +100,8 @@ void Shell::heard() {
   s.setValue ("recent", list.joinIntoString ("\n"));
   if (auto* w = findParentComponentOfClass<juce::DocumentWindow>()) w->setName (str (d.song().name) + (d.changed() ? " *" : ""));
 }
-void Shell::say (const juce::String& t) { line = t; saidAt = juce::Time::getMillisecondCounter(); repaint (foot()); }
+void Shell::say (const juce::String& t) { line = t; saidAt = juce::Time::getMillisecondCounter(); words(); }
+void Shell::words() { bed->say (line, card); }
 void Shell::trouble (const std::string& t) { ask (std::make_unique<Question> ("That did not work", str (t), std::vector<std::pair<juce::String, std::function<void()>>> { { "OK", nullptr } })); }
 void Shell::ask (std::unique_ptr<Sheet> s) {
   if (callout) callout->dismiss();
@@ -242,7 +255,9 @@ void Shell::resized() {
   top->setBounds (r.removeFromTop (TOP).withTrimmedTop (8).reduced (12, 0));
   ribbon->setBounds (r.removeFromTop (RIBBON));
   r.removeFromTop (1);
-  r.removeFromBottom (foot().getHeight());
+  bed->setBounds (r.removeFromBottom (Keybed::TALL));
+  panel->most = r.getHeight() - 170;
+  panel->setBounds (r.removeFromBottom (std::clamp (panel->tall(), Panel::LEAST, std::max (Panel::LEAST, panel->most))));
   rows->setBounds (r);
   if (sheet) sheet->setBounds (getLocalBounds());
 }
@@ -250,12 +265,12 @@ void Shell::paint (juce::Graphics& g) {
   const auto& t = theme();
   g.fillAll (t.ground);
   g.setColour (t.line); g.fillRect (0, TOP + RIBBON, getWidth(), 1);
-  auto f = foot().reduced (14, 0);
-  g.setFont (font (12)); g.setColour (t.soft);
-  if (card.isNotEmpty()) g.drawText (card, f.removeFromRight ((int) textWidth (font (12), card) + 4), juce::Justification::centredRight, false);
-  g.setColour (t.ink); g.drawText (line, f, juce::Justification::centredLeft, true);
 }
-void Shell::mouseDown (const juce::MouseEvent& e) { // a click anywhere else ends typing
+void Shell::mouseDown (const juce::MouseEvent& e) {
+  // commands are about notes once one has clicked into the piano roll, and about blocks and tracks after a click into the Tracks view
+  const auto in = [&] (const juce::Component& c) { return e.eventComponent == &c || c.isParentOf (e.eventComponent); };
+  if (const bool now = in (*roll) || (! in (*rows) && roll->active); now != roll->active) { roll->active = now; heard(); }
+  // a click anywhere else ends typing
   auto* f = getCurrentlyFocusedComponent();
   if (auto* text = dynamic_cast<juce::TextEditor*> (f); text && ! sheet && e.eventComponent != text && ! text->isParentOf (e.eventComponent) && ! dynamic_cast<juce::TextEditor*> (e.eventComponent)) grabKeyboardFocus();
 }
@@ -265,6 +280,7 @@ bool Shell::keyPressed (const juce::KeyPress& k) {
   const int c = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) k.getKeyCode());
   const bool shift = m.isShiftDown();
   auto& d = desk_;
+  auto& notes = *roll;
   if (m.isCommandDown() && ! m.isAltDown()) {
     switch (c) {
       case 's': grabKeyboardFocus(); if (shift) saveAs(); else save(); return true;
@@ -276,10 +292,16 @@ bool Shell::keyPressed (const juce::KeyPress& k) {
       case 'x': cut(); return true;
       case 'e': rows->tools.bench.split(); return true;
       case 'j': rows->tools.bench.join(); return true;
-      case 'a': rows->tools.bench.selectAll(); return true;
+      case 'a': if (inNotes()) { notes.roll.selectAll(); heard(); } else rows->tools.bench.selectAll(); return true;
       case 'v': paste(); return true;
       case 'l': d.loopOn (! d.song().loop.on); return true;
       default: break;
+    }
+    if (inNotes()) {
+      if (k.isKeyCode (juce::KeyPress::rightKey)) { notes.zoom (notes.pps * 1.25); return true; }
+      if (k.isKeyCode (juce::KeyPress::leftKey)) { notes.zoom (notes.pps * .8); return true; }
+      if (k.isKeyCode (juce::KeyPress::upKey)) { notes.setKey (notes.key * .8); return true; }
+      if (k.isKeyCode (juce::KeyPress::downKey)) { notes.setKey (notes.key * 1.25); return true; }
     }
     if (k.getKeyCode() == juce::KeyPress::rightKey) { rows->zoom (rows->at.pps * 1.25); return true; }
     if (k.getKeyCode() == juce::KeyPress::leftKey) { rows->zoom (rows->at.pps * .8); return true; }
@@ -287,12 +309,18 @@ bool Shell::keyPressed (const juce::KeyPress& k) {
     if (k.getKeyCode() == juce::KeyPress::downKey) { rows->zoomRows (rows->at.row * 1.25); return true; }
     return false;
   }
+  if (bed->press (k)) return true;
   if (k.isKeyCode (juce::KeyPress::spaceKey)) { if (shift) d.stop(); else d.playPause(); return true; }
-  if (k.isKeyCode (juce::KeyPress::deleteKey) || k.isKeyCode (juce::KeyPress::backspaceKey)) { if (rows->tools.bench.any()) remove (shift); return true; } // a track has its own question, from its X
-  if (k.isKeyCode (juce::KeyPress::escapeKey)) { if (rows->tools.busy()) rows->tools.drop(); else if (d.holding()) d.giveUp(); else if (d.player.playing()) d.player.stop(); else if (! rows->tools.escape()) { d.pick ({}); if (d.marked().size() > 1) d.mark (d.track()); } return true; }
+  if (k.isKeyCode (juce::KeyPress::deleteKey) || k.isKeyCode (juce::KeyPress::backspaceKey)) { if (inNotes() || rows->tools.bench.any()) remove (shift); return true; } // a track has its own question, from its X
+  if (k.isKeyCode (juce::KeyPress::escapeKey)) { touch_.silence(); if (rows->tools.busy()) rows->tools.drop(); else if (notes.drop()) {} else if (d.holding()) d.giveUp(); else if (d.player.playing()) d.pause(); else if (inNotes() && ! notes.roll.picked().empty()) { notes.roll.pick ({}); heard(); } else if (! rows->tools.escape()) { d.pick ({}); if (d.marked().size() > 1) d.mark (d.track()); } return true; }
+  if (inNotes()) {
+    const int side = k.isKeyCode (juce::KeyPress::rightKey) ? 1 : k.isKeyCode (juce::KeyPress::leftKey) ? -1 : 0, up_ = k.isKeyCode (juce::KeyPress::upKey) ? 1 : k.isKeyCode (juce::KeyPress::downKey) ? -1 : 0;
+    if (side || up_) { notes.arrow (side, up_, shift); notes.sync(); return true; }
+  }
   if (const int by = k.isKeyCode (juce::KeyPress::rightKey) ? 1 : k.isKeyCode (juce::KeyPress::leftKey) ? -1 : 0) { if (d.blocks().empty()) return false; rows->tools.nudge (by, shift); return true; }
   if (! m.isAnyModifierKeyDown()) {
     if (rows->tools.letter (k.getKeyCode())) return true;
+    if (c == 'r') { record(); return true; }
     if (c == 't') { rows->tools.menu (ribbon->tool); return true; }
   }
   return false;

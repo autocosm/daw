@@ -147,6 +147,19 @@ namespace {
       x.desk.stop();
       const auto k2 = clips().back();
       expectWithinAbsoluteError (k2.start + (*k2.notes)[0].t, played - .0116 - .02, .012); expectWithinAbsoluteError ((*k2.notes)[0].d, 20 * 512 / 44100., .012);
+
+      beginTest ("Dragging the playhead holds the song, and it goes on from there");
+      const auto pass = [&] (int n) { for (int i = 0; i < n; i++) { x.player.process (l.data(), r.data(), 512); x.desk.tick(); juce::Thread::sleep (2); } };
+      x.desk.seek (1); x.settle();
+      x.desk.scrub (2); pass (3);
+      expect (! x.player.playing()); expectEquals (x.player.position(), 2.);
+      x.desk.endScrub(); expect (! x.player.playing(), "it was not playing before");
+      x.desk.playPause(); pass (20); expect (x.player.playing());
+      x.desk.scrub (4); x.desk.scrub (5); pass (5);
+      expect (! x.player.playing()); expectEquals (x.player.position(), 5.);
+      x.desk.endScrub(); expect (x.player.playing());
+      pass (60); expectGreaterThan (x.player.position(), 5.);
+      x.desk.scrub (-3); expectEquals (x.player.position(), 0.); x.desk.stop(); x.desk.endScrub(); x.desk.stop();
     }
   };
   NoteTests noteTests;
