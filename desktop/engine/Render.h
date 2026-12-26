@@ -27,15 +27,15 @@ std::vector<Rendered> render (const Project&, const SoundMap&, const RenderOptio
 /* Writes the same WAV files as the Chrome version, with 16, 24 or 32 bits; 32 is floating point. Throws when the disk is full. */
 class WavWriter {
 public:
-  WavWriter (const juce::File&, double rate, int bits);
+  WavWriter (const juce::File&, double rate, int bits, int sides = 2);
   ~WavWriter();
-  void write (const float* left, const float* right, int n);
+  void write (const float* left, const float* right, int n); // with one side, `right` is not looked at
   void close();
 private:
   void head();
   juce::FileOutputStream out;
   const uint32_t rate;
-  const int bits;
+  const int bits, sides;
   uint64_t frames = 0;
   juce::Random random { 1 };
   std::vector<uint8_t> bytes;

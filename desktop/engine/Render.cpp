@@ -125,7 +125,7 @@ std::vector<Rendered> render (const Project& given, const SoundMap& sounds, cons
   return out;
 }
 
-WavWriter::WavWriter (const juce::File& f, double r, int b) : out (f), rate ((uint32_t) std::llround (r)), bits (b) {
+WavWriter::WavWriter (const juce::File& f, double r, int b, int sides_) : out (f), rate ((uint32_t) std::llround (r)), bits (b), sides (sides_) {
   if (bits != 16 && bits != 24 && bits != 32) throw std::runtime_error ("A WAV file can have 16, 24 or 32 bits.");
   if (! out.openedOk() || ! out.setPosition (0) || out.truncate().failed()) throw std::runtime_error ("Nothing can be written to " + f.getFullPathName().toStdString() + ".");
   head();
@@ -133,16 +133,17 @@ WavWriter::WavWriter (const juce::File& f, double r, int b) : out (f), rate ((ui
 WavWriter::~WavWriter() { try { close(); } catch (...) { /* said by close() itself, where somebody listens */ } }
 
 void WavWriter::head() {
-  const uint64_t size = frames * 2 * (uint64_t) bits / 8;
+  const uint64_t size = frames * (uint64_t) sides * (uint64_t) bits / 8;
   if (size > 0xffffffffu - 36) throw std::runtime_error ("A WAV file cannot be longer than 4 GB. Use fewer bits, or render the song in parts.");
   out.write ("RIFF", 4); out.writeInt ((int) (36 + size)); out.write ("WAVEfmt ", 8);
-  out.writeInt (16); out.writeShort (bits == 32 ? 3 : 1); out.writeShort (2); out.writeInt ((int) rate); out.writeInt ((int) (rate * 2 * (uint32_t) bits / 8)); out.writeShort ((short) (2 * bits / 8)); out.writeShort ((short) bits);
+  out.writeInt (16); out.writeShort (bits == 32 ? 3 : 1); out.writeShort ((short) sides); out.writeInt ((int) rate); out.writeInt ((int) (rate * (uint32_t) (sides * bits) / 8)); out.writeShort ((short) (sides * bits / 8)); out.writeShort ((short) bits);
   out.write ("data", 4); out.writeInt ((int) size);
 }
 void WavWriter::write (const float* l, const float* r, int n) {
   bytes.clear();
   const auto put = [this] (uint32_t v, int size) { for (int i = 0; i < size; i++) bytes.push_back ((uint8_t) (v >> (8 * i))); };
-  for (int i = 0; i < n; i++) for (const float x : { l[i], r[i] }) {
+  for (int i = 0; i < n; i++) for (int c = 0; c < sides; c++) {
+    const float x = c ? r[i] : l[i];
     if (bits == 32) put (juce::ByteOrder::swapIfBigEndian (std::bit_cast<uint32_t> (x)), 4);
     else if (bits == 24) put ((uint32_t) (int32_t) whole (std::clamp ((double) x * 8388608, -8388608.0, 8388607.0)), 3);
     else put ((uint32_t) (x == 0 ? 0 : (int32_t) whole (std::clamp ((double) x * 32768 + random.nextDouble() - random.nextDouble(), -32768.0, 32767.0))), 2); // a touch of noise, so that quiet endings fade smoothly

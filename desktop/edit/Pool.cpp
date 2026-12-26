@@ -40,15 +40,37 @@ std::vector<std::string> soundsOf (const Song& s) {
 
 const Pool::Item* Pool::get (std::string_view id) const { const auto it = items.find (id); return it == items.end() ? nullptr : &it->second; }
 
-void Pool::put (Entry e) {
+void Pool::put (Entry e, double seconds) {
   auto& x = items[e.id];
+  if (seconds > 0) x.seconds = seconds;
   const bool other = x.id.empty() || x.missing;
   static_cast<Entry&> (x) = std::move (e);
   const bool gone = ! x.isPair() && x.back.empty() && ! x.file.existsAsFile();
   if (other || gone) { x.missing = gone; x.sound = nullptr; asked.erase (x.id); }
 }
 
-/* How to open a sound, whatever it is made of, for another thread. */
+double Pool::length (std::string_view id) const {
+  const auto* x = get (id);
+  if (! x || x->missing) return 0;
+  if (x->sound) return x->sound->duration();
+  if (x->peaks) return (double) x->peaks->length / x->peaks->rate;
+  if (x->isPair()) return std::max (length (x->pair[0]), length (x->pair[1]));
+  if (! x->back.empty()) return length (x->back);
+  return x->seconds;
+}
+std::string Pool::pair (const std::string& left, const std::string& right, const std::string& name) {
+  const auto id = newId() + "(" + left + "+" + right + ")"; // as the Chrome version names them
+  put ({ id, name, {}, { left, right }, {} });
+  return id;
+}
+std::string Pool::reverse (const std::string& id, const std::string& name) {
+  if (const auto* x = get (id); x && ! x->back.empty()) return x->back;
+  for (const auto& [other, x] : items) if (x.back == id) return other;
+  const auto made = newId() + "(-" + id + ")";
+  put ({ made, name, {}, {}, id });
+  return made;
+}
+
 Pool::Opener Pool::opener (const std::string& id, int depth) const {
   const auto* x = get (id);
   if (! x || depth > 8) return {};

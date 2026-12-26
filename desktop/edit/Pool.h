@@ -33,15 +33,25 @@ class Pool {
 public:
   /* `unpacked` is a folder for sounds such as MP3, which are unpacked once. */
   explicit Pool (const juce::File& unpacked) : cache (unpacked) {}
+  const juce::File& unpacked() const { return cache; }
 
   struct Item : Entry {
     std::shared_ptr<Sound> sound;
     std::shared_ptr<const Peaks> peaks;
     bool missing = false; // it cannot be read, or there is no file
+    double seconds = 0;   // how long it is, where somebody has said so already
   };
   const Item* get (std::string_view id) const;
   /* Takes note of a sound, or of where it is now. */
-  void put (Entry);
+  void put (Entry, double seconds = 0);
+  /* How long a sound is, in seconds, or 0 if that is not known yet. */
+  double length (std::string_view id) const;
+  /* Two sounds as left and right, or a sound backward, which backward twice is the first one again. They give back the id. */
+  std::string pair (const std::string& left, const std::string& right, const std::string& name);
+  std::string reverse (const std::string& id, const std::string& name);
+  /* How to open a sound, whatever it is made of, for another thread. Empty if there is no way. */
+  using Opener = std::function<std::unique_ptr<Source>()>;
+  Opener opener (const std::string& id) const { return opener (id, 0); }
   /* The sound card's rate, which the engine wants everything at. */
   void setRate (double);
   /* Has these read, those that are not there yet. */
@@ -59,8 +69,7 @@ public:
   bool tick() { return worker.tick(); }
 
 private:
-  using Opener = std::function<std::unique_ptr<Source>()>;
-  Opener opener (const std::string& id, int depth = 0) const;
+  Opener opener (const std::string& id, int depth) const;
   juce::File cache;
   std::map<std::string, Item, std::less<>> items;
   std::set<std::string> asked;
