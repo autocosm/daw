@@ -125,14 +125,12 @@ void Player::renderSong (float* left, float* right, int n) noexcept {
 void Player::run() { while (! threadShouldExit()) { stream(); juce::Thread::wait (20); } }
 
 void Player::stream() {
+  /* First what was played before, and only then the newest one: a song that comes back after this look is one we may be reading from,
+     and stays until the next round. */
+  const std::unique_ptr<Song> played (outgoing.exchange (nullptr));
+  std::vector<std::unique_ptr<Song>> gone;
   Song* s = nullptr;
-  {
-    std::vector<std::unique_ptr<Song>> gone;
-    const juce::ScopedLock sl (lock);
-    gone.swap (unused);
-    s = newest; // is only deleted here, once there is a newer one
-  }
-  delete outgoing.exchange (nullptr);
+  { const juce::ScopedLock sl (lock); gone.swap (unused); s = newest; }
   if (! s) return;
 
   const auto clock = juce::Time::getMillisecondCounter();
