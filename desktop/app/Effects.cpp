@@ -92,7 +92,7 @@ void Effects::Row::mouseUp (const juce::MouseEvent& e) {
     const int was = (int) (std::ranges::find (c.rows, id, [] (const auto& r) { return r->id; }) - c.rows.begin()), at = to > was ? to - 1 : to;
     view.choose (view.strip(), id);
     if (at != was) view.host.routing().move (view.strip(), id, view.strip(), at); else view.sync();
-  } else if (! contains (e.getPosition())) {}
+  } else if (! getLocalBounds().contains (e.getPosition())) {}
   else if (e.getMouseDownX() < 22) view.host.routing().flip (view.strip(), id);
   else { view.choose (view.strip(), id); view.sync(); }
 }

@@ -37,7 +37,7 @@ struct Mixer::Slot : juce::Component {
     const bool was = std::exchange (mixer.given, false);
     if (e.mods.isPopupMenu()) return;
     if (mixer.drag.on) mixer.dropped (*this);
-    else if (was || ! contains (e.getPosition())) {}
+    else if (was || ! getLocalBounds().contains (e.getPosition())) {}
     else if (e.getMouseDownX() < 16) mixer.host.routing().flip (strip, id);
     else mixer.host.routing().open (strip, id);
   }
@@ -80,7 +80,7 @@ struct Mixer::Tap : juce::Component, private juce::Timer {
     g.setColour (c); g.setFont (font (11.5f, Weight::bold)); g.drawText (level.isNotEmpty() ? level : name, getLocalBounds().withTrimmedLeft (SLOT + 1).withTrimmedRight (2), juce::Justification::centredLeft, true);
   }
   void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) mixer.host.routing().sendMenu (strip, bus); }
-  void mouseUp (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu() && e.eventComponent == this && contains (e.getPosition())) mixer.host.routing().open (bus); }
+  void mouseUp (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu() && e.eventComponent == this && getLocalBounds().contains (e.getPosition())) mixer.host.routing().open (bus); }
   bool keyPressed (const juce::KeyPress& k) override { if (! k.isKeyCode (juce::KeyPress::deleteKey) && ! k.isKeyCode (juce::KeyPress::backspaceKey)) return false; mixer.host.routing().unsend (strip, bus); return true; }
   Mixer& mixer;
   const std::string strip, bus, lane;
