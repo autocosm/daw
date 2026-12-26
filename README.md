@@ -47,7 +47,7 @@ no build step, so `index.html` also opens in Chrome for development.
 - `src/chain-presets.js`, `src/chain-presets-view.js`: presets for the whole mastering chain
 - `src/loudness.js`: measures loudness (LUFS) and true peak, and brings a mix to a mastering level
 - `src/colors.js`: the track colors; `src/menu.js`: right-click menus; `src/clipboard.js`: copies of tracks and blocks
-- `fonts/`: Excon by Indian Type Foundry, from Fontshare, unchanged as its license (`FFL.txt`) asks. The font file is not in the repository, see `fonts/README.md`. Canvases use `DAW.FONT`
+- The font is Excon by Indian Type Foundry, loaded from the Fontshare API by a link in `index.html` (`excon@1` is the variable font, every weight in one file). Its license does not allow the font file in a public repository, so don't add it. Offline the app uses Helvetica Neue or Arial. Canvases use `DAW.FONT`
 - `src/desktop.js`: what only the installed app can do (icon, window, reading the Mac's instruments), and saving files
 - `vendor/lamejs.js`: the MP3 encoder, @breezystack/lamejs 1.2.7 (LGPL, see the license beside it), unchanged
 - `src/project-file.js`: writes and reads a project as a folder or a zip; `src/project-view.js`, `project.css`: the project's name and menu in the header, and the windows to name, save and open
