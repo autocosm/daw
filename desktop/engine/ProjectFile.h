@@ -7,8 +7,9 @@ namespace daw {
 
 class ProjectFile {
 public:
-  /* Opens a folder, the project.json in it, or a zip. Throws std::runtime_error with a sentence to show. */
-  explicit ProjectFile (const juce::File&);
+  /* Opens a folder, the project.json in it, or a zip. Throws std::runtime_error with a sentence to show. A zip is unpacked into `unpackInto`,
+     where it stays, or into a folder that goes when this does. */
+  explicit ProjectFile (const juce::File&, const juce::File& unpackInto = {});
   ~ProjectFile();
 
   const juce::File place; // the folder or the zip
@@ -22,8 +23,10 @@ public:
   /* Saves the project into another folder, with its sounds. What is there already and of the same size is left alone. */
   void saveTo (const juce::File& folder) const;
 
+  /* Where a sound is that the index gives this file name, or no file. */
+  juce::File audio (const std::string& name) const;
+
 private:
-  juce::File audio (const std::string& name) const; // where a sound file is
   juce::File base, temporary; // the folder with project.json, and one that goes when this does
 };
 

@@ -22,6 +22,7 @@ public:
 
   void add (double frame, double value) { points.push_back ({ frame, (float) value }); }
   bool moves() const { return ! points.empty(); }
+  float still() const { return first; } // before any point
   float at (double frame) const;
 
   /* The gains for a stretch, one for each sample, in `out`. If it stands still all the while, only `out[0]` is written, and it says so.

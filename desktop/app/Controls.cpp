@@ -1,0 +1,275 @@
+#include "Controls.h"
+
+#include <cmath>
+#include <numbers>
+
+namespace ui {
+
+namespace {
+  constexpr float LINE = 1.5f;
+  constexpr double PI = std::numbers::pi;
+  /* The dial goes over 270 degrees. JUCE counts angles from the top. */
+  float turn (double x) { return (float) ((x * 270 - 135) * PI / 180); }
+  void arc (juce::Graphics& g, juce::Rectangle<float> face, double from, double to, Colour c, bool dashed = false) {
+    if (from > to) std::swap (from, to);
+    if (to - from < .002) return;
+    juce::Path p;
+    const float r = face.getWidth() * 23 / 56;
+    p.addCentredArc (face.getCentreX(), face.getCentreY(), r, r, 0, turn (from), turn (to), true);
+    const float w = face.getWidth() * 4 / 56;
+    juce::PathStrokeType s (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    if (dashed) { const float d[] { w * .75f, w * 1.5f }; s.createDashedStroke (p, p, d, 2); g.setColour (c); g.fillPath (p); return; }
+    g.setColour (c); g.strokePath (p, s);
+  }
+}
+
+juce::String plain (double v) { return juce::String (v, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd ("."); }
+juce::String str (const std::string& s) { return juce::String::fromUTF8 (s.data(), (int) s.size()); }
+
+// ---------- buttons
+void Press::paintButton (juce::Graphics& g, bool over, bool down) {
+  const auto r = getLocalBounds().toFloat().reduced (LINE / 2);
+  const bool lit = getToggleState(), can = isEnabled() || faint;
+  const auto c = findColour (on, true);
+  const bool l = isConnectedOnLeft(), t = isConnectedOnRight();
+  juce::Path shape;
+  shape.addRoundedRectangle (r.getX() - (l ? LINE / 2 : 0), r.getY(), r.getWidth() + (l ? LINE / 2 : 0) + (t ? LINE / 2 : 0), r.getHeight(), round, round, ! l, ! t, ! l, ! t);
+  const auto ground_ = lit ? (fill.isTransparent() ? c : fill) : ground;
+  if (! ground_.isTransparent()) { g.setColour (ground_.withMultipliedAlpha (can ? 1.f : .5f)); g.fillPath (shape); }
+  if (isEnabled() && (over || down) && ! lit) { g.setColour (c.withMultipliedAlpha (down ? .2f : .09f)); g.fillPath (shape); }
+  if (framed) { g.setColour (lit && fill.isTransparent() ? c : lit ? fill : findColour (edge, true).withMultipliedAlpha (can ? 1.f : .6f)); g.strokePath (shape, juce::PathStrokeType (LINE)); }
+  auto words = lit ? (fillInk.isTransparent() ? findColour (off, true) : fillInk) : ink.isTransparent() ? c : ink;
+  if (! isEnabled()) words = faint ? theme().faint : words.withMultipliedAlpha (.4f);
+  if (icon != Icon::none) drawIcon (g, icon, r.withSizeKeepingCentre (iconSize, iconSize), words);
+  else {
+    g.setColour (words); g.setFont (font (size, weight));
+    g.drawFittedText (getButtonText(), getLocalBounds().reduced (3, 1), juce::Justification::centred, 1, .85f);
+  }
+  if (hasKeyboardFocus (true)) { g.setColour (lit ? findColour (off, true) : c); g.drawRoundedRectangle (r.reduced (3), std::max (1.f, round - 3), 1.2f); }
+}
+void join (std::initializer_list<juce::Button*> all, juce::Rectangle<int> r, std::initializer_list<int> widths) {
+  const int n = (int) all.size();
+  int i = 0;
+  auto w = widths.begin();
+  for (auto* b : all) {
+    b->setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < n - 1 ? juce::Button::ConnectedOnRight : 0));
+    b->setBounds (w != widths.end() ? r.removeFromLeft (*w++) : r.removeFromLeft (r.getWidth() / (n - i)));
+    i++;
+  }
+}
+
+// ---------- knobs
+Knob::Knob (daw::edit::Dial d, Handle h) : what (std::move (d)), handle (std::move (h)) { setTitle (str (what.label)); setWantsKeyboardFocus (true); setMouseClickGrabsKeyboardFocus (false); }
+void Knob::sync() { if (const double v = handle.get(); v != shown) { shown = v; repaint(); if (auto* a = getAccessibilityHandler()) a->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged); } }
+juce::Rectangle<int> Knob::face() const { return getLocalBounds().removeFromTop (dial).withSizeKeepingCentre (dial, dial); }
+juce::Rectangle<int> Knob::words() const { return getLocalBounds().withTrimmedTop (dial + (title ? (int) (size * 1.2f) : 0)).withHeight ((int) (size * 1.35f)); }
+void Knob::paint (juce::Graphics& g) {
+  const auto f = face().toFloat();
+  const auto ink = findColour (on, true);
+  const double v = shown < -1e8 ? handle.get() : shown, x = what.position (v);
+  arc (g, f, 0, 1, findColour (edge, true).withMultipliedAlpha (findColour (edge, true) == ink ? .2f : 1.f));
+  arc (g, f, what.bipolar ? what.position (0) : 0, x, ink);
+  g.setColour (ink); g.fillEllipse (f.withSizeKeepingCentre (f.getWidth() * 34 / 56, f.getWidth() * 34 / 56));
+  const auto c = f.getCentre();
+  const float k = f.getWidth() / 56;
+  juce::Path hand; hand.startNewSubPath (0, -15 * k); hand.lineTo (0, -7 * k);
+  g.setColour (findColour (off, true)); g.strokePath (hand, juce::PathStrokeType (3.5f * k, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), juce::AffineTransform::rotation (turn (x)).translated (c.x, c.y));
+  if (hasKeyboardFocus (false)) { g.setColour (ink); g.drawEllipse (f.reduced (.6f), 1.2f); }
+  g.setColour (ink);
+  if (title) { g.setFont (font (size, Weight::light)); g.drawFittedText (str (what.shorter.empty() ? what.label : what.shorter), getLocalBounds().withTrimmedTop (dial).withHeight ((int) (size * 1.3f)), juce::Justification::centred, 1, .8f); }
+  if (! typing) { g.setFont (font (size, Weight::bold)); g.drawFittedText (str (what.say (v)), words(), juce::Justification::centred, 1, .75f); }
+}
+void Knob::put (double v) { if (v != handle.get()) { handle.set (v); sync(); } }
+void Knob::mouseDown (const juce::MouseEvent& e) {
+  if (e.mods.isPopupMenu() || ! face().contains (e.getPosition())) return;
+  if (handle.locked && handle.locked()) { if (handle.refused) handle.refused(); return; }
+  turning = true; place = what.position (handle.get()); last = e.position;
+}
+void Knob::mouseDrag (const juce::MouseEvent& e) {
+  if (! turning) return;
+  place = std::clamp (place + (last.y - e.position.y + e.position.x - last.x) / (e.mods.isShiftDown() ? 1200. : 180.), 0., 1.);
+  last = e.position;
+  put (what.value (place));
+}
+void Knob::mouseUp (const juce::MouseEvent&) { turning = false; }
+void Knob::mouseDoubleClick (const juce::MouseEvent& e) {
+  if (handle.locked && handle.locked()) return;
+  if (face().contains (e.getPosition())) { turning = false; put (what.standard); return; }
+  if (! words().expanded (0, 2).contains (e.getPosition()) || what.unit == "note") return;
+  typing = std::make_unique<juce::TextEditor>();
+  auto& t = *typing;
+  addAndMakeVisible (t);
+  t.setBounds (words().expanded (0, 2).withWidth (getWidth()).withX (0));
+  t.setFont (font (size, Weight::bold)); t.setJustification (juce::Justification::centred); t.setBorder ({ 0, 1, 0, 1 }); t.setIndents (1, 1);
+  t.setColour (well, WHITE); t.setColour (on, INK); t.setColour (edge, INK); t.setColour (juce::TextEditor::textColourId, INK); t.setColour (juce::CaretComponent::caretColourId, INK); t.setColour (juce::TextEditor::highlightedTextColourId, INK);
+  t.setText (str (what.say (handle.get())), false); t.selectAll();
+  const auto end = [this] (bool keep) {
+    if (! typing) return;
+    const auto text = typing->getText().toStdString();
+    juce::MessageManager::callAsync ([gone = std::shared_ptr<juce::TextEditor> (typing.release())] {}); // it is still at work
+    if (keep) if (const auto v = what.read (text)) put (*v);
+    repaint();
+  };
+  t.onReturnKey = [end] { end (true); }; t.onFocusLost = [end] { end (true); }; t.onEscapeKey = [end] { end (false); };
+  t.grabKeyboardFocus();
+  repaint();
+}
+bool Knob::keyPressed (const juce::KeyPress& k) {
+  if (k.getModifiers().isCommandDown() || (handle.locked && handle.locked())) return false;
+  const int c = k.getKeyCode();
+  const double v = handle.get();
+  const int by = c == juce::KeyPress::upKey || c == juce::KeyPress::rightKey ? 1 : c == juce::KeyPress::downKey || c == juce::KeyPress::leftKey ? -1 : c == juce::KeyPress::pageUpKey ? 10 : c == juce::KeyPress::pageDownKey ? -10 : 0;
+  if (by) put (what.step > 0 ? std::clamp (v + by * what.step, what.min, what.max) : what.value (what.position (v) + by * .02));
+  else if (c == juce::KeyPress::homeKey) put (what.min);
+  else if (c == juce::KeyPress::endKey) put (what.max);
+  else return false;
+  return true;
+}
+std::unique_ptr<juce::AccessibilityHandler> Knob::createAccessibilityHandler() {
+  struct Value : juce::AccessibilityValueInterface {
+    explicit Value (Knob& x) : k (x) {}
+    bool isReadOnly() const override { return k.handle.locked && k.handle.locked(); }
+    double getCurrentValue() const override { return k.handle.get(); }
+    void setValue (double v) override { k.put (std::clamp (v, k.what.min, k.what.max)); }
+    juce::String getCurrentValueAsString() const override { return str (k.what.say (k.handle.get())); }
+    void setValueAsString (const juce::String& s) override { if (const auto v = k.what.read (s.toStdString())) k.put (*v); }
+    AccessibleValueRange getRange() const override { return { { k.what.min, k.what.max }, k.what.step > 0 ? k.what.step : (k.what.max - k.what.min) / 100 }; }
+    Knob& k;
+  };
+  return std::make_unique<juce::AccessibilityHandler> (*this, juce::AccessibilityRole::slider, juce::AccessibilityActions(), juce::AccessibilityHandler::Interfaces { std::make_unique<Value> (*this) });
+}
+
+// ---------- the pan of two sides
+juce::Rectangle<float> SidesKnob::face() const { return getLocalBounds().removeFromTop (dial).withSizeKeepingCentre (dial, dial).toFloat().translated (0, 1); }
+juce::Point<float> SidesKnob::spot (double v) const { const auto f = face(); return f.getCentre().getPointOnCircumference (f.getWidth() * 23 / 56, (float) (v * 135 * PI / 180)); }
+int SidesKnob::hit (juce::Point<float> p) const {
+  const auto [l, r] = get();
+  if (spot (r).getDistanceFrom (p) < 8.5f) return 2; // it lies over the other
+  return spot (l).getDistanceFrom (p) < 8.5f ? 1 : 0;
+}
+double SidesKnob::angle (juce::Point<float> p) const { const auto c = face().getCentre(); return std::atan2 (p.y - c.y, p.x - c.x) * 180 / PI; }
+void SidesKnob::sync() { if (const auto now = get(); now != shown) { shown = now; repaint(); } }
+void SidesKnob::paint (juce::Graphics& g) {
+  const auto f = face();
+  const auto [l, r] = get();
+  const auto ink = findColour (on, true), other = findColour (off, true);
+  arc (g, f, 0, 1, findColour (edge, true).withMultipliedAlpha (findColour (edge, true) == ink ? .2f : 1.f));
+  arc (g, f, (l + 1) / 2, (r + 1) / 2, ink, l > r);
+  g.setColour (ink); g.fillEllipse (f.withSizeKeepingCentre (f.getWidth() * 30 / 56, f.getWidth() * 30 / 56));
+  const auto node = [&] (double v, const char* name, bool full) {
+    const auto b = juce::Rectangle<float> (dial > 30 ? 13.f : 8.f, dial > 30 ? 13.f : 8.f).withCentre (spot (v));
+    g.setColour (full ? ink : other); g.fillEllipse (b); g.setColour (ink); g.drawEllipse (b, dial > 30 ? LINE : 1.2f);
+    if (dial > 30) { g.setColour (full ? other : ink); g.setFont (font (9.5f, Weight::bold)); g.drawText (name, b, juce::Justification::centred, false); }
+  };
+  node (l, "L", false); node (r, "R", true);
+  g.setColour (ink);
+  if (getHeight() < dial + 8) return; // there is no room for words
+  if (title) { g.setFont (font (size, Weight::light)); g.drawText ("Pan", getLocalBounds().withTrimmedTop (dial - 3).withHeight ((int) (size * 1.3f)), juce::Justification::centred, false); }
+  const auto say = [] (double v) { return std::abs (v) < .005 ? juce::String ("C") : juce::String (juce::roundToInt (std::abs (v) * 100)) + (v < 0 ? "L" : "R"); };
+  g.setFont (font (size, Weight::bold));
+  g.drawFittedText (say (l) + " " + say (r), getLocalBounds().withTrimmedTop (dial - 3 + (title ? (int) (size * 1.2f) : 0)).withHeight ((int) (size * 1.35f)), juce::Justification::centred, 1, .75f);
+}
+void SidesKnob::mouseDown (const juce::MouseEvent& e) {
+  if (e.mods.isPopupMenu() || ! face().expanded (4).contains (e.position)) return;
+  if (locked && locked()) { if (refused) refused(); return; }
+  const auto [l, r] = get();
+  key = hit (e.position); held = true;
+  either = key && std::abs (l - r) < .1;
+  at = angle (e.position); value = key == 1 ? l : r; last = e.position;
+}
+void SidesKnob::mouseDrag (const juce::MouseEvent& e) {
+  if (! held) return;
+  const double fine = e.mods.isShiftDown() ? .15 : 1;
+  const auto snap = [] (double v) { v = std::clamp (v, -1., 1.); return std::abs (v) < .012 ? 0 : std::round (v * 1000) / 1000; };
+  auto [l, r] = get();
+  if (! key) {
+    double d = (last.y - e.position.y + e.position.x - last.x) / 110 * fine;
+    last = e.position;
+    d = std::clamp (d, -1 - std::min (l, r), 1 - std::max (l, r));
+    set (snap (l + d), snap (r + d)); sync();
+    return;
+  }
+  const double a = angle (e.position);
+  const double by = std::fmod (a - at + 540, 360) - 180; // the short way round
+  if (either) { // both are in one place: the direction picks which one leaves
+    if (std::abs (by) < 4) return;
+    key = by < 0 ? 1 : 2; either = false; value = key == 1 ? l : r;
+  }
+  at = a;
+  value += by / 135 * fine; // so that the node waits at an end until the pointer returns
+  if (key == 1) l = snap (value); else r = snap (value);
+  set (l, r); sync();
+}
+void SidesKnob::mouseDoubleClick (const juce::MouseEvent& e) {
+  if ((locked && locked()) || ! face().expanded (4).contains (e.position)) return;
+  const auto [l, r] = get();
+  const int h = hit (e.position);
+  held = false;
+  set (h == 2 ? l : -1, h == 1 ? r : 1); sync();
+}
+
+// ---------- zoom
+double ZoomSlider::place() const { return std::log (std::clamp (value(), least, most) / least) / std::log (most / least); }
+void ZoomSlider::paint (juce::Graphics& g) {
+  const auto r = getLocalBounds().toFloat().reduced (7, 0);
+  const float mid = r.getCentreY(), x = r.getX() + (float) place() * r.getWidth();
+  const auto ink = findColour (on, true);
+  g.setColour (theme().line); g.drawRoundedRectangle (r.getX() - 6, mid - 3.5f, r.getWidth() + 12, 7, 3.5f, 1);
+  g.setColour (ink); g.fillRoundedRectangle (r.getX() - 6, mid - 3.5f, x - r.getX() + 6, 7, 3.5f); g.fillEllipse (x - 7, mid - 7, 14, 14);
+}
+void ZoomSlider::mouseDrag (const juce::MouseEvent& e) { change (least * std::pow (most / least, std::clamp ((e.position.x - 7) / (getWidth() - 14.), 0., 1.))); sync(); }
+
+// ---------- fields
+void NameField::rename() {
+  if (box) return;
+  box = std::make_unique<juce::TextEditor>();
+  addAndMakeVisible (*box);
+  box->setBounds (getLocalBounds()); box->setFont (font (size, Weight::bold)); box->setInputRestrictions (40); box->setBorder ({ 0, 1, 0, 1 }); box->setIndents (3, 2); box->setTitle (getTitle());
+  box->setText (value(), false); box->selectAll();
+  box->onReturnKey = [this] { end (true); }; box->onFocusLost = [this] { end (true); }; box->onEscapeKey = [this] { end (false); };
+  box->grabKeyboardFocus();
+}
+void NameField::end (bool keep) {
+  if (! box) return;
+  const auto text = box->getText().trim();
+  juce::MessageManager::callAsync ([gone = std::shared_ptr<juce::TextEditor> (box.release())] {});
+  if (keep && text.isNotEmpty() && text != value()) change (text);
+  sync(); repaint();
+}
+void NameField::paint (juce::Graphics& g) {
+  if (box) return;
+  g.setColour (findColour (on, true)); g.setFont (font (size, Weight::bold));
+  g.drawText (value(), getLocalBounds().withTrimmedLeft (4), juce::Justification::centredLeft, true);
+}
+
+NumberField::NumberField (const juce::String& name, double min, double max, std::function<double()> get, std::function<void (double)> set) : juce::TextEditor (name), least (min), most (max), value (std::move (get)), change (std::move (set)) {
+  setTitle (name); setSelectAllWhenFocused (true); setBorder ({ 0, 1, 0, 1 }); setIndents (6, 5); setInputRestrictions (8, "0123456789.,");
+  onReturnKey = [this] { take(); if (auto* p = getParentComponent()) p->grabKeyboardFocus(); giveAwayKeyboardFocus(); };
+  onFocusLost = [this] { take(); };
+  onEscapeKey = [this] { setText (plain (value()), false); giveAwayKeyboardFocus(); };
+  lookAndFeelChanged();
+}
+void NumberField::lookAndFeelChanged() { applyFontToAllText (font (size, Weight::bold)); applyColourToAllText (findColour (on, true)); juce::TextEditor::lookAndFeelChanged(); }
+void NumberField::take() { const double v = getText().replaceCharacter (',', '.').getDoubleValue(); if (v > 0 && std::abs (v - value()) > 1e-9) change (std::clamp (std::round (v * 100) / 100, least, most)); sync(); }
+void NumberField::sync() { if (hasKeyboardFocus (true)) return; if (const auto t = plain (value()); t != getText()) setText (t, false); }
+bool NumberField::keyPressed (const juce::KeyPress& k) {
+  const int by = k.getKeyCode() == juce::KeyPress::upKey ? 1 : k.getKeyCode() == juce::KeyPress::downKey ? -1 : 0;
+  if (! by) return juce::TextEditor::keyPressed (k);
+  take(); change (std::clamp (value() + by, least, most)); setText (plain (value()), false);
+  return true;
+}
+
+Choice::Choice (const juce::String& name, const juce::StringArray& options, std::function<void (int)> chosen) : juce::ComboBox (name) {
+  setTitle (name); addItemList (options, 1); setMouseClickGrabsKeyboardFocus (false);
+  onChange = [this, chosen] { chosen (getSelectedItemIndex()); };
+}
+
+float meterHeight (float peak) { return peak <= 0 ? 0 : std::clamp ((20 * std::log10 (peak) + 48) / 48, 0.f, 1.f); }
+bool Fall::tick (float peak) {
+  const float to = std::max (meterHeight (peak), now * .9f), was = now;
+  if (peak >= 1) hot = 45; else if (hot > 0 && --hot == 0) { now = to; return true; }
+  now = to < .002f ? 0 : to;
+  return std::abs (now - was) > .001f;
+}
+
+} // namespace ui

@@ -27,32 +27,6 @@ namespace {
   double rise (double x, double bend) { return x <= 0 ? 0 : x >= 1 ? 1 : bend != 0 ? std::pow (x, std::exp2 (-2 * bend)) : x; }
   double hundredths (double v) { return whole (v * 100) / 100; }
 
-  /* A block of sound without anything impossible, see Blocks.clean. */
-  Block blockFrom (const Json& d, bool frozen) {
-    Block b;
-    b.id = text (d, "id"); b.name = text (d, "name"); b.fileId = text (d, "fileId");
-    b.start = number (d, "start"); b.offset = number (d, "offset"); b.length = number (d, "length");
-    b.mute = flag (d, "mute"); b.frozen = frozen; b.pad = frozen ? text (d, "pad") : "";
-    b.gain = hundredths (std::clamp (number (d, "gain"), -36.0, 24.0));
-    b.fadeIn = std::clamp (number (d, "fadeIn"), 0.0, LONGEST); b.fadeOut = std::clamp (number (d, "fadeOut"), 0.0, LONGEST);
-    if ((b.fadeIn = std::min (b.fadeIn, b.length - b.fadeOut)) < LEAST) b.fadeIn = 0; // the two never meet
-    if ((b.fadeOut = std::min (b.fadeOut, b.length - b.fadeIn)) < LEAST) b.fadeOut = 0;
-    if (b.fadeIn > 0) b.bendIn = hundredths (std::clamp (number (d, "bendIn"), -1.0, 1.0));
-    if (b.fadeOut > 0) b.bendOut = hundredths (std::clamp (number (d, "bendOut"), -1.0, 1.0));
-    return b;
-  }
-
-  Strip stripFrom (const Json& d) {
-    Strip s;
-    const auto level = [&] (const char* key) { return std::clamp (number (d, key), -200.0, 24.0); };
-    const auto place = [&] (const char* key, double other) { return std::clamp (number (d, key, other), -1.0, 1.0); };
-    s.volume = level ("volume"); s.pan = place ("pan", 0); s.left = place ("left", -1); s.right = place ("right", 1);
-    s.trimL = level ("trimL"); s.trimR = level ("trimR"); s.base = std::clamp (number (d, "base", 1), 0.0, 16.0);
-    s.stereo = flag (d, "stereo", true); s.split = flag (d, "split"); s.mute = flag (d, "mute"); s.solo = flag (d, "solo");
-    if (at (d, "spread").is_number()) { s.right = place ("spread", 0); s.left = -s.right; } // version 2
-    return s;
-  }
-
   void effectsFrom (Chain& c, const Json& list) {
     for (const auto& saved : list) for (const auto& d : upgraded (saved)) if (d.is_object())
       c.effects.push_back ({ text (d, "id"), text (d, "type"), text (d, "key"), flag (d, "on", true), d });
@@ -86,6 +60,32 @@ namespace {
       if (! lane.points.empty()) c.lanes.push_back (std::move (lane));
     }
   }
+}
+
+/* A block of sound without anything impossible, see Blocks.clean. */
+Block Block::from (const Json& d, bool frozen) {
+  Block b;
+  b.id = text (d, "id"); b.name = text (d, "name"); b.fileId = text (d, "fileId");
+  b.start = number (d, "start"); b.offset = number (d, "offset"); b.length = number (d, "length");
+  b.mute = flag (d, "mute"); b.frozen = frozen; b.pad = frozen ? text (d, "pad") : "";
+  b.gain = hundredths (std::clamp (number (d, "gain"), -36.0, 24.0));
+  b.fadeIn = std::clamp (number (d, "fadeIn"), 0.0, LONGEST); b.fadeOut = std::clamp (number (d, "fadeOut"), 0.0, LONGEST);
+  if ((b.fadeIn = std::min (b.fadeIn, b.length - b.fadeOut)) < LEAST) b.fadeIn = 0; // the two never meet
+  if ((b.fadeOut = std::min (b.fadeOut, b.length - b.fadeIn)) < LEAST) b.fadeOut = 0;
+  if (b.fadeIn > 0) b.bendIn = hundredths (std::clamp (number (d, "bendIn"), -1.0, 1.0));
+  if (b.fadeOut > 0) b.bendOut = hundredths (std::clamp (number (d, "bendOut"), -1.0, 1.0));
+  return b;
+}
+
+Strip stripOf (const Json& d) {
+  Strip s;
+  const auto level = [&] (const char* key) { return std::clamp (number (d, key), -200.0, 24.0); };
+  const auto place = [&] (const char* key, double other) { return std::clamp (number (d, key, other), -1.0, 1.0); };
+  s.volume = level ("volume"); s.pan = place ("pan", 0); s.left = place ("left", -1); s.right = place ("right", 1);
+  s.trimL = level ("trimL"); s.trimR = level ("trimR"); s.base = std::clamp (number (d, "base", 1), 0.0, 16.0);
+  s.stereo = flag (d, "stereo", true); s.split = flag (d, "split"); s.mute = flag (d, "mute"); s.solo = flag (d, "solo");
+  if (at (d, "spread").is_number()) { s.right = place ("spread", 0); s.left = -s.right; } // version 2
+  return s;
 }
 
 double Block::level (double t) const {
@@ -165,12 +165,12 @@ Project Project::from (const Json& d) {
   const auto add = [&] (const Json& x, Channel::Kind kind) {
     Channel c;
     c.kind = kind; c.id = text (x, "id"); c.name = text (x, "name"); c.color = text (x, "color");
-    c.strip = stripFrom (at (x, "strip")); c.fx = flag (x, "fx");
+    c.strip = stripOf (at (x, "strip")); c.fx = flag (x, "fx");
     effectsFrom (c, at (x, "effects"));
     if (kind == Channel::Kind::track) {
       c.type = text (x, "type", "synth");
-      for (const auto& k : at (x, "clips")) { if (text (k, "kind") == "audio") c.blocks.push_back (blockFrom (k, false)); else c.notes.push_back (NoteBlock::from (k)); }
-      for (const auto& k : at (x, "frozen")) { c.blocks.push_back (blockFrom (k, true)); c.frozen = true; }
+      for (const auto& k : at (x, "clips")) { if (text (k, "kind") == "audio") c.blocks.push_back (Block::from (k, false)); else c.notes.push_back (NoteBlock::from (k)); }
+      for (const auto& k : at (x, "frozen")) { c.blocks.push_back (Block::from (k, true)); c.frozen = true; }
       if (at (at (x, "sources"), c.type.c_str()).is_object()) c.source = at (at (x, "sources"), c.type.c_str());
       c.level = number (at (at (at (x, "sources"), "audio"), "params"), "level", 1);
     }

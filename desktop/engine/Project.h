@@ -41,7 +41,10 @@ struct Block {
   double level (double t) const;
   /* Whether `next` goes on exactly where this one ends, so that nothing should be heard of the cut. */
   bool joins (const Block& next) const;
+  /* From a file, without anything impossible. */
+  static Block from (const Json&, bool frozen = false);
 };
+Strip stripOf (const Json&); // the same
 
 struct Send { std::string to; double level = -12; bool pre = false; };
 
@@ -89,6 +92,13 @@ struct Channel : Chain {
 };
 
 struct Bar { int bar = 0, beats = 4, unit = 4; };
+
+/* What can be turned while a project plays, without making anything anew: the strips and how much they send, by id, and the master fader. */
+struct Levels {
+  struct One { std::string id; Strip strip; std::vector<std::pair<std::string, double>> sends; };
+  std::vector<One> strips;
+  double master = 1; // a gain
+};
 
 struct Project {
   static constexpr int VERSION = 24;

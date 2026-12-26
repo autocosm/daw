@@ -71,6 +71,12 @@ public:
   /* Renders `n` samples in whole quanta, which are one or more stretches of the song. With `wait` it reads what is not in memory, and otherwise leaves it out. */
   void process (const Stretch* stretches, int count, int n, Crew* = nullptr, bool wait = false) noexcept;
   const Stereo& mix() const;
+
+  /* Moves the levels of strips while it plays, which is heard at once. What a lane moves stays with the lane. False if it takes a new graph, as
+     when something is to be heard that this one has left out. Not for the sound's thread, and one at a time. `now`: without a slope, before it plays. */
+  bool steer (const Levels&, bool now = false);
+  /* The loudest sample of each side that a strip has played since the last call, after its fader. `id` is empty for the master. */
+  std::pair<float, float> peak (std::string_view id);
   /* A track or bus alone, as it plays into the next stage. */
   const Stereo& channel (int) const;
   /* How often a piece of a long sound was not there in time. */
@@ -87,6 +93,9 @@ private:
   void play (Node&, const Stretch&) noexcept;
 
   const Route route;
+  const double begun;                       // where in the song it plays from
+  Project bones;                            // the strips alone, to find out what can be heard
+  Gates gates;
   std::vector<std::unique_ptr<Node>> nodes; // in the order of the project's channels, and the master last
   std::vector<Node*> order;                 // those that are heard, or that an effect reacts to
   std::vector<Node*> round;                 // those that an effect reacts to before they are done, so that it gets what they had a quantum ago
