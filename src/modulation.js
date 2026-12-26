@@ -116,7 +116,7 @@
       this.apply();
     }
     gain(v) { const g = this.ctx.createGain(); g.gain.value = v; return g; }
-    delay(most) { return this.ctx.createDelay(most); }
+    delay(most) { return DAW.stereo(this.ctx.createDelay(most)); }
     get hz() { return this.speed(this.params); }
     speed(p) { return p.sync === 'tempo' ? 1 / (NOTES[Math.round(p.note)][1] * (this.clock?.beat ?? .5)) : p.rate; }
     get active() { return this.on && this.params.mix > 0; }

@@ -41,6 +41,8 @@
   const cables = (...all) => Object.fromEntries(all.flatMap((s, i) => { const [from, to, amount] = s.split(' '); return [[SLOTS[i] + 'From', from], [SLOTS[i] + 'To', to], [SLOTS[i] + 'Amt', +amount]]; }));
   const strength = a => Math.sign(a) * a * a; // fine near the middle
 
+  const shaking = c => c.from === 'oscB' && (c.to === 'cutoff' || c.to === 'resonance'); // the filter swings as fast as a note
+
   /* A wave that jumps to another height at every turn. The same heights every time, from another place for each note. */
   const steps = new WeakMap(), TURN = 64;
   const stepBuffer = ctx => {
@@ -158,12 +160,13 @@
     }
     /* Plugs in, moves or takes out cables, also while the note sounds. */
     set(p, first) {
-      const now = [...this.voice.links?.(p) ?? [], ...list(p)], {ctx} = this;
+      const now = this.all(p), {ctx} = this;
       if (this.wave && !first) this.setWave(p);
       if (!first) for (const id in this.modules) this.setModule(id, p);
       for (const [slot, x] of this.plugs) { const c = now.find(c => c.slot === slot); if (!c || c.from !== x.from || c.to !== x.to) { DAW.aim(ctx, x.gain.gain, 0, .01, true); DAW.after(ctx, .1, () => { x.node.disconnect(x.gain); x.gain.disconnect(); }); this.plugs.delete(slot); } }
+      const calm = this.calm(p, now);
       for (const c of now) {
-        const reach = this.voice.reaches[c.to], v = c.value ?? (reach ? strength(c.amount) * reach.span : 0), x = this.plugs.get(c.slot);
+        const reach = this.voice.reaches[c.to], v = this.reach(c) * (shaking(c) ? calm : 1), x = this.plugs.get(c.slot);
         if (x) { if (x.v !== v) { x.v = v; DAW.aim(ctx, x.gain.gain, v, .015, true); } continue; }
         const ends = reach?.to(), node = ends?.length && this.source(c.from);
         if (!node) continue;
@@ -174,7 +177,32 @@
         this.plugs.set(c.slot, {...c, v, node, gain});
       }
     }
-    glide(note, t) { this.note = note; this.nodes.get('key')?.offset.setTargetAtTime((note - 60) / 12, t, .02); }
+    all(p) { return [...this.voice.links?.(p) ?? [], ...list(p)]; }
+    reach(c) { const reach = this.voice.reaches[c.to]; return c.value ?? (reach ? strength(c.amount) * reach.span : 0); }
+    /* How much of what oscillator B does to the filter is safe, from 0 to 1. See Voice.calm. */
+    calm(p, now, from) {
+      if (!now.some(shaking)) return 1;
+      const all = to => now.filter(c => c.from === 'oscB' && c.to === to).reduce((n, c) => n + this.reach(c), 0), flat = x => [x, x];
+      const goes = id => id === 'velocity' ? flat(this.velocity / 127) : id === 'key' ? flat((this.note - 60) / 12) : id === 'random' ? flat(this.luck) : p[id + 'Kind'] === 'knob' ? flat(p[id + 'Value'] ?? 0) : ['env1', 'env2', 'wheel'].includes(id) ? [0, 1] : [-1, 1];
+      const others = to => now.filter(c => c.to === to && c.from !== 'oscB').reduce(([a, b], c) => { const [x, y] = goes(c.from).map(n => n * this.reach(c)); return [a + Math.min(x, y), b + Math.max(x, y)]; }, [0, 0]);
+      return this.voice.calm?.(p, all('cutoff'), all('resonance'), others, this.voice.bent ?? 0, from) ?? 1;
+    }
+    /* The same while the note slides from another pitch until time `end`, or bends. */
+    recalm(t, from, end) {
+      const {p} = this.voice, now = this.all(p), after = this.calm(p, now), during = from ? this.calm(p, now, from) : after;
+      for (const c of now) if (shaking(c)) {
+        const x = this.plugs.get(c.slot), param = x?.gain.gain, v = this.reach(c);
+        if (!x || x.v === v * after && during === after) continue;
+        if (t <= this.t) param.value = v * after;
+        else { param.cancelScheduledValues(t); param.setTargetAtTime(v * during, t, .002); if (during !== after) param.setTargetAtTime(v * after, end, .02); }
+        x.v = param.aimed = v * after;
+      }
+    }
+    glide(note, t, from) {
+      const time = this.voice.p.glide;
+      this.note = note; this.nodes.get('key')?.offset.setTargetAtTime((note - 60) / 12, t, .02);
+      this.recalm(t, time > .001 && from, t + time * 1.5);
+    }
     end(t, r) { this.env1?.end(t, r / 5); this.env2?.end(t, Math.max(this.voice.p.fRelease, .015) / 5); }
   }
   DAW.SynthRack = Rack; DAW.SynthCables = Cables; // prints.js notices when these change

@@ -144,6 +144,44 @@
   }
   DAW.Note = Note;
 
+  /* ---------- oscillator B on the filter
+     The browser's filter keeps its last two samples, and when its cutoff swings about twice as fast as it rings, each swing pushes them
+     up a little more. The note then grows without end within milliseconds, and leaves nothing but NaN in every echo after it. How far a
+     cutoff or a resonance may swing without that follows from trying it out in numbers, for one note about a millisecond.
+     `settles` says whether the filter calms down by itself, `calm` how much of the swing is safe: 1 for nearly all sounds, which stay
+     as they are. */
+  const CALM = .15, SHAKES = new Map(), WAVE = 512, STEPS = 256; // at least this share of how fast it rings out when nothing moves it
+  const shakes = shape => {
+    if (!SHAKES.has(shape)) SHAKES.set(shape, Float32Array.from({length: WAVE}, (_, i) => { const x = i / WAVE; return shape === 'triangle' ? 1 - 4 * Math.abs((x + .25) % 1 - .5) : shape === 'sawtooth' ? 2 * ((x + .5) % 1) - 1 : shape === 'square' || shape === 'pulse' ? (x < .5 ? 1 : -1) : Math.sin(2 * Math.PI * x); }));
+    return SHAKES.get(shape);
+  };
+  function settles({rate, hz, shape, cutoff, cents, q, lift, band}) {
+    const top = rate / 2, wave = shakes(shape), turn = hz / rate * WAVE, n = Math.max(400, Math.min(1500, Math.round(24 * rate / hz)));
+    const poles = (f, q) => { const w = Math.PI * f, a = Math.sin(w) / (2 * (band ? Math.max(.001, q) : 10 ** (q / 20))); return [2 * Math.cos(w) / (1 + a), (a - 1) / (1 + a)]; };
+    const A = new Float64Array(STEPS + 1), B = new Float64Array(STEPS + 1);
+    for (let i = 0; i <= STEPS; i++) { const x = i / STEPS * 2 - 1, f = cutoff * 2 ** (cents * x / 1200) / top; if (f < 1) [A[i], B[i]] = poles(f, q + lift * x); } // above that, everything passes
+    const still = cutoff < top ? Math.log(-poles(cutoff / top, q)[1]) / 2 : -9;
+    let y = 1, z = 0, sum = 0, at = 0;
+    for (let i = 1; i <= n; i++) {
+      const k = Math.round((wave[at | 0] + 1) * STEPS / 2), x = A[k] * y + B[k] * z;
+      if ((at += turn) >= WAVE) at -= WAVE;
+      z = y; y = x;
+      if (i % 16 === 0) { const size = Math.abs(y) + Math.abs(z); if (size < 1e-30) return true; sum += Math.log(size); y /= size; z /= size; }
+    }
+    return sum / n < CALM * still;
+  }
+  const known = new Map();
+  function calm(o) {
+    const key = Object.values(o).join(' ');
+    if (!known.has(key)) {
+      if (known.size > 5000) known.clear();
+      let k = 20;
+      while (k > 0 && ![-50, 0, 50].every(d => settles({...o, cutoff: o.cutoff * 2 ** (d / 1200), cents: o.cents * k / 20, lift: o.lift * k / 20}))) k--;
+      known.set(key, k / 20);
+    }
+    return known.get(key);
+  }
+
   class Voice extends Note {
     constructor(ctx, dest, p, note, velocity, t, fromFreq) {
       super(ctx, dest, p, note);
@@ -238,6 +276,25 @@
       };
     }
     jack(id) { return id === 'oscB' ? this.oscB : null; }
+    /* How much of what cables do from oscillator B to the filter is safe, see `calm`. `reach` gives the least and the most that the other
+       cables add to one of `reaches`, and `bend` and `from` are semitones and a pitch that the note also passes. */
+    calm(p, cents, lift, reach, bend, from = this.freq) {
+      if (!this.filtered || p.filterType === 'off' || !cents && !lift) return 1;
+      const {fenv} = this, rate = this.ctx.sampleRate, band = p.filterType === 'bandpass', steep = p.slope === 24, sum = (...all) => [0, 1].map(i => all.reduce((n, x) => n + x[i], 0));
+      const wide = sum(reach('cutoff'), [Math.min(0, fenv.peak) + fenv.base, Math.max(0, fenv.peak) + fenv.base], [-p.lfoFilter * 1200, p.lfoFilter * 1200]);
+      const high = sum(reach('pitch'), reach('pitchB'), [-p.lfoPitch - bend * 100, p.lfoPitch + bend * 100]).map(x => x + p.oscBFine), most = reach('resonance')[1];
+      const low = Math.min(from, this.freq) * this.ratio('B') * 2 ** (high[0] / 1200), top = Math.max(from, this.freq) * this.ratio('B') * 2 ** (high[1] / 1200);
+      /* What counts is how fast the swing is next to the cutoff, so a moving pitch is a cutoff that moves the other way. */
+      const hz = Math.min(Math.sqrt(low * top), rate * .49), more = 600 * Math.log2(Math.max(1, top / low)), first = wide[0] - more, last = wide[1] + more, n = Math.min(60, Math.ceil((last - first) / 100));
+      let least = 1;
+      for (let i = 0; i <= n && least > 0; i++) {
+        const o = {rate, hz: Math.round(hz * 100) / 100, shape: p.oscBShape, cutoff: Math.round(p.cutoff * 2 ** ((n ? first + (last - first) * i / n : first) / 1200) * 10) / 10, cents: Math.round(cents), band};
+        for (const x of steep ? [{q: band ? .5 + (p.resonance + most) * .5 : p.resonance + most + 2.33, lift: band ? lift / 2 : lift}, {q: band ? .7 : -5.33, lift: 0}] : [{q: band ? .5 + (p.resonance + most) * .5 : p.resonance + most, lift: band ? lift / 2 : lift}]) least = Math.min(least, calm({...o, ...x}));
+      }
+      return least;
+    }
+    /* The pitch wheel goes up to `most` semitones away. */
+    bend(most, t) { if (most > (this.bent ?? 0)) { this.bent = most; this.cables?.recalm(t); } }
     addOsc(kind, freq, t) {
       const o = this.ctx.createOscillator();
       o.kind = kind;
@@ -293,6 +350,7 @@
       if (this.cables) this.cables.set(p); else if (DAW.Routing.list(p).length) this.cables = new DAW.Routing.Cables(this, this.note, this.start[1], this.start[2]);
     }
     glideTo(note, t) {
+      const from = this.freq;
       this.note = note;
       this.freq = mtof(note);
       const tau = Math.max(this.p.glide, .001) / 4;
@@ -302,7 +360,7 @@
       }
       if (this.fm) this.fm.gain.setTargetAtTime(this.fm.gain.aimed = this.p.fm * this.freq, t, tau);
       for (const d of this.lates ?? []) d.delayTime.setTargetAtTime(d.delayTime.aimed = this.p.oscAWidth / (this.freq * this.ratio('A')), t, tau);
-      this.cables?.glide(note, t);
+      this.cables?.glide(note, t, from);
     }
   }
   DAW.Voice = Voice;

@@ -58,6 +58,10 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
   /* For what cannot be planned, such as the curve of a WaveShaper: runs `fn` at once, or when its time comes. */
   DAW.at = (ctx, fn) => { if (ctx.ahead === undefined) fn(); else DAW.after(ctx, 0, fn); };
 
+  /* A node that still holds sound when nothing comes in any more, such as a delay. The browser takes a silent input for a mono one, and
+     would play the rest of a stereo sound in mono. */
+  DAW.stereo = node => Object.assign(node, {channelCount: 2, channelCountMode: 'explicit'});
+
   /* A connection that can hold the sound back. The delay is only made when it is first needed. */
   DAW.Wire = class {
     constructor(ctx, to) { Object.assign(this, {ctx, to, from: null, delay: null}); }
@@ -65,7 +69,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     set(from, seconds = 0) {
       if (seconds > 0 && !this.delay) {
         const {from: old, into} = this;
-        this.delay = this.ctx.createDelay(LONGEST);
+        this.delay = DAW.stereo(this.ctx.createDelay(LONGEST));
         this.delay.connect(this.to);
         old?.disconnect(into); old?.connect(this.delay);
       }
@@ -153,6 +157,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
        mod wheel sets `wheel`, a node to join it to. For all others, it is a vibrato. */
     steer(id, v) {
       const {ctx} = this, hands = this.hands ??= {};
+      if (id === 'bend') { this.bent = Math.abs(v); for (const x of this.voices) x.bend?.(this.bent, this.soon); }
       if (!hands[id]) {
         if (!v) return;
         hands[id] = ctx.createConstantSource();
@@ -166,6 +171,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     lean(v, t, wheels) {
       const {ctx, hands} = this, {pitches} = v, follow = v.follow ??= [], gain = x => { const g = ctx.createGain(); g.gain.value = x; return g; };
       if (!pitches?.length) return;
+      v.bend?.(Math.max(this.bent ?? 0, ...(wheels?.bend ?? []).map(k => Math.abs(k[1]))), t);
       const own = (id, into) => { // a node that plays the recorded curve
         const c = ctx.createConstantSource();
         c.offset.value = 0;
@@ -350,7 +356,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     constructor(strip, {to, level = -12, pre = false}, more) {
       const {ctx} = strip;
       Object.assign(this, {strip, to, level, pre: !!pre, next: null, from: null, shut: false}, more);
-      this.amount = ctx.createGain(); this.gate = ctx.createGain(); this.hold = ctx.createDelay(LONGEST); // `hold`: see Engine.route
+      this.amount = ctx.createGain(); this.gate = ctx.createGain(); this.hold = DAW.stereo(ctx.createDelay(LONGEST)); // `hold`: see Engine.route
       this.amount.gain.value = this.amount.gain.aimed = this.gain;
       this.amount.connect(this.gate).connect(this.hold);
       this.take();
@@ -416,7 +422,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
         split.connect(g, from); g.connect(merge, 0, to);
       }
       this.placed = merge;
-      this.align = ctx.createDelay(LONGEST); // see Engine.route
+      this.align = DAW.stereo(ctx.createDelay(LONGEST)); // see Engine.route
       this.fader = gain(); this.output = gain();
       merge.connect(this.fader).connect(this.align).connect(this.output);
       this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 2048;

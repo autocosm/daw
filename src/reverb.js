@@ -26,7 +26,7 @@ DAW.registerEffect(class Reverb extends DAW.ParamEffect {
     super(ctx);
     const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
     this.through = gain(1); this.send = gain(0);
-    this.wait = ctx.createDelay(.25);
+    this.wait = DAW.stereo(ctx.createDelay(.25));
     this.cut = ctx.createBiquadFilter(); this.cut.type = 'highpass'; this.cut.Q.value = -3;
     this.body.connect(this.through).connect(this.wet);
     this.body.connect(this.wait).connect(this.cut); // -> room -> send
