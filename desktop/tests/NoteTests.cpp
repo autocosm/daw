@@ -77,7 +77,8 @@ namespace {
       touch.midi ("Keys", 0xe0, 0, 0, 0); expectEquals (touch.value (Steering::bend), -2.); touch.midi ("Keys", 0xe0, 127, 127, 0); expectEquals (touch.value (Steering::bend), 2.);
       touch.midi ("Keys", 0xb0, 64, 127, 0); expectEquals (touch.value (Steering::sustain), 1.); touch.midi ("Keys", 0xb0, 1, 127, 0); expectEquals (touch.value (Steering::mod), 1.);
       x.desk.show (u); touch.sync(); expectEquals (touch.value (Steering::sustain), 0., "the pedal comes up when another track is played");
-      touch.bendTo (2); juce::Thread::sleep (30); expect (touch.glide()); expect (touch.value (Steering::bend) > .2 && touch.value (Steering::bend) < 1.8); juce::Thread::sleep (90); expect (! touch.glide()); expectEquals (touch.value (Steering::bend), 2.);
+      juce::uint32 clock = 1000; touch.clock = [&] { return clock; }; // the computer may be busy, and a short sleep a long one
+      touch.bendTo (2); expectEquals (touch.value (Steering::bend), 0.); clock += 45; expect (touch.glide()); expectWithinAbsoluteError (touch.value (Steering::bend), 1., 1e-9); clock += 45; expect (! touch.glide()); expectEquals (touch.value (Steering::bend), 2.);
       std::pair<bool, double> strip; touch.strip = [&] (bool pan, double v) { strip = { pan, v }; }; touch.midi ("Keys", 0xb0, 10, 0, 0); touch.tick(); expect (strip == std::pair { true, -1. });
       touch.silence(); expect (touch.down().empty()); expectEquals (touch.value (Steering::bend), 0.);
     }

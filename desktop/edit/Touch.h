@@ -37,6 +37,7 @@ public:
   std::function<void()> changed;         // other notes, or wheels
   double range = 2;                      // semitones that the pitch wheel goes
   bool resting = false;                  // nothing can be played now
+  std::function<juce::uint32()> clock = [] { return juce::Time::getMillisecondCounter(); }; // for the wheel that moves by itself
 
 private:
   struct Event { enum Kind { on, off, turn, strip, refused } kind; std::string track; int note; double value; int64_t at; };

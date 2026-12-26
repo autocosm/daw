@@ -106,11 +106,11 @@ void Touch::silence() {
   if (changed) changed();
 }
 
-void Touch::bendTo (double v) { const std::scoped_lock sl (lock); going = { wheels[Steering::bend], v, juce::Time::getMillisecondCounter(), true }; glide(); }
+void Touch::bendTo (double v) { const std::scoped_lock sl (lock); going = { wheels[Steering::bend], v, clock(), true }; glide(); }
 bool Touch::glide() {
   const std::scoped_lock sl (lock);
   if (! going.on) return false;
-  const double x = std::min (1., (juce::Time::getMillisecondCounter() - going.since) / GLIDE);
+  const double x = std::min (1., (clock() - going.since) / GLIDE);
   if (x >= 1) going.on = false;
   turn (Steering::bend, x < 1 ? going.from + (going.to - going.from) * x : going.to, now());
   return going.on;
