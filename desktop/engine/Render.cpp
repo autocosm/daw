@@ -23,7 +23,15 @@ namespace {
   };
 }
 
-std::vector<Rendered> render (const Project& p, const SoundMap& sounds, const RenderOptions& o, const std::function<void (int, const float*, const float*, int)>& sink) {
+std::vector<Rendered> render (const Project& given, const SoundMap& sounds, const RenderOptions& o, const std::function<void (int, const float*, const float*, int)>& sink) {
+  std::optional<Project> dry;
+  if (! o.effects) {
+    dry = given;
+    const auto off = [] (Chain& c) { for (auto& e : c.effects) e.on = false; std::erase_if (c.motions, [] (const Motion& m) { return m.id.starts_with ("fx."); }); };
+    for (auto& c : dry->channels) off (c);
+    off (dry->master);
+  }
+  const Project& p = dry ? *dry : given;
   const double rate = o.rate, end = o.to.value_or (p.end());
   if (end < o.from) throw std::runtime_error ("The end comes before the start.");
   const double until = o.likeChrome ? end : FOREVER;

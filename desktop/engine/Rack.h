@@ -53,7 +53,7 @@ public:
   void run (Stereo& sound, const Stereo* sent, const Stereo* const* heard, int n) noexcept;
 
 private:
-  void place (double t, std::optional<double> clock);
+  void place (double t, std::optional<double> onClock);
   void apply (const std::string& group);
   void sense();
   double when (double t) const;
@@ -61,6 +61,7 @@ private:
 
   audio::Context ctx;
   fx::Hand hand;
+  const fx::Clock clock;
   audio::Inlet &main, *aux = nullptr;
   audio::Gain *gate = nullptr, &input, &tap;
   std::vector<std::unique_ptr<fx::Effect>> effects;

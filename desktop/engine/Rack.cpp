@@ -14,8 +14,8 @@ void Stereo::add (const Stereo& x, int n) {
   mix::add (r.data(), x.r.data(), n);
 }
 
-Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::Clock& clock, const Waits& waits)
-  : ctx (rate), hand (ctx), main (ctx.make<audio::Inlet>()), input (ctx.make<audio::Gain>()), tap (ctx.make<audio::Gain>()) {
+Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::Clock& c, const Waits& waits)
+  : ctx (rate), hand (ctx), clock (c), main (ctx.make<audio::Inlet>()), input (ctx.make<audio::Gain>()), tap (ctx.make<audio::Gain>()) {
   const auto* strip = channel < 0 ? nullptr : &p.channels[(size_t) channel];
   const Chain& chain = strip ? *strip : p.master;
   hand.songTime = [this] (double t) -> std::optional<double> {
@@ -42,8 +42,8 @@ Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::
   feed.sides (2);
   last = &last->connect (feed);
   for (size_t i = 0; i < chain.effects.size(); i++) {
-    const auto& saved = chain.effects[i];
-    const auto& mine = moving["fx." + saved.id];
+    const auto& mine = moving["fx." + chain.effects[i].id];
+    const auto saved = steady (chain.effects[i], mine);
     fx::Moved moved;
     fx::Walk walks;
     if (! mine.empty()) {
@@ -112,7 +112,7 @@ void Rack::apply (const std::string& group) {
 }
 
 /* Puts everything where it belongs at a time in the song: now, or at a time on the clock. */
-void Rack::place (double t, std::optional<double> clock) {
+void Rack::place (double t, std::optional<double> onClock) {
   std::vector<std::string> groups;
   for (const auto& l : lines) {
     const auto v = l.at (t);
@@ -121,7 +121,7 @@ void Rack::place (double t, std::optional<double> clock) {
     if (auto* e = effect (l.group)) e->move (l.key, v);
     if (std::ranges::find (groups, l.group) == groups.end()) groups.push_back (l.group);
   }
-  if (clock) { hand.ahead = *clock; hand.before = *clock - JUMP; }
+  if (onClock) { hand.ahead = *onClock; hand.before = *onClock - JUMP; }
   for (const auto& g : groups) apply (g);
   hand.ahead.reset();
 }
@@ -132,7 +132,11 @@ double Rack::when (double t) const {
   return (whole (((double) pass.clock / ctx.rate + t - (double) pass.song / ctx.rate) * ctx.rate) - 1e-4) / ctx.rate;
 }
 
-void Rack::begin (double from) { entered = from; place (from, {}); }
+void Rack::begin (double from) {
+  entered = from;
+  place (from, {});
+  for (auto& e : effects) e->follow (clock); // at the speed that it has now
+}
 
 void Rack::enter (const Pass& pass) {
   const double pos = (double) pass.song / ctx.rate;

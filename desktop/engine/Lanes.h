@@ -25,6 +25,9 @@ std::optional<Setting> settingOf (const Effect&, std::string_view key);
 /* A lane without anything impossible, or nothing. `type` is that of the effect or instrument it belongs to. */
 std::optional<Line> lineOf (const Motion&, std::string group, std::string key, const Setting&, std::string_view type);
 
+/* An effect as it is at the very start of its lines, whatever its own settings say: Lanes.steady in src/automation.js. */
+Effect steady (Effect, const std::vector<Line>&);
+
 /* A change of some settings of one group. `near`: how long before that they begin to move. */
 struct Change { double time; std::string group; std::vector<std::pair<const Line*, Value>> moves; double near; };
 /* Every change between two times in the song, in order. */

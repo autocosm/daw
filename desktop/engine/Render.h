@@ -13,6 +13,7 @@ struct RenderOptions {
   double rate = 44100, from = 0;
   std::optional<double> to; // without it the whole song, with its last echoes
   std::vector<std::string> parts; // ids of buses or tracks, or REST, instead of the mix. All get the same length
+  bool effects = true; // or all of them off, which leaves the time that they take
   int threads = 0; // 0: as many as fit this computer
   bool likeChrome = false; // leaves out whatever a lane does at the very end and after it, as the Chrome version does
   int block = 512; // samples at a time, which becomes a multiple of 128. The result is the same with any

@@ -6,7 +6,8 @@
    Each test is {name, about, sounds, project, renders}:
      sounds    [{id, name, file, bytes}], or {id, name, pair} and {id, name, back} as in src/project-file.js
      project   what Project.toJSON gives
-     renders   [{as, rate, from, to, buses, most, about}]. `most` is how far the desktop version may be off: the largest difference
+     renders   [{as, rate, from, to, buses, effects, upto, most, about}]. Effects are left out unless `effects` is on.
+               Only what comes before `upto` in the song is compared. `most` is how far the desktop version may be off: the largest difference
                of any sample. Left out, it is EXACT */
 
 const RATE = 44100;
@@ -59,6 +60,14 @@ const project = (name, channels, {buses = [], master = {effects: []}, volume = 1
 const evenly = (a, b) => { const place = p => [Math.cos((p + 1) * Math.PI / 4), Math.sin((p + 1) * Math.PI / 4)], [ll, lr] = place(a), [rl, rr] = place(b); return Math.SQRT2 / Math.hypot(ll + rl, lr + rr); };
 /* An equalizer that changes nothing. With `linear` it still makes the sound late. */
 const flat = (id, linear) => ({id, type: 'eq', on: true, key: '', show: '', ...linear && {linear}, gain: 0, preset: 'Flat', bands: []});
+
+/* An effect with one of its presets, and settings of its own. */
+const catalog = require('./catalog.json').effects;
+const fx = (id, type, preset, {on = true, key = '', ...params} = {}) => {
+  const {bands, presets} = catalog[type], p = presets.find(p => p.name === preset);
+  if (!p) throw new Error(`${type} has no preset "${preset}"`);
+  return type === 'eq' ? {...flat(id, params.linear), on, key, preset, bands: bands.flat.map((b, i) => ({...b, ...p.params[i], ...params[i]}))} : {id, type, on, key, preset, params: {...p.params, ...params}};
+};
 
 const tests = () => {
   const list = [];
@@ -156,7 +165,43 @@ const tests = () => {
     project('other-rates', [48000, 22050, 96000].map((rate, i) => channel(`${rate}`, [clip('r' + rate, i * 1.6, 1.5)]))), [{most: 4e-3, about: 'Two converters are never quite the same'}]);
 
   add('at-96', 'The song itself at 96 kHz.', [sound('a', noise(1, 70, {rate: 96000}))], project('at-96', [channel('A', [clip('a', .1234, .7, {offset: .1, fadeIn: .1})], {strip: {left: -.3}, lanes: [{id: 'volume', points: [[0, -20], [.8, 0]]}]})]), [{rate: 96000}]);
+  /* What effects do in songs. The sounds go on for longer than what is compared: when a sound is over, Chrome cuts off what some effects still
+     hold of it or goes on in mono, and the desktop version does not. */
+  const effects = {effects: true, to: 3.5, upto: 3.4, most: 1e-3, about: 'Chrome keeps what its filters remember in 32 bits, which adds a faint rumble below 20 Hz'};
+  const three = [sound('a', chord(4, [45, 57, 64, 69])), sound('b', noise(4, 81, {level: .2})), sound('c', chord(4, [38, 50, 62, 66, 81], {sides: 1})), sound('hits', {rate: RATE, sides: [noise(4, 82, {level: .8}).sides[0].map((x, i) => x * Math.exp(-(i / RATE % .5) * 20))]})];
+  add('effects', 'Effects one after the other on mono and stereo tracks, on buses, behind sends and on the master, some of them off.', three,
+    project('effects', [
+      channel('Stereo', [clip('a', 0, 4)], {effects: [fx('e1', 'compressor', 'Vocal'), fx('e2', 'chorus', 'Two wide voices'), fx('e3', 'eq', 'Vocal clarity')], sends: [{to: 'room', level: -6, pre: false}, {to: 'echo', level: -9, pre: true}]}),
+      channel('Mono', [clip('c', 0, 4)], {to: 'group', strip: {stereo: false, pan: -.3, volume: -4}, effects: [fx('e4', 'saturation', 'Tube glow'), fx('e5', 'phaser', 'Four-stage pedal'), fx('e6', 'gain', 'Quiet recording')]}),
+      channel('Off', [clip('b', 0, 4)], {to: 'group', strip: {volume: -8}, effects: [fx('e7', 'delay', 'Quarter notes', {on: false}), fx('e8', 'phase', 'Room mics, 10 feet closer', {on: false}), fx('e9', 'graphic', 'Smile')]}),
+      channel('Nothing on', [clip('b', 0, 4, {gain: -6})], {effects: [flat('e10', 'low'), fx('e11', 'maximizer', 'Balanced master', {on: false})]})],
+    {buses: [bus('group', {effects: [fx('g1', 'width', 'Gentle master'), fx('g2', 'multiband', 'Glue in four bands')], sends: [{to: 'room', level: -12, pre: false}]}),
+      bus('room', {fx: true, effects: [fx('r1', 'reverb', 'Small room', {mix: 1})]}), bus('echo', {fx: true, strip: {volume: -5, left: -.8, right: .6}, effects: [fx('r2', 'delay', 'Quarter notes', {mix: 1}), fx('r3', 'space', 'Vocal chamber', {mix: .4})]})],
+    master: {effects: [fx('m1', 'eq', 'Gentle master lift'), fx('m2', 'maximizer', 'Gentle master')]}, volume: .6}),
+    [effects, {...effects, as: 'buses', buses: ['group', 'room', 'echo', 'rest']}, {...effects, as: 'part', from: 1.1}, {to: 3.5, as: 'dry'}]);
+
+  add('listening', 'Effects that react to another track: one that is late, one that is muted, and one that is mono. (Two that react to each other are in EngineTests.cpp: Chrome picks for itself which of them hears the other a little late.)', three,
+    project('listening', [
+      channel('Hits', [clip('hits', 0, 4)], {strip: {stereo: false, volume: -6}, effects: [flat('h1', 'low')]}),
+      channel('Pumped', [clip('a', 0, 4)], {effects: [fx('p1', 'compressor', 'Pump', {key: 'Hits', threshold: -30})]}),
+      channel('Ducked', [clip('b', 0, 4)], {to: 'group', strip: {volume: -6}, effects: [fx('p2', 'eq', 'Flat', {3: {key: 'Hits', freq: 700, gain: 0, q: .8, duck: 12, threshold: -40, attack: .005, release: .1}})]}),
+      channel('Silent', [clip('hits', .1, 3.9)], {strip: {mute: true}}),
+      channel('To the silent one', [clip('c', 0, 4)], {strip: {volume: -9}, effects: [fx('p3', 'compressor', 'Gentle', {key: 'Silent', threshold: -35, ratio: 8})]}),
+      channel('One', [clip('a', 0, 4, {gain: -8})], {strip: {left: -1, right: -.2}, effects: [fx('p4', 'compressor', 'FET drums', {threshold: -30})]}),
+      channel('Two', [clip('hits', .25, 3.75)], {strip: {volume: -12}, effects: [fx('p5', 'compressor', 'Gentle', {key: 'One', threshold: -30})]})],
+    {buses: [bus('group', {effects: [fx('g3', 'multiband', 'Kick and bass apart', {key: 'Hits'})]})], volume: .5}), [effects]);
+
+  add('moving', 'Settings of effects that move through the song.', three,
+    project('moving', [
+      channel('Eq', [clip('b', 0, 4)], {strip: {volume: -12}, effects: [fx('v1', 'eq', 'Vocal clarity')], lanes: [{id: 'fx.v1.b5.freq', points: [[.2, 500], [2, 9000]]}, {id: 'fx.v1.b5.gain', points: [[0, 0], [1, 12], [2.5, -12]]}, {id: 'fx.v1.b0.slope', points: [[0, 24], [1.7, 48]]}, {id: 'fx.v1.gain', points: [[2, 0], [3, -6]]}]}),
+      channel('Waves', [clip('a', 0, 4)], {strip: {volume: -9}, effects: [fx('v2', 'phaser', 'Slow drift'), fx('v3', 'flanger', 'Jet plane'), fx('v4', 'chorus', 'Lush six')], lanes: [{id: 'fx.v2.rate', points: [[0, .2], [2, 3]]}, {id: 'fx.v3.rate', points: [[.5, .08], [1.5, 1]]}, {id: 'fx.v3.feedback', points: [[0, 0], [3, .8]]}, {id: 'fx.v4.mix', points: [[1, .5], [1, 0], [2, 1]]}]}),
+      channel('Squeezed', [clip('hits', 0, 4)], {strip: {stereo: false}, effects: [fx('v5', 'compressor', 'Drum punch'), fx('v6', 'saturation', 'Bass grit')], lanes: [{id: 'fx.v5.threshold', points: [[0, -10], [2, -45]]}, {id: 'fx.v5.ratio', points: [[1, 2], [2, 12]]}, {id: 'fx.v6.drive', points: [[0, 0], [3, 20]]}, {id: 'fx.v6.on', points: [[0, true], [1.2, false], [1.8, true]]}]}),
+      channel('Echoes', [clip('c', 0, 4)], {to: 'group', strip: {volume: -9}, effects: [fx('v7', 'delay', 'Dotted eighths'), fx('v8', 'ring', 'Tremolo')], lanes: [{id: 'fx.v7.feedback', points: [[0, .1], [3, .7]]}, {id: 'fx.v7.mix', points: [[0, 0], [2, .6]]}, {id: 'fx.v8.freq', points: [[0, 2], [3, 40]]}]})],
+    {buses: [bus('group', {effects: [fx('v9', 'space', 'Drum room'), fx('v10', 'width', 'Gentle master')], lanes: [{id: 'fx.v9.mix', points: [[0, 0], [2, 1]]}, {id: 'fx.v10.all', points: [[0, .5], [3, 1.5]]}]})],
+    master: {effects: [fx('v11', 'multiband', 'Gentle master'), fx('v12', 'maximizer', 'Only catch peaks')], lanes: [{id: 'fx.v11.threshold2', points: [[0, -20], [2, -40]]}, {id: 'fx.v12.gain', points: [[1, 0], [3, 9]]}]}, volume: .7}),
+    [effects, {...effects, as: 'part', from: 1.3}]);
+
   return list;
 };
 
-module.exports = {tests, random, noise, chord, after, wav, sound, clip, channel, bus, project, flat, RATE, EXACT};
+module.exports = {tests, random, noise, chord, after, wav, sound, clip, channel, bus, project, flat, fx, RATE, EXACT};

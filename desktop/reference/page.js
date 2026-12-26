@@ -70,8 +70,8 @@
     // ---------- whole projects
     async open(path) { Math.seed(5); await DAW.openZip(DAW.project, new File([await bytesOf(path)], 'project.zip'), quiet); },
     /* One of the renders of a test project, see shared/test-projects.js. */
-    async test(folder, {as, rate, from, to, buses}) {
-      const {project} = DAW, options = {from, to, rate, effects: false};
+    async test(folder, {as, rate, from, to, buses, effects = false}) {
+      const {project} = DAW, options = {from, to, rate, effects};
       if (!buses) return render(`${folder}/${as}.wav`, options);
       Math.seed(1);
       const out = {};

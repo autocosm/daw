@@ -46,7 +46,7 @@ namespace {
     void compare (const juce::File& place, const juce::File& from, const Json& r) {
       ProjectFile file (from);
       RenderOptions o;
-      o.likeChrome = true; o.rate = r["rate"]; o.from = r["from"];
+      o.likeChrome = true; o.rate = r["rate"]; o.from = r["from"]; o.effects = r.value ("effects", false);
       if (r["to"].is_number()) o.to = r["to"].get<double>();
       if (r.contains ("buses")) o.parts = r["buses"].get<std::vector<std::string>>();
       const auto sounds = file.sounds (o.rate, true);
@@ -62,14 +62,15 @@ namespace {
         const auto n = theirs.sides[0].size();
         expect (n > 0, as + " has no reference");
         expectEquals ((int) ours[i].sides[0].size(), (int) n, as + " is not as long");
+        const auto upto = std::min ({ n, ours[i].sides[0].size(), (size_t) std::max (0., (r.value ("upto", 1e6) - o.from) * o.rate) });
         double off = 0, sum = 0, loud = 0;
         size_t where = 0;
-        for (int c = 0; c < 2; c++) for (size_t k = 0; k < std::min (n, ours[i].sides[0].size()); k++) {
+        for (int c = 0; c < 2; c++) for (size_t k = 0; k < upto; k++) {
           const double d = std::abs ((double) ours[i].sides[c][k] - theirs.sides[c][k]);
           sum += d * d; loud += (double) theirs.sides[c][k] * theirs.sides[c][k];
           if (d > off) { off = d; where = k; }
         }
-        logMessage ("  " + as + ": off by at most " + dB (off) + (off > 0 ? " at " + juce::String ((double) where / o.rate, 4) + " s" : juce::String()) + ", on average " + dB (std::sqrt (sum / 2 / (double) std::max<size_t> (1, n))) + ", of a sound of " + dB (std::sqrt (loud / 2 / (double) std::max<size_t> (1, n))));
+        logMessage ("  " + as + ": off by at most " + dB (off) + (off > 0 ? " at " + juce::String ((double) where / o.rate, 4) + " s" : juce::String()) + ", on average " + dB (std::sqrt (sum / 2 / (double) std::max<size_t> (1, upto))) + ", of a sound of " + dB (std::sqrt (loud / 2 / (double) std::max<size_t> (1, upto))));
         expect (off <= most, as + " is off by " + juce::String (off, 9) + ", and " + juce::String (most, 9) + " is allowed");
         expect (std::abs (done[i].peak) < 100, "The peak is not a number");
       }

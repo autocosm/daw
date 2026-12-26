@@ -93,6 +93,26 @@ std::optional<Line> lineOf (const Motion& m, std::string group, std::string key,
   return l;
 }
 
+Effect steady (Effect e, const std::vector<Line>& lines) {
+  for (const auto& l : lines) {
+    const auto& v = l.points.front().second;
+    const Json x = l.setting.choices.empty() ? Json (v.number) : Json (v.text);
+    if (l.key == "on") { e.on = v.text == "true"; e.data["on"] = e.on; continue; }
+    if (e.type != "eq") { e.data["params"][l.key] = x; continue; }
+    const auto dot = l.key.find ('.');
+    if (dot == l.key.npos) { e.data[l.key] = x; continue; }
+    const auto n = (size_t) std::atoi (l.key.c_str() + 1);
+    const auto what = l.key.substr (dot + 1);
+    const auto bands = e.data.find ("bands");
+    if (bands == e.data.end() || ! bands->is_array() || n >= bands->size()) continue;
+    const Json as = what == "slope" ? Json (std::atoi (v.text.c_str())) : what == "on" ? Json (v.text == "true") : x;
+    (*bands)[n][what] = as;
+    // the two halves of a split band move together
+    if (n > 1 && n < 6 && n + 6 < bands->size() && (what == "type" || what == "threshold" || what == "attack" || what == "release") && (*bands)[n].value ("place", "both") != "both") (*bands)[n + 6][what] = as;
+  }
+  return e;
+}
+
 std::vector<Change> changes (const std::vector<Line>& lines, double from, double to) {
   std::map<std::pair<int64_t, std::string>, size_t> places;
   std::vector<Change> all;
