@@ -122,6 +122,20 @@ namespace {
         }
       }
 
+      beginTest ("Without a sound card, blocks still have their waves and lengths");
+      {
+        Room room;
+        tone (room.at.getChildFile ("one.wav"), 1.5, 220, 2);
+        Player player;
+        Desk desk (player, room.at.getChildFile ("data"));
+        const auto id = block (desk, room.at.getChildFile ("one.wav"), "One.wav");
+        for (int i = 0; i < 2000 && desk.loading(); i++) { desk.tick(); juce::Thread::sleep (5); }
+        expect (desk.pool.get (id)->peaks != nullptr); expectWithinAbsoluteError (desk.pool.length (id), 1.5, 1e-3);
+        player.prepare (44100, 512); desk.card (44100);
+        for (int i = 0; i < 2000 && desk.loading(); i++) { desk.tick(); juce::Thread::sleep (5); }
+        expect (desk.pool.get (id)->sound && desk.pool.get (id)->sound->rate == 44100);
+      }
+
       beginTest ("Edits reach the player, and a knob is no step for undo");
       {
         Room room;

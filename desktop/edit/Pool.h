@@ -73,7 +73,7 @@ private:
   juce::File cache;
   std::map<std::string, Item, std::less<>> items;
   std::set<std::string> asked;
-  double rate = 0;
+  double rate = 48000; // until there is a sound card
   int64_t age = 0; // goes up when what is being read is not wanted any more
   Worker worker { "DAW sounds" };
 };

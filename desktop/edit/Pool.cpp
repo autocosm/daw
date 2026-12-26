@@ -85,7 +85,6 @@ Pool::Opener Pool::opener (const std::string& id, int depth) const {
 }
 
 void Pool::want (const std::vector<std::string>& ids) {
-  if (rate <= 0) return;
   for (const auto& id : ids) {
     const auto it = items.find (id);
     if (it == items.end()) { Item gone; gone.id = id; gone.name = "A sound"; gone.missing = true; items.emplace (id, std::move (gone)); continue; }

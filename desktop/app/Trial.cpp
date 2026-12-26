@@ -28,9 +28,14 @@ namespace {
     void down (juce::Point<float> p, int mods = 0) { event (p, p, mods | juce::ModifierKeys::leftButtonModifier, 1, false, &juce::Component::mouseDown); }
     void move (juce::Point<float> a, juce::Point<float> b, int mods = 0) { for (int i = 1; i <= 6; i++) event (a + (b - a) * ((float) i / 6), a, mods | juce::ModifierKeys::leftButtonModifier, 1, true, &juce::Component::mouseDrag); }
     void up (juce::Point<float> a, juce::Point<float> b, int mods = 0) { event (b, a, mods | juce::ModifierKeys::leftButtonModifier, 1, a != b, &juce::Component::mouseUp); }
-    void click (Spot s, int mods = 0) { const auto p = at (s); down (p, mods); up (p, p, mods); }
+    /* Scrolls to where both are well inside of the window, however small the screen is: near its edges the view moves along. */
+    void reach (Spot a, Spot b) {
+      const double least = std::min (a.time, b.time), most = std::max (a.time, b.time), wide = view.lanes.getWidth(), pps = view.at.pps;
+      if (view.at.x (least) < 60 || view.at.x (most) > wide - 60) view.scrollTo (std::max (0., (least + most) / 2 * pps - wide / 2), view.at.top);
+    }
+    void click (Spot s, int mods = 0) { reach (s, s); const auto p = at (s); down (p, mods); up (p, p, mods); }
     void twice (Spot s) { click (s); const auto p = at (s); down (p); event (p, p, juce::ModifierKeys::leftButtonModifier, 2, false, &juce::Component::mouseDoubleClick); up (p, p); }
-    void drag (Spot a, Spot b, int mods = 0) { const auto p = at (a), q = at (b); down (p, mods); move (p, q, mods); up (p, q, mods); }
+    void drag (Spot a, Spot b, int mods = 0) { reach (a, b); const auto p = at (a), q = at (b); down (p, mods); move (p, q, mods); up (p, q, mods); }
 
     const Track& row (int i) const { return *d.song().tracks[(size_t) i]; }
     std::vector<Clip> blocks (int i) const { auto out = row (i).clips; std::ranges::stable_sort (out, {}, &Clip::start); return out; }
@@ -39,6 +44,7 @@ namespace {
     /* Does something that is one step for undo, looks at it, and undoes it. */
     void once (const juce::String& what, const std::function<void()>& act, const std::function<bool()>& is, int steps = 1) {
       if (wrong.isNotEmpty()) return;
+      for (int i = 0; i < 1500 && d.loading(); i++) { juce::Thread::sleep (20); d.tick(); } // undo may bring a sound back that has to be read again
       const auto before = d.song();
       act();
       want (! d.holding(), what + ": something is still held.");
@@ -86,7 +92,7 @@ namespace {
     once ("A plain click", [&] { click ({ mid, BASS }); want (d.isPicked (lead), "A click does not choose a block."); click ({ mid + 1, CHORDS }, SHIFT); want (d.blocks().size() == 2, "Shift does not add a block."); }, [&] { return same (d.player.position(), mid, .02) || d.player.playing(); }, 0);
     once ("Framing blocks", [&] { drag ({ .1, KICK, .1 }, { mid, BASS }); }, [&] { return d.blocks().size() > 5 && d.isPicked (lead); }, 0);
     once ("Moving with the arrow keys", [&] { d.pick ({ lead }); shell.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); }, [&] { return now().start > from && now().start < from + bar; });
-    once ("Letting go with Escape", [&] { const auto a = at ({ mid, BASS }), b = at ({ mid + 3, CHORDS }); down (a); move (a, b); shell.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); move (a, b); up (a, b); }, [&] { return true; }, 0);
+    once ("Letting go with Escape", [&] { reach ({ mid, BASS }, { mid + 3, CHORDS }); const auto a = at ({ mid, BASS }), b = at ({ mid + 3, CHORDS }); down (a); move (a, b); shell.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); move (a, b); up (a, b); }, [&] { return true; }, 0);
 
     // the others
     tools.pick (Tool::scissors);
