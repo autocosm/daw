@@ -43,7 +43,7 @@ private:
   Plan plan;
   Drag drag;
   std::vector<std::pair<std::string, std::string>> named; // the buses, by id
-  std::string shows, focus; // what to bring into view, and the effect that the keyboard goes on with
+  std::string chosen, shows, focus; // the selected strip, what to bring into view, and the effect that the keyboard goes on with
   juce::uint32 last = 0;
   bool first = true, given = false; // `given`: the drag was given up
 };

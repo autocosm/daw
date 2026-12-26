@@ -403,6 +403,7 @@ void Mixer::sync() {
   bus->setTitle ("New bus" + (many ? more + " strips" : juce::String())); fx->setTitle ("New effects bus" + (many ? more + " strips" : juce::String()));
   if (moved || before != after) place();
   if (! focus.empty()) { for (auto* c : all()) for (const auto& l : c->lights) if (l->id == focus) l->grabKeyboardFocus(); focus.clear(); }
+  if (const auto selected = host.desk().track(); selected != chosen) { chosen = selected; if (shows.empty() && ! isMouseButtonDown (true)) shows = chosen; } // not under the mouse that chooses it
   if (! shows.empty()) {
     for (auto [list, in] : { std::pair { &tracks, &row }, { &buses, &sums } }) for (const auto& c : *list) if (c->id == shows) {
       const auto v = in->getViewArea();

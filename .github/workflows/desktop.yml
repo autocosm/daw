@@ -102,7 +102,8 @@ jobs:
             Windows) "out/app/Homemade DAW.exe" --check "$OUT/check" ;;
             Linux) # with a pretended sound card
               jackd -r -d dummy -r 48000 -p 256 > /dev/null 2>&1 &
-              xvfb-run -a "out/app/Homemade DAW" --check "$OUT/check" ;;
+              xvfb-run -a "out/app/Homemade DAW" --check "$OUT/check"
+              xvfb-run -a "out/app/Homemade DAW" --check "$RUNNER_TEMP/small" --size 1024x660 ;; # as on a small screen
           esac
         timeout-minutes: 4
       - name: Have the test app record, and measure the delay
