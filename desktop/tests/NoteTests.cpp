@@ -135,19 +135,26 @@ namespace {
       Take real (x.desk);
       Touch touch (x.desk, real);
       real.late = .02;
-      x.desk.show (t); touch.sync(); x.desk.seek (8); x.settle();
+      x.desk.show (t); touch.sync();
       std::vector<float> l (512), r (512);
-      real.start (t);
-      const auto begun = juce::Time::getMillisecondCounterHiRes();
-      double played = 0;
-      for (int64_t i = 0; i < 90; i++) {
-        while (juce::Time::getMillisecondCounterHiRes() - begun < (double) i * 512 / 44.1) juce::Thread::sleep (1);
-        x.player.process (l.data(), r.data(), 512); x.desk.tick(); touch.tick();
-        if (i == 50) { touch.press ("a", 60, 100); played = x.player.position(); } if (i == 70) touch.release ("a");
+      for (int round = 0; ; round++) { // a busy computer may hold the test up for longer than what it measures. Then it is played again
+        x.desk.seek (8); x.settle();
+        real.start (t);
+        const auto begun = juce::Time::getMillisecondCounterHiRes();
+        double played = 0, held = 0;
+        for (int i = 0; i < 90; i++) {
+          const auto due = begun + i * 512 / 44.1;
+          while (juce::Time::getMillisecondCounterHiRes() < due) juce::Thread::sleep (1);
+          x.player.process (l.data(), r.data(), 512); x.desk.tick(); touch.tick();
+          if (i == 50) { touch.press ("a", 60, 100); played = x.player.position(); } if (i == 70) touch.release ("a");
+          held = std::max (held, juce::Time::getMillisecondCounterHiRes() - due);
+        }
+        x.desk.stop();
+        if (held > 6 && round < 20) { x.desk.undo(); continue; }
+        const auto k2 = clips().back();
+        expectWithinAbsoluteError (k2.start + (*k2.notes)[0].t, played - .0116 - .02, .012); expectWithinAbsoluteError ((*k2.notes)[0].d, 20 * 512 / 44100., .012);
+        break;
       }
-      x.desk.stop();
-      const auto k2 = clips().back();
-      expectWithinAbsoluteError (k2.start + (*k2.notes)[0].t, played - .0116 - .02, .012); expectWithinAbsoluteError ((*k2.notes)[0].d, 20 * 512 / 44100., .012);
 
       beginTest ("Dragging the playhead holds the song, and it goes on from there");
       const auto pass = [&] (int n) { for (int i = 0; i < n; i++) { x.player.process (l.data(), r.data(), 512); x.desk.tick(); juce::Thread::sleep (2); } };
