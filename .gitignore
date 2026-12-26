@@ -6,3 +6,7 @@
 
 .DS_Store
 node_modules/
+
+# The desktop version: builds, and references that desktop/reference/record.js makes again
+/desktop/build*/
+/desktop/reference/out/

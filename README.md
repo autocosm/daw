@@ -5,6 +5,8 @@ Claude-aided digital audio workstation (DAW)
 This is the source of the app that installs from the Claude desktop app. It is plain JavaScript with
 no build step, so `index.html` also opens in Chrome for development.
 
+A desktop version for Mac, Windows and Linux is being built in [`desktop/`](desktop/README.md), in C++. `shared/` holds what both use.
+
 ## Where things are
 
 - `src/core.js`: the source contract, channels, buses and the engine

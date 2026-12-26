@@ -1,0 +1,111 @@
+#pragma once
+/* A project as the engine reads it: tracks with blocks of sound, buses, the master, and what moves through the song.
+   It is made from the same JSON as in the Chrome version (Project.toJSON in src/project.js), and mends what is impossible in the same
+   way. The JSON itself is kept, with everything the engine does not know yet, so that saving loses nothing. */
+#include "Units.h"
+
+#include <nlohmann/json.hpp>
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace daw {
+
+using Json = nlohmann::ordered_json; // keeps the order of a file
+
+/* A setting that moves: `points` are times in seconds and values. */
+struct Lane {
+  struct Point { double time, value; };
+  std::string id;
+  std::vector<Point> points;
+};
+
+/* A stretch of a sound on the timeline, see src/blocks.js. Times in seconds, `gain` in decibels. */
+struct Block {
+  std::string id, name, fileId;
+  double start = 0, offset = 0, length = 0;
+  double gain = 0, fadeIn = 0, fadeOut = 0, bendIn = 0, bendOut = 0;
+  bool mute = false;
+  bool frozen = false; // a recording of the track's notes, so the level of its instrument is in it already
+
+  double end() const { return start + length; }
+  bool plain() const { return gain == 0 && fadeIn == 0 && fadeOut == 0; }
+  /* How loud it is `t` seconds after its start. */
+  double level (double t) const;
+  /* Whether `next` goes on exactly where this one ends, so that nothing should be heard of the cut. */
+  bool joins (const Block& next) const;
+};
+
+struct Send { std::string to; double level = -12; bool pre = false; };
+
+struct Effect {
+  std::string id, type, key;
+  bool on = true;
+  Json data;
+  /* Samples that it holds the sound back, on or off. */
+  int64_t latency (double rate) const;
+  /* Whether it leaves the sound as it is. */
+  bool idle() const;
+  /* The tracks that it reacts to, which must arrive in time. */
+  std::vector<std::string> heeds() const;
+};
+
+/* Something with a chain of effects: a track, a bus or the master. */
+struct Chain {
+  std::string id, name;
+  std::vector<Effect> effects;
+  std::vector<Lane> lanes; // only those that the engine can play: the strip, its sends, and the level of an audio track
+  const Lane* lane (std::string_view laneId) const;
+};
+
+struct Channel : Chain {
+  enum class Kind { track, bus };
+  Kind kind = Kind::track;
+  std::string to, color, type; // `to` is a bus, or empty for the master. `type` is what plays a track: "audio", "midi", …
+  Strip strip;
+  std::vector<Send> sends;
+  std::vector<Block> blocks;
+  int notes = 0; // how many blocks of notes there are, which no instrument plays yet
+  bool frozen = false;
+  bool fx = false; // an effects bus: silent while none of its effects works, see Bus in src/core.js
+  double level = 1; // of an audio track's sound source
+};
+
+struct Bar { int bar = 0, beats = 4, unit = 4; };
+
+struct Project {
+  static constexpr int VERSION = 24;
+
+  std::string name = "Untitled";
+  double volume = .8; // the master fader, as a gain
+  double bpm = 120;
+  std::vector<Bar> meter { {} };
+  struct { double start = 0, end = 0; bool on = false; } loop;
+  std::vector<Channel> channels; // tracks from top to bottom, then buses from left to right
+  Chain master;
+  Json json;
+
+  /* Reads what Project.toJSON gave. Throws std::runtime_error where nothing can be made of it. */
+  static Project from (const Json&);
+
+  double end() const; // seconds, where the last block ends
+  int find (std::string_view id) const; // the place in `channels`, or -1
+  /* What the engine leaves out for now, in words. */
+  std::vector<std::string> missing() const;
+};
+
+/* Knob positions from 0 to 1, for the settings that lanes move. */
+struct Knob {
+  double min, max;
+  bool fader = false; // finer towards the top
+  double position (double value) const;
+  double value (double position) const;
+  static const Knob volume, pan, trim, level;
+};
+
+/* A lane's value at a time: in a straight line of the knob's way from point to point. */
+double valueAt (const Lane&, const Knob&, double time);
+
+} // namespace daw

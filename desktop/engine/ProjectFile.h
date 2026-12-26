@@ -1,0 +1,30 @@
+#pragma once
+/* Projects on disk, the same as in the Chrome version (src/project-file.js): a folder with project.json and the sounds under Audio/, or
+   a zip of that folder. Either version opens what the other has saved. */
+#include "Graph.h"
+
+namespace daw {
+
+class ProjectFile {
+public:
+  /* Opens a folder, the project.json in it, or a zip. Throws std::runtime_error with a sentence to show. */
+  explicit ProjectFile (const juce::File&);
+  ~ProjectFile();
+
+  const juce::File place; // the folder or the zip
+  Project project;
+  Json index; // all of project.json
+
+  /* The sounds that the blocks use, at a sample rate. Those that cannot be read are left out and named in `lost`. `told` hears how far it is. */
+  SoundMap sounds (double rate, bool likeChrome = false, const std::function<void (const std::string&)>& told = {});
+  std::vector<std::string> lost;
+
+  /* Saves the project into another folder, with its sounds. What is there already and of the same size is left alone. */
+  void saveTo (const juce::File& folder) const;
+
+private:
+  juce::File audio (const std::string& name) const; // where a sound file is
+  juce::File base, temporary; // the folder with project.json, and one that goes when this does
+};
+
+} // namespace daw
