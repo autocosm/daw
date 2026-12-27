@@ -9,7 +9,11 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
 | 4 | The first version to work in | done: the window, the Tracks view, playing, opening and saving; editing blocks; the piano roll; the Mixer and knobs for everything; export |
-| 5 to 7 | Recording and gear, the pictures to edit in, installers | |
+| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, drum grid, freeze, Stage, Ask Claude | next, not started |
+| 6 | Recording from inputs, MIDI keyboards, gear on stage | |
+| 7 | Installers | |
+
+The Chrome version has all the screens of phase 5 already, see the [comparison](../README.md). What each [sound module](../docs/sounds/README.md) and [effect](../docs/effects/README.md) does is the same in both.
 
 ## Build and run
 
@@ -24,9 +28,11 @@ The app's typeface, [Excon](https://www.fontshare.com/fonts/excon), is downloade
 
 On Linux, the packages that JUCE needs are listed in [the workflow](../.github/workflows/desktop.yml). `-DDAW_APP=OFF` leaves out the app, and needs none of them.
 
-GitHub builds all three systems for every pull request that changes `desktop/` or `shared/`. The apps are at the bottom of the run's page, under Artifacts. They are not signed yet, so a Mac asks for a right-click and Open the first time, and Windows for "More info" and "Run anyway".
+GitHub builds all three systems for every pull request that changes `desktop/` or `shared/`. The apps are at the bottom of the run's page, under Artifacts. They are not signed yet, so the first start needs a step more, see [Install](../README.md#desktop-app).
 
 ### The app
+
+![The Mixer in the desktop app](../docs/images/desktop-app.png)
 
 `Homemade DAW` opens the projects of the Chrome version, from their folders or as a zip, and saves them again. It keeps what has not been saved in its own folder a second after each change, and goes on from there at the next start, also after a crash. That folder, with the settings, is called "Homemade DAW" and lies in `~/Library/Application Support`, `%APPDATA%` or `~/.config`.
 
