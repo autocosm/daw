@@ -11,7 +11,7 @@ There are two versions, and they open and save the same projects.
 | **What it is** | The complete DAW, in the browser | The same DAW in C++, for macOS, Windows and Linux |
 | **Tracks, piano roll, Mixer, export** | Yes | Yes |
 | **[6 sound modules](docs/sounds/README.md), [18 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play, and have plain knobs |
-| **The Field, automation lanes, patch bay, drum grid, freeze** | Yes | Not yet |
+| **The Field (a visualizer of the mix), automation lanes, patch bay, drum grid, freeze** | Yes | Not yet |
 | **[Mastering view](docs/mastering.md), Stage cues, Ask Claude** | Yes | Not yet |
 | **Recording from a microphone or line input** | No | Planned |
 
