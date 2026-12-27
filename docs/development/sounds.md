@@ -1,0 +1,73 @@
+# How the sound modules work
+
+Developer notes. The map of the code is in [`src/`](../../src/README.md), and what each module does for a musician is in [Sound modules](../sounds/README.md).
+
+## The drum machine
+
+A sound source (`drums`) of up to 16 drums. Each drum is plain data (see the top of src/drums.js) with a `kind`: `bank` plays a key or an
+instrument of the General MIDI bank, `synth` a full synth patch with an extra fall in pitch, `file` a sound from the project's pool. Behind each is an ordinary
+`midi`, `synth` or `audio` source, so whatever those learn, drums learn too. A drum cuts off its own last hit and the others in its `group`.
+
+A pattern is a notes clip: every drum answers to one MIDI `note`. The grid (`DAW.DrumView`) only shows and edits the block that is selected,
+so the piano roll, recording, Freeze and export need nothing special. Swing is written into the note times. Edits on the grid do not restart
+playback (`drums` in src/app.js), since the transport reads notes as they come up.
+
+A drum plays in the machine, and so through the track's effects, pan and volume, or by itself into a bus (`pad.out`, the bus's id). It can also
+send to buses (`pad.sends`, like a strip's: `{to, level, pre}`). After changing either, call `source.reroute()`.
+
+- Each of these ways is a `Route` in src/core.js, a kind of `Send`, kept in `channel.routes`. `bus.drums` lists the routes that come to a bus, and
+  `bus.comers` every strip that something comes from. Code that asks what a bus depends on should use that.
+- Routes start after the drum's pan and volume and have the machine's Level in them. Sends also follow the track's volume. The track's mute
+  and solo hold for all its drums. Nothing holds routes up, so `Engine.route` delays them to line up with a machine whose effects take time.
+- A bus that goes away hands its drums on to where it played, or back to the machine.
+- A send's lane is `snd.drums.<drum>.send.<bus>`. Its level is not an undo step; `out`, `pre` and which sends there are, are.
+- Freeze records every drum with a way of its own by itself (`pad` in the clip says which), so buses go on getting it. A machine
+  with such drums is not printed. For renders without the project's buses there is `DAW.DrumWays`.
+- `project.splitDrum(channel, pad, recording)` moves a drum to a track of its own: as a machine with one drum and its notes, or as audio when
+  given what `project.record(channel, {pad})` made. It sounds the same afterwards: a drum with an output of its own takes its bus and
+  sends along, any other gets copies of the track's effects, pan, volume and sends. Only cut-off groups end, except in a recording, which has them in it.
+
+A roll is 2 to 8 ordinary notes that fill a step. Every one after the first carries `roll`, its place in the roll (1, 2, …), and that is how the
+grid knows them (`DrumView.strikes`); playback, export and everything else see plain notes. A roll whose first note is gone falls apart into hits.
+Rolls come from the `Roll` choice above the grid, which paints them, from a step's right-click menu, or from the keys 1, 2, 3, 4, 6 and 8 on a step.
+In what Claude writes for a drum machine, such a number in place of an x does the same.
+
+Built-in kits are in src/drums.js, with a volume and a pan for each drum and settings of their own for the synth sounds. Pans are as seen from the
+audience, like those of General MIDI banks. A project keeps its drums, not the name of a kit, so changing a kit changes no project. Saved kits are in
+src/kits.js: `DAW.kits` keeps what `DrumSource.SOUNDS` lists of every drum, and copies of the sound files, in this browser.
+
+`Mix` shows a row of volume, pan, output and sends for each drum in place of the steps, with a column for every bus that any drum sends to.
+
+## The two synths
+
+**Subtractive** (type `synth`, called Synth until the additive one came) starts with bright waves and takes away from them with a filter.
+**Additive** (type `additive`) starts with nothing and adds up to 32 harmonics. It has two tones, `toneA` and `toneB`, each a text of levels
+from 0 to 1, and morphs between them. A tone is always brought to the same loudness. **Waveform** stays the simple one: a single oscillator.
+
+Most additive notes are one oscillator that plays the finished sum. More is made only when something moves: see the top of `src/additive.js`.
+
+Both share envelopes, LFOs, effects and the settings in `src/routing.js`:
+
+- **Cables**, up to 8: `c1From`, `c1To`, `c1Amt` and so on. An amount is squared, so it is fine near the middle. What a full amount comes to is in
+  each class's `static REACH`; the same ids are the keys of `reaches` in the note's class, which says what audio parameters a cable moves.
+  `static LINKS` lists the connections that have a knob of their own; the patch bay shows them dotted.
+- Oscillator B on the cutoff or the resonance swings the filter as fast as a note, and at some speeds the browser's filter then gets louder without
+  end. `calm` in `src/voice.js` tries each new note out in numbers and says how much of the swing is safe: all of it for most sounds, which stay as
+  they are, and less where it would run away. `Cables.brace` asks before a knob moves anything, and `Cables.recalm` before a slide or a bend.
+- **Source modules**, up to 4: `m1Kind` is `steps` or `knob`. A step sequencer has up to 32 levels, a note length for a step, a shape (hold, glide,
+  fall, rise), and semitones or free levels. It is a looping buffer that each note starts at the place where the song is (`Engine.songTime`), so
+  exports, background recordings and playback agree, also after a loop. While the song stands still, or with `Run: note`, it begins with the note.
+
+A source or module of a new kind needs a place in `Cables.source` and in `modules()` of `src/synth-view.js`. Everything in there belongs to one
+note, so nothing reaches from one track to another.
+
+Settings marked `late` came after the first songs were saved. They are left out of a sound until they are used, so older songs keep the same text
+and the same sound, and drums don't show them. `hidden` settings have no knob, because a picture sets them.
+
+Checked by rendering: all 24 earlier presets and Waveform's are the same as before within -120 dB; harmonics match the drawn ones within -97 dB.
+
+## The computer's own instruments
+
+The MIDI module plays the bank of General MIDI instruments that comes with the computer: `gs_instruments.dls` on macOS, `gm.dls` on Windows (not tried yet).
+Other systems have none, so there the person can choose any DLS bank. On a Mac the installed app reads it after one permission prompt, and keeps a copy
+with the app's saved data.

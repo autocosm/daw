@@ -1,0 +1,20 @@
+# Sound modules
+
+Every track has one sound module. Pick it from the menu on the track, and set it up in the Sound view. The notes stay when you change it.
+
+| Module | What it is for | Presets |
+| --- | --- | --- |
+| [Audio](audio.md) | Recordings and samples, on the timeline or played from the keys | 5 |
+| [MIDI](midi.md) | General MIDI instruments by name, up to 16 on one track | 128 instruments and a drum kit |
+| [Waveform](waveform.md) | One plain oscillator, for chip sounds, sub tones and test tones | 11 |
+| [Subtractive](subtractive.md) | The all-round synth: two oscillators and a filter | 34 |
+| [Additive](additive.md) | A synth of up to 32 harmonics, for organs, bells and glassy pads | 20 |
+| [Drums](drums.md) | A drum machine with a step grid and up to 16 drums | 5 kits |
+
+[Cables and modules](cables-and-modules.md) explains the patch bay, the step sequencers and the macro knobs inside both synths.
+
+Pitch bend, the sustain pedal and the mod wheel are recorded with the notes. Nearly every setting can be [automated](../development/automation.md).
+
+**In the desktop app** all six modules play from a project just as they do in Chrome, and every setting has a plain knob. The panels in these pictures are from the Chrome version. They come to the desktop app in [phase 5](../../README.md#status).
+
+The settings and presets on these pages are read from the code. See [how to update them](../README.md#keeping-these-pages-up-to-date). For how the modules are built, see the [developer notes](../development/sounds.md).
