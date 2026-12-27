@@ -111,7 +111,7 @@ void Display::paint (juce::Graphics& g) {
 
 // ---------- the controls
 Controls::Controls (Host& h) : host (h), tempo ("Tempo", 20, 300, [this] { return host.desk().song().bpm; }, [this] (double v) { host.desk().setBpm (v); }) {
-  for (juce::Component* c : std::initializer_list<juce::Component*> { &tool, &too, &undo, &redo, &split, &copy, &paste, &remove, &bring, &sign, &tempo, &play, &stop, &record, &loop, &click, &count, &snap, &mode }) addAndMakeVisible (c);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &tool, &too, &undo, &redo, &split, &copy, &paste, &remove, &bring, &out, &sign, &tempo, &play, &stop, &record, &loop, &click, &count, &snap, &mode }) addAndMakeVisible (c);
   for (auto* b : { &undo, &redo, &split, &copy, &paste, &remove }) b->faint = true;
   
  #if JUCE_MAC
@@ -119,7 +119,7 @@ Controls::Controls (Host& h) : host (h), tempo ("Tempo", 20, 300, [this] { retur
  #else
   too.prefix = "Ctrl";
  #endif
-  bring.onClick = [this] { host.chooseFiles(); };
+  bring.onClick = [this] { host.chooseFiles(); }; out.onClick = [this] { host.exportMix(); };
   sign.size = 15; sign.weight = Weight::bold; count.size = 12; count.weight = Weight::bold;
   play.iconSize = stop.iconSize = 19;
   auto& d = host.desk();
@@ -161,7 +161,7 @@ void Controls::resized() {
   mode.setBounds (r.getRight() - 29, y, 29, 29);
   join ({ &tool, &too }, { r.getX(), y, 88, 29 }, { 34, 54 });
   join ({ &undo, &redo, &split, &copy, &paste, &remove }, { too.getRight() + 10, y, 198, 29 });
-  bring.setBounds (mode.getX() - 10 - 60, y, 60, 29);
+  join ({ &bring, &out }, { mode.getX() - 10 - 114, y, 114, 29 });
   tempo.setBounds (play.getX() - 14 - 78, y, 78, 29);
   const int sw = std::max (42, signWide + 18);
   names = tempo.getX() - 57 - sw - 74 > remove.getRight() + 6; // if they fit in

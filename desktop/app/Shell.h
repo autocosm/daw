@@ -2,6 +2,7 @@
 /* All that is in the window: the ribbons, the Tracks view, the panel below it and the keyboard at the foot, and what the commands do. */
 #include "Audio.h"
 #include "Effects.h"
+#include "Exporting.h"
 #include "Keybed.h"
 #include "Mixer.h"
 #include "Panel.h"
@@ -41,6 +42,7 @@ public:
   void say (const juce::String&) override;
   void projectMenu (juce::Component& under) override;
   void soundCard() override;
+  void exportMix() override;
   void addTrack() override;
   void removeTracks (const std::vector<std::string>& ids) override;
   void consolidate() override;

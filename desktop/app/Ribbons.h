@@ -59,7 +59,7 @@ public:
   juce::Rectangle<int> signatureArea() const { return localAreaToGlobal (sign.getBounds()); }
   Press tool { Icon::pointer, "Tool" }, too { Icon::marquee, "Tool while a key is held" };
   void show (Tool first, Tool second);
-  Press split { Icon::cut, "Split at the playhead" }, bring { "Import" };
+  Press split { Icon::cut, "Split at the playhead" }, bring { "Import" }, out { "Export" };
   Press undo { Icon::undo, "Undo" }, redo { Icon::redo, "Redo" }, copy { Icon::copy, "Duplicate" }, paste { Icon::paste, "Paste" }, remove { Icon::trash, "Delete" };
 private:
   Host& host;

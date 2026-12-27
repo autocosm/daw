@@ -23,13 +23,14 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 option(DAW_APP "Build the app, and not only the engine and daw-render" ON)
 option(DAW_STRICT "Stop at every warning in our own code" OFF)
 
-# ---------- what is not ours. Both are downloaded, and stay out of the repository.
+# ---------- what is not ours. All of it is downloaded, and stays out of the repository.
 # To use a copy that is already there: -DFETCHCONTENT_SOURCE_DIR_JUCE=/path/to/JUCE
 include(FetchContent)
 FetchContent_Declare(JUCE URL https://github.com/juce-framework/JUCE/archive/ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a.tar.gz) # 9.0.7
 FetchContent_Declare(json URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
   URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
 FetchContent_MakeAvailable(JUCE json)
+include(cmake/lame.cmake)
 
 # JUCE once, for everything below. See "A note about creating static libraries" in its CMake guide.
 add_library(daw_juce STATIC)
@@ -63,15 +64,18 @@ add_library(daw_engine STATIC
   engine/effects/Saturation.cpp engine/effects/Space.cpp engine/effects/Width.cpp
   engine/instruments/Additive.cpp engine/instruments/Cables.cpp engine/instruments/Calm.cpp engine/instruments/Dls.cpp engine/instruments/Drums.cpp engine/instruments/Instrument.cpp engine/instruments/Keys.cpp
   engine/instruments/Midi.cpp engine/instruments/Synth.cpp engine/instruments/Tone.cpp engine/instruments/Waveform.cpp
-  engine/Automation.cpp engine/Catalog.cpp engine/Crew.cpp engine/Curve.cpp engine/Graph.cpp engine/Hands.cpp engine/Lanes.cpp engine/Limiter.cpp engine/Names.cpp engine/Notes.cpp engine/Player.cpp
-  engine/Project.cpp engine/ProjectFile.cpp engine/Rack.cpp engine/Render.cpp engine/Route.cpp engine/Show.cpp engine/Sounds.cpp engine/Still.cpp engine/Upgrade.cpp)
+  engine/Automation.cpp engine/Catalog.cpp engine/Crew.cpp engine/Curve.cpp engine/Graph.cpp engine/Hands.cpp engine/Lanes.cpp engine/Limiter.cpp engine/Loudness.cpp engine/Mp3Writer.cpp engine/Names.cpp engine/Notes.cpp engine/Player.cpp
+  engine/Project.cpp engine/ProjectFile.cpp engine/Rack.cpp engine/Render.cpp engine/Route.cpp engine/Show.cpp engine/Sounds.cpp engine/WindowsDecoder.cpp engine/Still.cpp engine/Upgrade.cpp)
 if(NOT MSVC)
   target_compile_options(daw_engine PUBLIC -ffp-contract=off) # no a * b + c in one step, which rounds once and not twice, and only where the compiler sees fit
 endif()
-target_link_libraries(daw_engine PUBLIC daw_juce nlohmann_json::nlohmann_json PRIVATE daw_data daw_warnings)
+target_link_libraries(daw_engine PUBLIC daw_juce nlohmann_json::nlohmann_json PRIVATE daw_data daw_lame daw_warnings)
+if(WIN32)
+  target_link_libraries(daw_engine PRIVATE mfuuid ole32) # the names of what Media Foundation knows; the rest of it is looked for while the app runs
+endif()
 
 # ---------- a project as it is edited, without any window
-add_library(daw_edit STATIC edit/Bench.cpp edit/Blocks.cpp edit/Desk.cpp edit/Dial.cpp edit/Edits.cpp edit/Fields.cpp edit/History.cpp edit/Import.cpp edit/Meter.cpp edit/MidiFile.cpp edit/Pool.cpp edit/Roll.cpp edit/Routes.cpp edit/Song.cpp edit/Steering.cpp edit/Store.cpp edit/Take.cpp edit/Touch.cpp)
+add_library(daw_edit STATIC edit/Bench.cpp edit/Blocks.cpp edit/Desk.cpp edit/Dial.cpp edit/Edits.cpp edit/Export.cpp edit/Fields.cpp edit/History.cpp edit/Import.cpp edit/Meter.cpp edit/MidiFile.cpp edit/Pool.cpp edit/Roll.cpp edit/Routes.cpp edit/Song.cpp edit/Steering.cpp edit/Store.cpp edit/Take.cpp edit/Touch.cpp)
 target_link_libraries(daw_edit PUBLIC daw_engine PRIVATE daw_warnings)
 
 add_executable(daw-render cli/main.cpp)
@@ -85,7 +89,7 @@ endif()
 
 # ---------- tests. Those that compare with Chrome need `node reference/record.js engine` first
 enable_testing()
-add_executable(daw-tests tests/main.cpp tests/BenchTests.cpp tests/BlockTests.cpp tests/DeskTests.cpp tests/EditTests.cpp tests/EngineTests.cpp tests/KnobTests.cpp tests/MixTests.cpp tests/NoteTests.cpp tests/ReferenceTests.cpp)
+add_executable(daw-tests tests/main.cpp tests/BenchTests.cpp tests/BlockTests.cpp tests/DeskTests.cpp tests/EditTests.cpp tests/EngineTests.cpp tests/ExportTests.cpp tests/KnobTests.cpp tests/MixTests.cpp tests/NoteTests.cpp tests/ReferenceTests.cpp tests/SongTests.cpp)
 target_link_libraries(daw-tests PRIVATE daw_edit daw_warnings)
 target_compile_definitions(daw-tests PRIVATE DAW_REFERENCE="${CMAKE_CURRENT_SOURCE_DIR}/reference/out" DAW_TESTS="${CMAKE_CURRENT_SOURCE_DIR}/tests" DAW_SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/../shared/sounds")
 add_test(NAME edit COMMAND daw-tests edit)

@@ -402,10 +402,18 @@ namespace {
       beginTest ("Says where the song was when somebody played a note");
       expect (! player.heard (juce::Time::getHighResolutionTicks(), 0));
       player.seek (1); player.play(); pause (1);
-      if (const auto now = player.heard (juce::Time::getHighResolutionTicks(), .02)) expectWithinAbsoluteError (*now, player.position() - .02, .012); else expect (false);
+      /* The song goes on from where the last block began, and that was between these two moments. A busy computer can put a while between them. */
+      const auto second = juce::Time::getHighResolutionTicksPerSecond();
+      const auto block = [&] { const auto before = juce::Time::getHighResolutionTicks(); pause (256 / RATE); const auto after = juce::Time::getHighResolutionTicks(); return std::pair { after, (double) (after - before) / (double) second }; };
+      const auto between = [&] (std::optional<double> x, double from, double held) { expect (x.has_value()); if (x) expect (*x > from - 1e-4 && *x < from + held + 1e-4, juce::String (*x, 4) + " is not between " + juce::String (from, 4) + " and " + juce::String (from + held, 4)); };
+      auto [at, held] = block();
+      const auto now = player.heard (at, .02);
+      between (now, player.position() - 256 / RATE - .02, held);
+      expectWithinAbsoluteError (player.heard (at + second / 2, .02).value_or (0), now.value_or (0) + .5, 1e-6);
       player.stop(); pause (.1); player.seek (4); pause (.1);
       player.play (true); pause (.5);
-      if (const auto now = player.heard (juce::Time::getHighResolutionTicks(), 0)) expectWithinAbsoluteError (*now, 2.5, .15); else expect (false);
+      std::tie (at, held) = block();
+      between (player.heard (at, 0), 2 + std::ceil (.5 * RATE / 256) * 256 / RATE, held); // two seconds of count-in began half a second ago, in whole blocks
       expectEquals (player.gaps(), 0);
     }
 
@@ -499,11 +507,11 @@ namespace {
       const auto tone = [] (int64_t i) { const double t = (double) i / RATE; return i < 0 || t >= 1 ? 0.f : .5f * (float) std::sin (2 * std::numbers::pi * (200 * t + 2900 * t * t)); };
       struct Case { const char* name; int64_t length; int late; float most; };
       std::vector<Case> cases { { "tagged.mp3", 44100, 0, .1f }, { "bare.mp3", 46080, 1105, .1f }, { "varied.mp3", 46080, 1105, .1f }, { "low.mp3", 44100, 0, .1f }, { "chirp.ogg", 44100, 0, .1f }, { "chirp.flac", 44100, 0, 2e-5f }, { "chirp.opus", 44100, 0, .1f } };
-     #if JUCE_MAC
-      cases.push_back ({ "chirp.m4a", 44100, 0, .1f });
+     #if JUCE_LINUX
+      if (juce::File ("/usr/bin/ffmpeg").existsAsFile() || juce::File ("/usr/local/bin/ffmpeg").existsAsFile()) cases.push_back ({ "chirp.m4a", 44100, 0, .1f });
+      else logMessage ("M4A was not tried, since there is no ffmpeg here.");
      #else
-      beginTest ("Says that it cannot read an M4A, and does not make noise of it"); // only a Mac comes with a decoder that JUCE can use
-      try { openFile (folder.getChildFile ("chirp.m4a"), {}); expect (false, "it was read"); } catch (const std::runtime_error& e) { expect (juce::String (e.what()).contains ("chirp.m4a"), e.what()); }
+      cases.push_back ({ "chirp.m4a", 44100, 0, .1f });
      #endif
       const auto temporary = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("daw-test", {}, false);
       for (const auto& k : cases) {

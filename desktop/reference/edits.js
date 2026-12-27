@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-/* Records what the edits of the Chrome version do to blocks, and what it makes of MIDI files, for desktop/tests/BlockTests.cpp:
+/* Records what the edits of the Chrome version do to blocks, what it makes of MIDI files, and how loud it makes a mix, for desktop/tests:
 
      node desktop/reference/edits.js        writes desktop/tests/edits.json, which belongs into the repository
 
@@ -132,9 +132,24 @@ FILES['Cut short.mid'] = FILES['Moves.mid'].subarray(0, 190);
   // which files are two sides of one recording
   const names = [['Piano L.wav', 'Piano R.wav'], ['Drums_left.aif', 'Vox.wav', 'Drums_right.aif'], ['GuitarL.wav', 'GuitarR.wav'], ['Take (L) 2.wav', 'Take (R) 2.wav'], ['L.wav', 'R.wav'], ['Real.wav', 'Rear.wav'], ['Pad.L.mp3', 'Pad.R.mp3', 'Pad.R.wav'], ['Left hand.wav', 'Right hand.wav'], ['bell.wav', 'bear.wav'], ['Amp1L.wav', 'Amp1R.wav', 'Amp2 R.wav', 'Amp2 L.wav'], ['no end L', 'no end R']];
   const sides = await page.evaluate(names => names.map(list => ({names: list, found: DAW.findSides(list)})), names);
-  const all = {cases, files, landed, sides}, to = path.join(__dirname, '../tests/edits.json');
+
+  // how loud some made-up sounds are, and what comes of them at a loudness that was asked for
+  const loud = await page.evaluate(async list => {
+    const out = [];
+    for (const [rate, seconds, tone, hits, goal] of list) {
+      const n = rate * seconds, left = new Float32Array(n), right = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const t = i / rate, hit = hits * Math.exp(-40 * (t % .5)) * Math.sin(2 * Math.PI * 1900 * t), quiet = t % 4 < 3 ? 1 : .05;
+        left[i] = quiet * (tone * Math.sin(2 * Math.PI * 110 * t) + hit); right[i] = quiet * (tone * Math.sin(2 * Math.PI * 165 * t) - .5 * hit);
+      }
+      const mix = {left, right, rate}, lufs = await DAW.loudness(mix), peak = await DAW.truePeak(mix), {short, ...made} = await DAW.master(mix, {lufs: goal});
+      out.push({rate, seconds, tone, hits, goal, lufs, peak, master: {...made, short: !!short}, some: [...Array(40)].map((_, i) => { const at = Math.round((i + .5) * n / 40); return [at, left[at], right[at]]; })});
+    }
+    return out;
+  }, [[44100, 5, .05, .1, -14], [48000, 6, .3, .6, -9], [44100, 7, .02, .9, -9], [48000, 5, .5, 0, -16]]);
+  const all = {cases, files, landed, sides, loud}, to = path.join(__dirname, '../tests/edits.json');
   const short = (_, v) => typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(13) : v;
-  fs.writeFileSync(to, JSON.stringify(all, short).replace(/,"(before|steps|after|cases|files|landed|sides)"/g, ',\n"$1"').replace(/\},\{"(files|names|before)"/g, '},\n{"$1"') + '\n');
+  fs.writeFileSync(to, JSON.stringify(all, short).replace(/,"(before|steps|after|cases|files|landed|sides|loud)"/g, ',\n"$1"').replace(/\},\{"(files|names|before|rate)"/g, '},\n{"$1"') + '\n');
   await browser.close(); server.close();
   console.log(`${cases.list.length} cases with ${cases.list.reduce((n, c) => n + c.steps.length, 0)} edits, ${landed.length} imports, ${fs.statSync(to).size >> 10} KB`);
 })().catch(e => { console.error(e); process.exit(1); });
