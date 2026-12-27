@@ -402,10 +402,18 @@ namespace {
       beginTest ("Says where the song was when somebody played a note");
       expect (! player.heard (juce::Time::getHighResolutionTicks(), 0));
       player.seek (1); player.play(); pause (1);
-      if (const auto now = player.heard (juce::Time::getHighResolutionTicks(), .02)) expectWithinAbsoluteError (*now, player.position() - .02, .012); else expect (false);
+      /* The song goes on from where the last block began, and that was between these two moments. A busy computer can put a while between them. */
+      const auto second = juce::Time::getHighResolutionTicksPerSecond();
+      const auto block = [&] { const auto before = juce::Time::getHighResolutionTicks(); pause (256 / RATE); const auto after = juce::Time::getHighResolutionTicks(); return std::pair { after, (double) (after - before) / (double) second }; };
+      const auto between = [&] (std::optional<double> x, double from, double held) { expect (x.has_value()); if (x) expect (*x > from - 1e-4 && *x < from + held + 1e-4, juce::String (*x, 4) + " is not between " + juce::String (from, 4) + " and " + juce::String (from + held, 4)); };
+      auto [at, held] = block();
+      const auto now = player.heard (at, .02);
+      between (now, player.position() - 256 / RATE - .02, held);
+      expectWithinAbsoluteError (player.heard (at + second / 2, .02).value_or (0), now.value_or (0) + .5, 1e-6);
       player.stop(); pause (.1); player.seek (4); pause (.1);
       player.play (true); pause (.5);
-      if (const auto now = player.heard (juce::Time::getHighResolutionTicks(), 0)) expectWithinAbsoluteError (*now, 2.5, .15); else expect (false);
+      std::tie (at, held) = block();
+      between (player.heard (at, 0), 2 + std::ceil (.5 * RATE / 256) * 256 / RATE, held); // two seconds of count-in began half a second ago, in whole blocks
       expectEquals (player.gaps(), 0);
     }
 
