@@ -102,7 +102,7 @@
       try {
         const [kind, make] = this.ask.entries().next().value, rate = this.ctx.sampleRate, SEC = 2;
         const run = async make => {
-          const ctx = new OfflineAudioContext(2, rate * SEC, rate), src = ctx.createBufferSource(), x = (kind.startsWith('maximizer') && await DAW.limiter.load(ctx), kind.startsWith('strings/') && await DAW.strings.load(ctx), make?.(ctx));
+          const ctx = new OfflineAudioContext(2, rate * SEC, rate), src = ctx.createBufferSource(), x = (kind.startsWith('maximizer') && await DAW.limiter.load(ctx), kind.startsWith('strings/') && await DAW.strings.load(ctx), kind.startsWith('sampler/') && await DAW.sampler.load(DAW.sampler.all.filter(x => x.state === 'loading').map(x => x.id)), make?.(ctx));
           src.buffer = this.noise ??= DAW.testNoise(rate); src.loop = true; src.start();
           if (x?.input) { src.connect(x.input); x.output.connect(ctx.destination); } else { src.connect(ctx.destination); x?.output.connect(ctx.destination); }
           if (x) await wait(200); // reverbs are built a moment after they are set up

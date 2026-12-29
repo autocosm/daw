@@ -10,3 +10,6 @@ node_modules/
 # The desktop version: builds, and references that desktop/reference/record.js makes again
 /desktop/build*/
 /desktop/reference/out/
+
+# The sounds of the Sampler, made by docs/tools/samples.py: their license is for use in music, not for passing them on
+/samples/

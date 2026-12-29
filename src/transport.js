@@ -72,6 +72,7 @@
           for (let i = Math.max(0, Math.floor(at(a))), end = Math.min(reel.count, at(b)); i < end; i++) if (!reel.at(i)) waits.push(reel.load(i));
         }
         if (c.type === 'audio' && !c.frozen && !c.print && c.source.buffer instanceof DAW.Reel && c.clips.some(k => k.kind === 'notes')) { const wait = c.source.ready(); if (wait) waits.push(wait); }
+        if (c.type === 'sampler' && !c.frozen && !c.print && c.clips.some(k => k.kind === 'notes')) { const wait = c.source.ready(); if (wait) waits.push(wait); }
       }
       return waits.length ? Promise.allSettled(waits) : null;
     }

@@ -102,6 +102,28 @@ Type `strings`. `src/string-core.js` is the string, `src/strings.js` everything 
 Checked by rendering: plucked and struck notes from 28 to 100 are within 0.1 cents of their pitch, and decay times are as asked. Bowed ones are within
 about 9 cents, magnets within 13 on the lowest notes and 5 above. The same export twice differs by less than -130 dB. Presets were brought to alike loudness by measuring, not by ear.
 
+## The Sampler
+
+Type `sampler`. `src/sampler.js` is the sound, `src/sampler-library.js` lists the recordings, `src/sampler-view.js` draws the pictures.
+
+- **The recordings are not in this repository.** They come from [Open Samples](https://github.com/pumodi/open-samples) by Jeffrey Brice and others, free to use in
+  music and not to be sold as samples or in a sampler. Its license lets the library be passed on "as is", which cut, looped and converted files are not. `docs/tools/samples.py` makes `samples/` and `src/sampler-library.js` from a clone of it, in about 10 seconds.
+  Without `samples/` the module says that its sounds could not be loaded, and everything else works.
+- The script cuts the silence before a sound, evens out loudness over the keys, corrects the pitch (not the grand's, whose stretched tuning is meant), and brings single keys that the
+  microphones heard far to one side most of the way to the middle. A recording that stops while it still rings gets a loop, picked for how alike its ends are and how even its level is.
+  The loop has no fading in it. `fall` in the library says how many decibels a second the note has to take away, which `SampleNote.fade` does and Endless holds against.
+- MP3 with a variable bit rate: at a constant 160 kbit/s, low notes had an error of -26 dB, enough for a tick in a loop. With `-q:a 2` it is -46 dB in less space. FLAC would be better still, but
+  the place the DAW is published in does not serve it.
+- An instrument is fetched when a track with notes needs it, or when somebody looks at or plays the track. The middle layer comes first. The files are kept in the browser (`DAW.files`, `sampler-<id>-<rev>/…`), so
+  the next visit fetches nothing. Decoded, the grand takes 83 MB of memory, about as much as four minutes of stereo sound. All tracks and exports share it.
+- A render has to `await DAW.sampler.load(...)` first; export.js does. It fails, with a sentence that can be shown, when the sounds can't be had: better no file than a silent track.
+- `zone(note, layer)` rather takes another layer than a key more than five semitones further away. The Wurlitzer's layers were not recorded on the same keys.
+- Tremolo and stereo width are the same for all notes (`Desk`). The tremolo's place follows from the song's, and its rate can't be automated (`fixed`), so that parts recorded at different times join.
+- To add an instrument: a function that lists its files as (path, key, layer) and a line in `SETS` in the script, a run of it, and presets in sampler.js.
+
+Checked by rendering: Wurlitzer and lo-fi piano are within 1 cent of their pitch, the grand is as it was recorded (-5 cents at the bottom to +12 at C7). Loops keep their level within 3 dB. The same export twice differs by less than -140 dB,
+and a frozen track is the same as a live one. Presets were brought to alike loudness by measuring, not by ear.
+
 ## The computer's own instruments
 
 The MIDI module plays the bank of General MIDI instruments that comes with the computer: `gs_instruments.dls` on macOS, `gm.dls` on Windows (not tried yet).

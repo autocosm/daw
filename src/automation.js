@@ -24,7 +24,7 @@
   const FINE = .005;  // how far, in parts of a knob's way, a recording may be simplified
   const PAUSE = 500;  // milliseconds after which a knob that is turned without a mouse button counts as let go
   /* Settings that cost a lot to change go in larger steps. Seconds. */
-  const COARSE = {space: Object.fromEntries(['size', 'decay', 'distance', 'density', 'bright', 'hold', 'holdNote', ...[1, 2, 3, 4, 5, 6].flatMap(i => ['bandFreq' + i, 'band' + i, 'bandQ' + i])].map(k => [k, .5])), reverb: {decay: .5, bright: .4}, compressor: {color: .1}, gate: {hold: .25, range: .04, ratio: .04, knee: .04, threshold: .03}, eq: {duck: .06}, multiband: Object.fromEntries([1, 2, 3, 4, 5, 6].flatMap(n => [...['threshold', 'range', 'ratio', 'knee', 'gain'].map(k => [k + n, .04]), ...['low', 'high', 'from', 'to'].map(k => [k + n, .1])])), synth: {reverbSize: .5, drive: .06}, additive: {reverbSize: .5, drive: .06, tilt: .06, odd: .06, morph: .04}, strings: {reverbSize: .5, drive: .06, bodySize: .4, bodyRing: .4, alongRoot: .4}};
+  const COARSE = {space: Object.fromEntries(['size', 'decay', 'distance', 'density', 'bright', 'hold', 'holdNote', ...[1, 2, 3, 4, 5, 6].flatMap(i => ['bandFreq' + i, 'band' + i, 'bandQ' + i])].map(k => [k, .5])), reverb: {decay: .5, bright: .4}, compressor: {color: .1}, gate: {hold: .25, range: .04, ratio: .04, knee: .04, threshold: .03}, eq: {duck: .06}, multiband: Object.fromEntries([1, 2, 3, 4, 5, 6].flatMap(n => [...['threshold', 'range', 'ratio', 'knee', 'gain'].map(k => [k + n, .04]), ...['low', 'high', 'from', 'to'].map(k => [k + n, .1])])), synth: {reverbSize: .5, drive: .06}, additive: {reverbSize: .5, drive: .06, tilt: .06, odd: .06, morph: .04}, sampler: {reverbSize: .5, drive: .06}, strings: {reverbSize: .5, drive: .06, bodySize: .4, bodyRing: .4, alongRoot: .4}};
   const STRIPS = ['volume', 'pan', 'left', 'right', 'trimL', 'trimR'], SWITCH = [[false, 'Off'], [true, 'On']];
   const find = (list, id) => list?.find(x => x.id === id);
 
@@ -84,7 +84,7 @@
     if (drum) { const p = drum[2] && spec(drum[0], drum[1]), group = p && `${drum[2].name}, ${p.group}`; return p && {...p, id, group, text: `${group}: ${p.label}`}; }
     const [kind, who, ...rest] = id.split('.'), last = rest.at(-1), out = (p, group, label = p?.label) => p && {...p, id, label, group, text: group === 'Mix' ? label : `${group}: ${label}`, hold: !!(p.options || p.names || p.step)};
     if (kind === 'snd') {
-      const C = DAW.types[who], s = x.sources?.[who], movable = p => p && (p.options || Number.isFinite(p.min)) && (!p.hidden || p.late), name = C?.label;
+      const C = DAW.types[who], s = x.sources?.[who], movable = p => p && !p.fixed && (p.options || Number.isFinite(p.min)) && (!p.hidden || p.late), name = C?.label;
       if (!C || !s || !spot(x, id)) return null;
       if (who === 'drums' && rest.length > 1) {
         const p = find(s.pads, rest[0]), K = DAW.drumKnobs, q = rest.length < 3 ? find(K.pad, last) : rest[1] === 'file' ? find(K.span, last) : find(K.drop, last) ?? DAW.types.synth.schema.find(p => p.id === last && !p.late);

@@ -370,7 +370,7 @@
     constructor(host) {
       this.el = h('div', {className: 'synth-view'});
       this.tone = 'A';
-      this.host = {...host, touch() {}, changed: anew => { host.changed(); if (anew) this.build(); else this.sync(); }};
+      this.host = {...host, touch() {}, changed: anew => { host.changed(anew); if (anew) this.build(); else this.sync(); }};
       new ResizeObserver(() => this.sync()).observe(this.el);
     }
     show(source, view) {
@@ -396,8 +396,8 @@
         return keep(el);
       };
       this.parts = [];
-      if (this.view === 'graph' && s.constructor.type === 'strings') {
-        const [parts, sections] = DAW.stringGraph(s, host, {picture, block, find, show, settings});
+      if (this.view === 'graph' && ['strings', 'sampler'].includes(s.constructor.type)) {
+        const [parts, sections] = DAW[s.constructor.type === 'strings' ? 'stringGraph' : 'samplerGraph'](s, host, {picture, block, find, show, settings, envelope});
         this.parts = parts;
         this.el.replaceChildren(...sections);
       } else if (this.view === 'graph') {

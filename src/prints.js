@@ -39,7 +39,7 @@
       this.seam = SEAM / engine.ctx.sampleRate;
       this.working = () => []; // ids of the strips somebody is working on. The app replaces it
       this.onchange = null;    // a track has begun or stopped playing from its print
-      this.code = mark([...Object.values(DAW.effects), ...Object.values(DAW.types), ...Object.entries(DAW).filter(([k, v]) => typeof v === 'function' && !/view/i.test(k)).map(x => x[1])].join()); // an update that changes one of them makes old prints useless
+      this.code = mark([...Object.values(DAW.effects), ...Object.values(DAW.types), ...Object.entries(DAW).filter(([k, v]) => typeof v === 'function' && !/view/i.test(k)).map(x => x[1]), JSON.stringify(DAW.samplerLibrary)].join()); // an update that changes one of them makes old prints useless
       this.known = new Map();  // channel -> what was last seen of it
       this.reels = new Map();  // key -> reel
       this.jobs = new Map();   // channel -> {part}, how far its recording has come
@@ -104,7 +104,7 @@
       if (type === 'midi') return Math.max(...s.parts.map(x => x.params.program === 128 ? 5 : Math.min(12, 3 * x.params.release)));
       if (type === 'drums') return Math.max(5, ...s.fileIds.map(long));
       if (type === 'audio') return p.mode === 'once' ? long(s.fileId) * (p.end - p.start) * 2 : p.fadeOut;
-      return 1.6 * (p.release ?? 3);
+      return 1.6 * Math.max(p.release ?? 3, type === 'sampler' ? DAW.SAMPLER_UNDAMPED : 0);
     }
     /* All that a channel plays: [{start, end, text}], and for notes `from`, where a recording must begin for the note to be right. */
     events(c) {

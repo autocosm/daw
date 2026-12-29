@@ -47,6 +47,7 @@
     const data = effects ? project.toJSON() : bypassed(project.toJSON());
     if ([...data.channels, ...data.channels.flatMap(c => c.sources.drums?.pads ?? []), ...data.buses, data.master].some(chain => chain.effects?.some(e => e.type === 'maximizer'))) await DAW.limiter.load(ctx);
     if (data.channels.some(c => c.sources.strings && !c.frozen?.length)) await DAW.strings.load(ctx);
+    await DAW.sampler.load(DAW.sampler.of(data));
     copy.fromJSON(data);
     engine.main.strip.volume = DAW.levelOf(volume);
     engine.master.gain.value = engine.master.gain.aimed = volume;
