@@ -12,6 +12,7 @@
       this.top = h('div', {className: 'beat-top'}); // the group's own mute, solo, effects and freeze
       this.add = button('Add a drum', () => view.addDrum(), {className: 'plus'}); this.add.prepend(DAW.icon('add'));
       this.song = h('canvas', {className: 'beat-song', role: 'img', 'aria-label': 'Where the patterns play in the song'});
+      this.line = h('i', {className: 'song-line', ariaHidden: 'true'}); // the playhead
       this.letters = h('div', {className: 'pages letters', role: 'group', 'aria-label': 'Pattern'});
       this.whom = h('select', {'aria-label': 'A change to the steps goes to', onchange: () => { view.alone = this.whom.value === 'one'; this.whom.blur(); }}, h('option', {value: 'all'}), h('option', {value: 'one'}, 'Only this block'));
       this.kits = h('span', {className: 'kits'});
@@ -19,7 +20,7 @@
       const label = (text, ...els) => h('label', {}, h('span', {}, text), ...els);
       this.bar = h('div', {className: 'beat-bar'}, h('div', {className: 'pair'}, h('span', {}, 'Pattern'), this.letters), this.whom, view.pages, label('Grid', view.steps), label('Swing', view.swing, view.swung), label('A click makes', view.rolls, view.bend), h('span', {className: 'acts'}, this.kits, this.double, this.clear));
       this.none = h('div', {className: 'beat-none'});
-      this.full = h('div', {className: 'beat-full'}, h('div', {className: 'beat-side'}, this.title, this.top, this.add), h('div', {className: 'beat-head'}, this.song, this.bar, view.bars), view.field);
+      this.full = h('div', {className: 'beat-full'}, h('div', {className: 'beat-side'}, this.title, this.top, this.add), h('div', {className: 'beat-head'}, h('div', {className: 'song-box'}, this.song, this.line), this.bar, view.bars), view.field);
       this.el = h('div', {className: 'beat-stage'}, h('h2', {}, 'Tracks'), this.full, this.none);
       this.song.addEventListener('pointerdown', e => {
         if (e.button || DAW.forMenu(e)) return;
@@ -56,8 +57,8 @@
       const kits = JSON.stringify([g.id, g.source.preset, DAW.kits.names]);
       if (kits !== this.kitted) { this.kitted = kits; this.kits.replaceChildren(h('span', {}, 'Kit'), ...view.kits().filter(Boolean)); }
       this.drawTop(); this.drawLetters();
-      this.double.disabled = this.clear.disabled = !clip;
-      this.el.classList.toggle('cold', !!g.frozen); this.el.classList.toggle('blank', !clip);
+      this.double.disabled = this.clear.disabled = view.draft;
+      this.el.classList.toggle('cold', !!g.frozen);
       view.draw();
       const now = on.selected();
       for (const r of this.rows) r.sync(now);
@@ -68,9 +69,7 @@
       const {view, on} = this;
       this.rows = view.source.pads.map(p => {
         const d = view.source.strip(p), r = DAW.Play.row(d, on);
-        r.name.addEventListener('click', () => view.on.hit(p.note));
-        const {sync} = r;
-        r.sync = now => { sync(now); if (r.name.textContent !== d.name) r.name.textContent = d.name; };
+        r.name.addEventListener('click', () => { if (r.name.readOnly) view.on.hit(p.note); });
         return r;
       });
       return this.rows.map(r => r.el);
@@ -79,7 +78,7 @@
       const {on, group: g, groups, view} = this, key = groups.map(c => c.id + c.name).join() + g.id;
       if (key !== this.topped) {
         this.topped = key;
-        const pick = groups.length > 1 ? h('select', {'aria-label': 'Group of drums', onchange: () => { pick.blur(); on.select(on.project.strip(pick.value)); }}, groups.map(c => h('option', {value: c.id}, c.name))) : h('button', {type: 'button', className: 'slim-name', onclick: () => on.select(this.group)}, g.name);
+        const pick = groups.length > 1 ? h('select', {'aria-label': 'Group of drums', onchange: () => { pick.blur(); on.select(on.project.strip(pick.value)); }}, groups.map(c => h('option', {value: c.id}, c.name))) : DAW.Play.name(g, on);
         if (groups.length > 1) pick.value = g.id;
         this.count = h('span');
         this.title.replaceChildren(h('i', {className: 'dab'}), pick, this.count);
@@ -145,15 +144,20 @@
         g.restore();
       }
       g.globalAlpha = 1;
-      const x = X(transport.heard);
-      if (x >= 0 && x <= W) { g.fillStyle = '#ff5a5f'; g.fillRect(x - 1, 0, 2, H); }
     }
+    place() { const x = (this.on.transport.heard - this.left) * this.pps; this.line.hidden = !(x >= 0 && x <= this.song.clientWidth); this.line.style.transform = `translateX(${x - 1}px)`; }
     frame() {
-      const {view, on} = this, {transport} = on;
+      const {view, on} = this, {transport, project} = on;
       if (!this.group) return;
       const {heard} = transport;
       if (transport.playing && !view.drag && performance.now() - (view.held ?? -1e4) > 4000) { const k = this.at(heard); if (k && k !== view.clip) { view.take(this.group, k); this.sync(); } }
-      if (this.dirty || heard !== this.last) { this.dirty = false; this.last = heard; this.drawSong(); }
+      if (heard !== this.last) { // the song itself is drawn again only where it scrolls
+        this.last = heard;
+        const x = (heard - this.left) * this.pps, W = this.song.clientWidth;
+        if (transport.playing && performance.now() - (this.held ?? -1e4) > 4000 && (x < 0 || x > W * .92) && this.left + W / this.pps < project.end) this.dirty = true;
+        this.place();
+      }
+      if (this.dirty) { this.dirty = false; this.drawSong(); this.place(); }
       this.head.meter();
       for (const r of this.rows) r.meter();
       view.frame();

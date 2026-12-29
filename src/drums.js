@@ -360,6 +360,7 @@
       if (!d?.pads) return;
       const had = new Map(this.pads.map(p => [p.id, p]));
       this.preset = d.preset;
+      if (Number.isFinite(d.params?.swing)) this.params.swing = d.params.swing; // the notes were moved by it, so it goes with them
       this.setPads(d.pads.map(x => {
         const p = had.get(x.id);
         if (!p) return make(x);

@@ -613,6 +613,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
         s.wake = () => this.wake();
         s.host = this;
         if (C.presets[0]) s.loadPreset(C.presets[0]); else s.apply();
+        s.setStrips?.();
       }
       this.source.output.connect(this.input);
       this.branch();

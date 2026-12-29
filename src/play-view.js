@@ -25,18 +25,25 @@
     open(id, what) { Play.view?.open(id, what); }
   };
 
+  /* The name of a track: a click selects it, a double-click edits it. */
+  Play.name = (s, on) => {
+    const el = DAW.nameField('slim-name', s.type === 'drum' ? 'Drum name' : 'Track name', () => s.name, v => on.edit(() => { s.name = v; }));
+    el.addEventListener('click', () => { if (el.readOnly) on.select(s); });
+    return el;
+  };
   /* A track as a slim row: its color, name, mute, solo and level. `more` goes between the name and the buttons. */
-  Play.row = (s, on, {name = s.name, more = [], className = ''} = {}) => {
+  Play.row = (s, on, {more = [], className = ''} = {}) => {
     const flip = (key, text, label) => h('button', {type: 'button', className: key, 'aria-label': label, onclick: () => { s.setStrip({[key]: !s.strip[key]}); on.changed(); }}, text);
     const r = {strip: s, mute: flip('mute', 'M', 'Mute'), solo: flip('solo', 'S', 'Solo'), level: h('i')};
-    r.name = h('button', {type: 'button', className: 'slim-name', onclick: () => on.select(s)}, name);
+    r.name = Play.name(s, on);
     r.el = h('div', {className: `slim-row ${className}`}, h('i', {className: 'dab'}), r.name, ...more, r.mute, r.solo, h('span', {className: 'slim-level', ariaHidden: 'true'}, r.level));
     r.el.addEventListener('contextmenu', e => on.menu(s, e, r));
     r.sync = now => {
       const {mute, solo} = s.strip;
       r.el.firstChild.style.background = DAW.paint(s);
       r.el.classList.toggle('on', s === now); r.el.classList.toggle('silent', !s.audible);
-      r.name.setAttribute('aria-pressed', s === now);
+      if (s === now) r.el.setAttribute('aria-current', 'true'); else r.el.removeAttribute('aria-current');
+      r.name.sync();
       r.mute.setAttribute('aria-pressed', mute); r.solo.setAttribute('aria-pressed', solo);
     };
     const buf = new Float32Array(1024);
@@ -47,7 +54,7 @@
       for (const x of buf) m = Math.max(m, Math.abs(x));
       peak = Math.max(m, peak * .9);
       const v = Math.round(clamp((20 * Math.log10(peak + 1e-5) + 48) / 48, 0, 1) * 40);
-      if (v !== shown) { shown = v; r.level.style.height = v * 2.5 + '%'; }
+      if (v !== shown) { shown = v; r.level.style.transform = `scaleY(${v / 40})`; }
     };
     return r;
   };

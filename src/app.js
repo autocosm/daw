@@ -902,7 +902,7 @@
 
   /* Kits somebody has saved are listed on every drum machine, in every project. */
   DAW.kits = new DAW.Kits(project.pool);
-  DAW.kits.onchange = () => { if (drums.channel?.kit.length) { drums.draw(); if (drums.panel.isConnected) drums.drawSide(); } };
+  DAW.kits.onchange = () => { if (drums.channel?.kit.length) { play.sync(); if (drums.panel.isConnected) drums.drawSide(); } };
   const kitName = () => $('kit-name').value.trim(), builtIn = name => DAW.types.drums.kits.some(k => k.toLowerCase() === name.toLowerCase());
   function kitNote() {
     const name = kitName(), had = DAW.kits.find(name), taken = builtIn(name);
@@ -927,7 +927,7 @@
     if (!kept) { $('kit-note').textContent = 'This browser window keeps no files, so the kit could not be saved. It stays in this project.'; $('kit-go').disabled = false; return; }
     s.preset = name;
     $('kit').close();
-    drums.draw(); drums.drawSide(); save(); say(`Saved ${name}. It is under Yours in the list of kits.`);
+    play.sync(); if (drums.panel.isConnected) drums.drawSide(); save(); say(`Saved ${name}. It is under Yours in the list of kits.`);
   });
 
   const ABOUT = {

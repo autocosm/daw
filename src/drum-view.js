@@ -57,8 +57,9 @@
       }
     }
     get source() { return this.channel.sources.drums; }
-    /* Takes a group, and the block `clip` of its notes, or null when it has none. */
+    /* Takes a group, and the block `clip` of its notes. A group with none gets a draft, which comes into the song with its first hit. */
     take(channel, clip) {
+      clip ??= this.sketch(channel);
       if (channel !== this.channel || clip?.id !== this.clip?.id) this.page = 0;
       this.channel = channel; this.clip = clip;
       this.source.onfile = () => { if (this.panel.isConnected && this.channel === channel) this.drawSide(); };
@@ -69,6 +70,16 @@
       this.drum = drum;
       this.drawSide();
     }
+
+    get draft() { return !this.channel.clips.includes(this.clip); }
+    sketch(channel) {
+      const start = this.project.meter.where(this.transport.heard).start, had = this.sketched;
+      if (had?.channel === channel && (this.drag || had.clip.start === start)) return had.clip;
+      this.sketched = {channel, clip: this.fresh(channel, start)};
+      return this.sketched.clip;
+    }
+    /* Puts the draft into the song. Call within an edit. */
+    land() { if (this.draft) { this.channel.clips.push(this.clip); this.sketched = null; } }
 
     // ---------- patterns
     /* Every notes block of the group with the letter of its pattern, in order: [{clip, letter}]. A block that is called "Drums C" has the C, if it is still free. */
@@ -92,7 +103,7 @@
     /* The other blocks with the same pattern as the one on show. */
     get twins() { const {letter} = this; return this.patterns.filter(x => x.letter === letter && x.clip !== this.clip).map(x => x.clip); }
     /* Changes the steps, here and in the twins. */
-    edit(fn) { const twins = this.alone ? [] : this.twins; this.on.edit(() => { fn(); this.spread(twins); }); }
+    edit(fn) { const twins = this.alone ? [] : this.twins; this.on.edit(() => { this.land(); fn(); this.spread(twins); }); }
     spread(twins) {
       const {clip} = this, mine = clip.notes.filter(n => n.t >= clip.offset - 1e-6 && n.t < clip.offset + clip.length - 1e-6);
       for (const k of twins) k.notes = [...k.notes.filter(n => n.t < k.offset - 1e-6 || n.t >= k.offset + k.length - 1e-6), ...mine.map(n => ({...structuredClone(n), t: n.t - clip.offset + k.offset}))].sort((a, b) => a.t - b.t);
@@ -156,13 +167,15 @@
     }
     /* A new empty pattern of two bars: at the playhead, or after the last block if there is one already. Returns its block. */
     create() {
-      const {meter} = this.project, {clips} = this.channel, bar = meter.where(this.transport.heard).start, after = t => meter.barAfter(meter.barAfter(t + .001) + .001);
+      const {meter} = this.project, {clips} = this.channel, bar = meter.where(this.transport.heard).start, after = t => this.twoBars(t);
       const taken = clips.some(k => k.start < after(bar) - .001 && k.start + k.length > bar + .001), last = Math.max(0, ...clips.map(k => k.start + k.length)), at = meter.where(last + .001).start;
       const start = !taken ? bar : last - at < .002 ? at : meter.barAfter(last);
-      const clip = {id: DAW.uid(), kind: 'notes', name: this.channel.name, start, offset: 0, length: after(start) - start, notes: []};
+      const clip = this.fresh(this.channel, start);
       this.on.edit(() => { clips.push(clip); });
       return clip;
     }
+    twoBars(t) { const {meter} = this.project; return meter.barAfter(meter.barAfter(t + .001) + .001); }
+    fresh(channel, start) { return {id: DAW.uid(), kind: 'notes', name: channel.name, start, offset: 0, length: this.twoBars(start) - start, notes: []}; }
     /* Makes the block twice as long, and plays it again in the new half. */
     doubleUp() {
       const {clip} = this, {offset, length} = clip, next = this.channel.clips.some(k => k !== clip && k.start >= clip.start + length - .001 && k.start < clip.start + 2 * length - .001);
@@ -231,7 +244,7 @@
       const s = this.source, {clip} = this, {from, to, bars, pages} = this.shown = this.view, {meter} = this.project;
       this.steps.value = this.grid;
       this.swing.value = s.get('swing'); this.swung.textContent = `${Math.round(s.get('swing') * 100)}%`;
-      this.swing.disabled = !clip;
+      this.swing.disabled = this.draft;
       const bar = i => bars.findLastIndex(b => b <= i), first = clip ? meter.where(clip.start + 1e-4).bar + 1 : 1;
       this.pages.replaceChildren(...pages.length < 2 ? [] : pages.map((p, i) => { const a = first + bar(p), b = first + bar((pages[i + 1] ?? this.count) - 1); return h('button', {type: 'button', 'aria-pressed': i === this.page, 'aria-label': a === b ? `Bar ${a}` : `Bars ${a} to ${b}`, onclick: () => { this.page = i; this.held = performance.now(); this.draw(); }}, a === b ? `${a}` : `${a}–${b}`); }));
       const hits = new Map();
@@ -288,7 +301,7 @@
     /* The controls for that: {out, taps: [{el, knob}], add}. */
     ways(p) {
       const {project, on} = this, s = this.source, {buses} = project;
-      const out = h('select', {className: 'out-to', 'aria-label': `${p.name} plays into`, onchange: () => { const to = out.value; out.blur(); if (to === NEW) { out.value = p.out; on.bus(p); } else this.route(p, to); }},
+      const out = h('select', {'aria-label': `${p.name} plays into`, onchange: () => { const to = out.value; out.blur(); if (to === NEW) { out.value = p.out; on.bus(p); } else this.route(p, to); }},
         [['', this.channel.name], ...buses.map(b => [b.id, b.name]), [NEW, 'New bus…']].map(([value, text]) => h('option', {value}, text)));
       out.value = p.out;
       const add = h('select', {className: 'add', 'aria-label': `Add a send to ${p.name}`, onchange: () => { const {value} = add; add.value = ''; add.blur(); on.send(p, value); }});
@@ -346,7 +359,7 @@
       this.drag = {r, i, p, y: e.clientY, x: e.clientX, wipe, brush, vel: Math.max(0, ...had.map(n => n.vel)) || 100, mode: '', seen: new Set([i])};
       this.pick(r);
       this.drag.twins = this.alone ? [] : this.twins;
-      this.project.mark();
+      this.project.mark(); this.land();
       if (wipe) return;
       if (brush) this.roll(p, i, i, brush, this.swell, this.drag.vel); else this.put(p, i, true);
       this.remark(r, i); this.sample(p, i);
@@ -455,7 +468,7 @@
       const s = this.source, {on} = this, C = s.constructor, knob = DAW.knob({...C.schema.find(p => p.id === 'level'), group: 'Drums'}, () => s.get('level'), v => { s.set('level', v); on.save(); });
       this.moving = [knob];
       const chips = s.pads.map(p => { const d = s.strip(p), b = h('button', {type: 'button', onclick: () => { on.select(d); on.hit(p.note); }}, h('i'), p.name); b.firstChild.style.background = DAW.paint(d); return b; });
-      return [group('Kit', h('div', {className: 'row'}, this.kits()), h('div', {className: 'row'}, h('button', {type: 'button', className: 'main', onclick: () => DAW.Play.open('drums', this.clip ?? undefined)}, 'Open in Play'))),
+      return [group('Kit', h('div', {className: 'row'}, this.kits()), h('div', {className: 'row'}, h('button', {type: 'button', className: 'main', hidden: !!DAW.play?.on && DAW.play.now === 'drums', onclick: () => DAW.Play.open('drums', this.clip ?? undefined)}, 'Open in Play'))),
         group('All drums', h('div', {className: 'knobs'}, knob)), Object.assign(group(`${s.pads.length} drums`, h('div', {className: 'drum-chips'}, chips, h('button', {type: 'button', className: 'plus', onclick: () => this.addDrum()}, DAW.icon('add'), 'Add a drum'))), {className: 'group many'})];
     }
     /* One drum: what it plays, its knobs, its effects, and where it goes. */
