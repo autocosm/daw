@@ -244,6 +244,8 @@ select{font:inherit;color:var(--on);height:29px;padding:0 7px;border:1.5px solid
 #effects .band:focus-visible{outline-color:#fff;outline-offset:4px}
 .bypassed .band{filter:grayscale(1)}
 .band.apart,.chip.apart{opacity:.32}
+.solo-mark{position:absolute;z-index:2;width:18px;height:18px;min-height:0;margin:-9px 0 0 -9px;padding:0;border-radius:5px;border:1.5px solid #ffffffb0;background:#1c1a26e0;color:#fff;font-size:11px;font-weight:700;line-height:1;cursor:pointer;touch-action:none}
+.plot.soloing .band:not(.dot,.picked){opacity:.4}.solo-mark:hover{border-color:#fff}.solo-mark[aria-pressed=true]{background:#ffd84d;border-color:#ffd84d;color:#17161c}.solo-mark[hidden]{display:none}#effects .solo-mark:focus-visible{outline-color:#fff}
 [data-place]::after{content:attr(data-place);position:absolute;right:-7px;top:-8px;min-width:13px;padding:0 2px;border-radius:5px;background:#fff;color:#17161c;font-size:10px;font-weight:700;line-height:13px;box-shadow:0 0 0 1px #17161c}
 .chip{position:relative}.chip[data-place]::after{right:-2px;top:-6px}
 .side .place{flex:0 0 76px}.side .knobs.five{grid-template-columns:repeat(5,minmax(0,1fr));gap:0}.side .knobs.five .knob{white-space:nowrap;font-size:11px}.side .knobs.many{grid-template-columns:repeat(5,1fr)}
@@ -488,3 +490,5 @@ body:is([data-type=synth],[data-type=additive]) .top .icons button{padding:0 2px
 .multi .tools .find{min-height:26px;min-width:104px;padding:2px 9px;font-size:13px}.multi .tools .find[aria-pressed=true]{background:var(--on);color:var(--off)}.multi [inert]{opacity:.4}.multi .band.off{opacity:.6}
 .wide-knobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 0}.wide .band.across{cursor:ew-resize}.wide .side .row{flex-wrap:wrap}.wide .side .row .toggle{flex:1 1 auto}.wide .plot-tools.scopes .choice>span,.plot-tools[hidden]{display:none}.wide .tools .find{min-width:122px}
 @media(max-height:790px) and (min-width:1001px){.wide-knobs{grid-template-columns:repeat(5,minmax(0,1fr))}.wide-knobs:not(:has(>:last-child[hidden])){grid-template-columns:repeat(6,minmax(0,1fr))}.multi .wide-knobs .knob{white-space:normal;line-height:1.15}}
+/* the noise gate: ten knobs in two rows, the lines in its picture have a handle at the end */
+.gate .multi-knobs .knob:nth-child(8){border-left:0}.gate .multi-knobs .knob[hidden]{display:none}.gate .side .row .choice{flex:1 1 auto}.gate .side .row .choice>div,.gate .side .row .choice button{flex:1 1 auto}.gate .side .row>.toggle{flex:1 1 auto}.gate .band.dot.cap{width:22px;height:12px;margin:-6px 0 0 -11px}

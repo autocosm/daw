@@ -15,7 +15,7 @@
 
   DAW.effectViews.multiband = (effect, host) => {
     const C = effect.constructor, p = () => effect.params, schema = id => C.schema.find(s => s.id === id), label = DAW.pictureLabel, there = () => C.has(p());
-    let pick = there()[0] ?? 1, alt = false, finding = null, listening = false;
+    let pick = there()[0] ?? 1, alt = false, finding = null, listening = '';
     const done = () => { host.changed(); sync(); };
     const put = (changes, key) => { host.touch(key); effect.change(changes); done(); };
     const mine = id => id + pick;
@@ -78,12 +78,14 @@
     function remove(n) {
       const all = byPlace(), i = all.indexOf(n);
       if (i < 0) return;
-      if (effect.listening === n) listen(false);
+      if (effect.listening === n) listen('');
       pick = all[i + 1] ?? all[i - 1] ?? 1;
       put({['on' + n]: 'none'}, 'remove' + performance.now());
     }
-    function choose(n) { if (n === pick) return; pick = n; if (listening) effect.listen(n); sync(); }
-    function listen(on) { listening = on; effect.listen(on ? pick : 0); sync(); }
+    function choose(n) { if (n === pick) return; pick = n; if (listening) effect.listen(n, listening === 'key'); sync(); }
+    /* 'band' plays the picked band alone, 'key' what it reacts to, '' everything. */
+    function listen(what) { listening = what; effect.listen(what ? pick : 0, what === 'key'); sync(); }
+    const own_ = () => p()[mine('hears')] === 'band'; // then both are the same
 
     // ---------- the points
     const middle = n => { const [low, high] = ends(n); return (xOf(low) + xOf(high)) / 2; };
@@ -112,12 +114,14 @@
 
     // ---------- pieces
     const canvas = h('canvas', {role: 'img', 'aria-label': 'The bands by frequency with their gain, and the rule of the picked band by level'}), plot = h('div', {className: 'plot'}, canvas);
-    const range = DAW.choice({id: 'range', label: 'Range', group: 'Picture', options: [[6, '±6'], [12, '±12'], [24, '±24']]}, () => view.range, v => { view.range = v; marks.place(); });
+    const range = DAW.choice({id: 'range', label: 'Range', group: 'Picture', options: [[6, '±6'], [12, '±12'], [24, '±24']]}, () => view.range, v => { view.range = v; marks.place(); solo.place(); });
     const tools = h('div', {className: 'plot-tools'}, h('span', {}), range); tools.style.right = `calc(${(1 - F) * 100}% + 6px)`;
     plot.append(tools);
     const marks = DAW.points(effect, host, plot, done, list), nodes = [...plot.querySelectorAll('.band')];
     list.forEach((t, i) => { if (t.cap) nodes[i].classList.add('cap'); else if (t.n && !t.ring) { nodes[i].classList.remove('dot'); nodes[i].append(h('b', {}, String(t.n))); } });
     for (const n of ['pointerdown', 'pointermove', 'keydown', 'keyup']) plot.addEventListener(n, e => { alt = e.altKey; }, true);
+    const solo = DAW.soloMark(plot, {at: () => some() ? nodes[list.findIndex(t => t.n === pick && !t.cap && !t.ring)] : null, others: () => nodes, on: () => listening === 'band', set: on => listen(on ? 'band' : ''), name: () => `band ${pick}`,
+      slide: (dx, key) => put(shift(pick, fOf(middle(pick) + dx / plot.clientWidth / F) / fOf(middle(pick))), key)});
     plot.addEventListener('focusin', e => { const t = list[nodes.indexOf(e.target)]; if (t?.n) choose(t.n); });
     const at = e => { const r = plot.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
     plot.addEventListener('pointerdown', e => { const [x, y] = at(e); if (e.button || e.target !== plot && e.target !== canvas || x > F || y > BASE) return; const f = fOf(x / F), n = there().find(n => f >= ends(n)[0] && f <= ends(n)[1]); if (n) choose(n); });
@@ -131,7 +135,7 @@
     }, {passive: false});
 
     const chips = C.BANDS.map(n => { const c = h('button', {type: 'button', className: 'chip', onclick: () => there().includes(n) ? choose(n) : spare()}, h('b', {}, String(n))); c.style.setProperty('--hue', HUES[n - 1]); return c; });
-    const preset = DAW.presetChoice(effect, host, () => { pick = there()[0] ?? 1; if (listening) listen(false); sync(); });
+    const preset = DAW.presetChoice(effect, host, () => { pick = there()[0] ?? 1; if (listening) listen(''); sync(); });
     const key = DAW.keyChoice(effect, host, ...C.reacts, () => { if (effect.key && some() && p()[mine('hears')] !== 'track') put({[mine('hears')]: 'track', [mine('from')]: ends(pick)[0], [mine('to')]: ends(pick)[1]}, 'key' + performance.now()); else sync(); }); // so that choosing a track is heard
     const phase = DAW.choice({id: 'phase', label: 'Phase', group: 'Multiband', options: [['natural', 'Natural'], ['linear', 'Linear']]}, () => effect.linear ? 'linear' : 'natural', v => { if ((v === 'linear') !== !!effect.linear) put({phase: v === 'linear' ? quality.value || 'medium' : 'natural'}, 'phase'); });
     const ms = v => Math.round(DAW.Fir.taps(v, effect.ctx.sampleRate) / 2 / effect.ctx.sampleRate * 1000);
@@ -143,7 +147,7 @@
     const mode = DAW.choice({id: 'mode', label: 'Mode', group: 'Band', options: [['compress', 'Compress'], ['expand', 'Expand']]}, () => p()[mine('mode')], v => put({[mine('mode')]: v}, 'mode' + performance.now()));
     const way = DAW.choice({id: 'way', label: 'Direction', group: 'Band', options: [['down', 'Down'], ['up', 'Up']]}, () => p()[mine('range')] > 0 ? 'up' : 'down', v => { const R = p()[mine('range')]; if ((v === 'up') !== R > 0) put({[mine('range')]: R ? -R : v === 'up' ? 6 : -6}, 'way' + performance.now()); });
     const power = h('button', {type: 'button', className: 'toggle', onclick: () => put({[mine('on')]: p()[mine('on')] === 'on' ? 'off' : 'on'}, 'on' + performance.now())}, 'On');
-    const hear = h('button', {type: 'button', className: 'toggle', onclick: () => listen(!listening)}, 'Listen'), away = h('button', {type: 'button', className: 'toggle', onclick: () => remove(pick)}, 'Remove');
+    const hear = h('button', {type: 'button', className: 'toggle', onclick: () => listen(listening && (own_() || listening === 'key') ? '' : own_() ? 'band' : 'key')}, 'Listen'), away = h('button', {type: 'button', className: 'toggle', onclick: () => remove(pick)}, 'Remove');
     const TEXT = {steep: {12: 'Slope 12 dB', 24: 'Slope 24 dB', 48: 'Slope 48 dB'}, sense: {peak: 'Peaks', average: 'Average'}, hears: {band: 'Own band', range: 'A range', track: 'Other track'}, place: {}};
     const menu = id => { const s = schema(id + 1), el = h('select', {'aria-label': s.label.replace('Band 1 ', 'Band '), onchange: () => {
       el.blur(); const v = s.options.find(o => String(o[0]) === el.value)[0], more = id === 'hears' && v !== 'band' && p()[mine('hears')] === 'band' ? {[mine('from')]: ends(pick)[0], [mine('to')]: ends(pick)[1]} : {};
@@ -199,13 +203,13 @@
     function sync() {
       if (!there().includes(pick) && there().length) pick = there()[0];
       const is = some(), sources = {band: ends(pick)};
-      marks.place();
+      marks.place(); solo.place();
       for (const c of [preset, key, phase, mode, way, ...own, ...all, ...Object.values(menus)]) c.sync();
       quality.hidden = !effect.linear; if (effect.linear) quality.value = effect.linear;
       menus.steep.hidden = !effect.linear && p()[mine('hears')] === 'band' && sources.band[0] <= LOW && sources.band[1] >= HIGH;
       const on = p()[mine('on')] === 'on';
       power.textContent = on ? 'On' : 'Off'; power.setAttribute('aria-pressed', on); power.setAttribute('aria-label', `Band ${pick} is ${on ? 'on' : 'off'}`);
-      hear.setAttribute('aria-pressed', listening); hear.setAttribute('aria-label', `Listen to band ${pick}`); away.setAttribute('aria-label', `Remove band ${pick}`);
+      hear.setAttribute('aria-pressed', listening === (own_() ? 'band' : 'key')); hear.setAttribute('aria-label', own_() ? `Listen to band ${pick}` : `Listen to what band ${pick} reacts to`); away.setAttribute('aria-label', `Remove band ${pick}`);
       for (const x of [mode, way, ...Object.values(menus), power, hear, away, ...own]) x.toggleAttribute('inert', !is);
       chips.forEach((c, i) => { const n = i + 1, has = there().includes(n); c.firstChild.textContent = has ? n : '+'; c.classList.toggle('off', !has || p()['on' + n] !== 'on'); c.classList.toggle('empty', !has); c.classList.toggle('picked', is && n === pick); c.setAttribute('aria-pressed', is && n === pick); c.setAttribute('aria-label', has ? `Band ${n}` : 'Add a band'); });
       list.forEach((t, i) => { if (t.n) { nodes[i].classList.toggle('off', p()['on' + t.n] === 'off'); nodes[i].classList.toggle('picked', t.n === pick && !t.ring && !t.cap); } });
@@ -218,7 +222,7 @@
       if (finding) listenIn();
       const k = devicePixelRatio, W = plot.clientWidth, H = plot.clientHeight;
       if (!W || !H) return;
-      if (canvas.width !== Math.round(W * k) || canvas.height !== Math.round(H * k)) { canvas.width = Math.round(W * k); canvas.height = Math.round(H * k); }
+      if (canvas.width !== Math.round(W * k) || canvas.height !== Math.round(H * k)) { canvas.width = Math.round(W * k); canvas.height = Math.round(H * k); solo.place(); }
       const g = canvas.getContext('2d'), w = Math.round(W * F), base = Math.round(BASE * H), bands = there(), P = p(), bright = effect.on ? 1 : .35;
       g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H);
       const now = [0], still = [0], far = [0];

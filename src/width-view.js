@@ -77,6 +77,8 @@
     plot.append(tools);
     const marks = DAW.points(effect, host, plot, done, list), nodes = [...plot.querySelectorAll('.band')];
     list.forEach((t, i) => { if (t.cap) nodes[i].classList.add('cap'); else if (t.n && !t.ring) { nodes[i].classList.remove('dot'); nodes[i].append(h('b', {}, String(t.n))); } if (t.border || t.name === 'Mono below') nodes[i].classList.add('across'); });
+    const solo = DAW.soloMark(plot, {at: () => nodes[list.findIndex(t => t.n === pick && !t.cap && !t.ring)], others: () => nodes, on: () => !!effect.listening, set: on => { effect.listen(on ? pick : 0); sync(); }, name: () => `band ${pick}`, first: 'left',
+      slide: (dx, key) => put(shift(pick, middle(pick) + dx / plot.clientWidth / F), key)});
     plot.addEventListener('focusin', e => { const t = list[nodes.indexOf(e.target)]; if (t?.n) choose(t.n); });
     const at = e => { const r = plot.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
     plot.addEventListener('pointerdown', e => { const [x, y] = at(e); if (e.button || e.target !== plot && e.target !== canvas || x > F || y > BASE) return; const f = fOf(x / F); choose(C.has(p()).find(n => f <= ends(n)[1]) ?? count()); });
@@ -145,7 +147,7 @@
     function sync() {
       const all_ = count(), on = p()[mine('on')] !== 'off';
       if (pick > all_) { pick = all_; if (effect.listening) effect.listen(pick); }
-      marks.place();
+      marks.place(); solo.place();
       for (const c of [preset, style, ...own, ...all]) c.sync();
       all[2].hidden = p().style !== 'delay';
       power.textContent = on ? 'On' : 'Off'; power.setAttribute('aria-pressed', on); power.setAttribute('aria-label', `Band ${pick} is ${on ? 'on' : 'off'}`);
@@ -285,10 +287,10 @@
       const k = devicePixelRatio, W = plot.clientWidth, H = plot.clientHeight, now = performance.now();
       if (!W || !H) return;
       const share = W < 420 ? 1 : SHARE;
-      if (share !== F) { F = share; tools.hidden = F === 1; marks.place(); }
+      if (share !== F) { F = share; tools.hidden = F === 1; marks.place(); solo.place(); }
       measure(now);
       if (finding) listenIn(now);
-      if (canvas.width !== Math.round(W * k) || canvas.height !== Math.round(H * k)) { canvas.width = Math.round(W * k); canvas.height = Math.round(H * k); }
+      if (canvas.width !== Math.round(W * k) || canvas.height !== Math.round(H * k)) { canvas.width = Math.round(W * k); canvas.height = Math.round(H * k); solo.place(); }
       const g = canvas.getContext('2d'), w = Math.round(W * F), bright = effect.on ? 1 : .35;
       g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H);
       g.globalAlpha = bright;

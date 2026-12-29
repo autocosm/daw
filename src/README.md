@@ -17,6 +17,7 @@ Paths are from the top of the repository.
 - `src/effects.js`: the effect contract, level detection and the EQ's sound; `src/eq-view.js`: the EQ's editor
 - `src/compressor.js`, `src/reverb.js`, `src/saturation.js`: the other effects; `src/fx-views.js`: their editors
 - `src/multiband.js`, `src/multiband-view.js`: the multiband compressor and its picture
+- `src/gate.js`, `src/gate-view.js`: the Noise Gate and its picture
 - `src/distortion.js`, `src/distortion-view.js`: Distortion and its picture
 - `src/graphic.js`, `src/gain.js`: Graphic EQ and Gain Stage; `src/graphic-view.js`, `src/gain-view.js`: their pictures
 - `src/modulation.js`: phaser, flanger and chorus; `src/modulation-view.js`: their pictures, with points to drag

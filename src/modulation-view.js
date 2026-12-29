@@ -74,7 +74,57 @@
     };
   }
 
-  Object.assign(DAW, {points, pictureLabel: label, picturePad: (...a) => pad(...a), pictureScale: {xOf, fOf, SPAN}, pictureSpectrum: (...a) => spectrum(...a), PAD: .27});
+  /* The S beside the picked node of a band, which plays that band alone. A click keeps it on until the next click. Held down, it plays only that long,
+     and moving it sideways meanwhile moves the band. `at()` is the node, or null; `others()` are the nodes it keeps clear of;
+     `on()`, `set(on)` and `name()` are what it does; `slide(dx, key)` moves the band by so many pixels, if it can be moved; `first` is the side it goes to if there is room. */
+  const HOLD = 350; // milliseconds
+  function soloMark(plot, {at, others, on, set, name, slide, first = 'right'}) {
+    const el = h('button', {type: 'button', className: 'solo-mark'}, 'S');
+    plot.append(el);
+    let d = null, side = '';
+    for (const n of ['dblclick', 'wheel']) el.addEventListener(n, e => { if (n === 'dblclick') { e.preventDefault(); e.stopPropagation(); } });
+    el.addEventListener('pointerdown', e => {
+      if (e.button) return;
+      e.preventDefault(); e.stopPropagation();
+      el.focus({preventScroll: true}); el.setPointerCapture(e.pointerId);
+      d = {x: e.clientX, since: performance.now(), key: 'slide' + performance.now(), was: on(), moved: false};
+      if (!d.was) { set(true); place(); }
+    });
+    el.addEventListener('pointermove', e => {
+      if (!d) return;
+      e.stopPropagation();
+      const dx = e.clientX - d.x;
+      if (!slide || !d.moved && Math.abs(dx) < 4) return;
+      d.moved = true; d.x = e.clientX;
+      slide(dx * (e.shiftKey ? .15 : 1), d.key); place();
+    });
+    const end = e => {
+      if (!d) return;
+      const was = d; d = null;
+      e.stopPropagation();
+      if (e.type === 'pointercancel' || (was.was ? !was.moved : was.moved || performance.now() - was.since > HOLD)) set(false);
+      place();
+    };
+    for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, end);
+    el.addEventListener('click', e => { e.stopPropagation(); if (!e.detail) { set(!on()); place(); } }); // from the keyboard
+    /* At the node's side, or wherever there is room around it. */
+    function place() {
+      const node = at(), W = plot.clientWidth, H = plot.clientHeight;
+      el.hidden = !node || node.hidden || !W;
+      plot.classList.toggle('soloing', on());
+      if (el.hidden) return;
+      const spot = n => [n.offsetLeft + n.offsetWidth / 2 + (parseFloat(n.style.translate) || 0), n.offsetTop + n.offsetHeight / 2], [x, y] = spot(node), far = node.offsetWidth / 2 + 14;
+      const taken = others().filter(n => n !== node && !n.hidden).map(n => [...spot(n), n.offsetWidth / 2 + 9, n.offsetHeight / 2 + 9]);
+      const spots = {right: [far, 0], left: [-far, 0], up: [far * .75, -far * .85], upleft: [-far * .75, -far * .85], down: [far * .75, far * .85], downleft: [-far * .75, far * .85], above: [0, -far - 2]};
+      const fits = k => { const px = x + spots[k][0], py = y + spots[k][1]; return px > 10 && px < W - 10 && py > 10 && py < H - 10 && !taken.some(([a, b, w, t]) => Math.abs(a - px) < w && Math.abs(b - py) < t); };
+      if (!d && !(side && fits(side))) side = [first, ...Object.keys(spots)].find(fits) ?? (x > W / 2 ? 'left' : 'right');
+      el.style.left = clamp(x + spots[side || 'right'][0], 9, W - 9) + 'px'; el.style.top = clamp(y + spots[side || 'right'][1], 9, H - 9) + 'px';
+      el.setAttribute('aria-pressed', on()); el.setAttribute('aria-label', `Solo ${name()}`);
+    }
+    return {el, place};
+  }
+
+  Object.assign(DAW, {points, soloMark, pictureLabel: label, picturePad: (...a) => pad(...a), pictureScale: {xOf, fOf, SPAN}, pictureSpectrum: (...a) => spectrum(...a), PAD: .27});
 
   // ---------- the wave: speed across, and a second setting up
   const PAD = .27; // of the picture

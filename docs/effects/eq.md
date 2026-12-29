@@ -18,6 +18,8 @@ Raises and lowers parts of the sound. Eight bands on a graph, each of which can 
 
 In the graph, drag a band to move it, scroll or Alt-drag to change its width, and double-click an empty spot to put a free band there. **Field** shows the track by frequency and pan instead, with the same bands standing on end.
 
+An **S** appears beside the picked band. Click it to hear only that part of the sound, or hold it down and move sideways to sweep through it and find a ring or a hum.
+
 ## Settings of a band
 
 | Setting | Range | Starts at | What it does |
