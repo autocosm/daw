@@ -84,7 +84,7 @@
       return many;
     }
     /* What a strip costs when it plays itself, not a recording. */
-    own(s) { return STRIP + (s.source ? this.source(s) : 0) + s.effects.reduce((sum, e) => sum + this.effect(e), 0); }
+    own(s) { return STRIP + (s.source ? this.source(s) : 0) + [...s.effects, ...s.frozen ? [] : (s.kit ?? []).flatMap(d => d.effects)].reduce((sum, e) => sum + this.effect(e), 0); }
     /* What everything costs now: [{strip, cost, own, state}], the dearest first. `state` is 'live', 'print' or 'rest'. */
     list() {
       const {engine} = this, wanted = engine.wanted;

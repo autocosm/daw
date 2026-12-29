@@ -54,9 +54,13 @@
     }
 
     // ---------- what the sound of a track depends on
+    /* The effects whose work is in a channel's print: its own, and those on its drums. */
+    effects(c) { return [...c.effects, ...c.frozen ? [] : (c.kit ?? []).flatMap(d => d.effects)].filter(e => e.engaged); }
+    /* The channel that an effect listens to when it listens to `id`: for one of its drums as well. */
+    heard(id) { const s = this.engine.strip(id), c = s?.host ?? s; return c && this.engine.channels.includes(c) ? c : undefined; }
     /* Everything but its notes and clips. Channels its effects listen to are part of it. */
     recipe(c, seen = [c]) {
-      const {ctx} = this.engine, hears = c.effects.filter(e => e.engaged).flatMap(e => e.hears).map(id => this.engine.channels.find(x => x.id === id)).filter(x => x && !seen.includes(x));
+      const {ctx} = this.engine, hears = [...new Set(this.effects(c).flatMap(e => e.hears).map(id => this.heard(id)))].filter(x => x && !seen.includes(x));
       const lines = this.lines(c), {sources, effects} = this.project.steadied(c, {sources: {[c.type]: c.source?.toJSON()}, effects: c.effects.map(e => e.toJSON()), strip: {}}), own = sources[c.type];
       return JSON.stringify([SOUND, this.code, ctx.sampleRate, this.project.bpm, c.type, c.frozen ? 0 : own, c.type === 'audio' ? own.params.level : 1, !!c.wide, DAW.midiBank.current?.fileName ?? '',
         c.effects.map((e, i) => e.engaged ? effects[i] : e.latency), hears.map(x => [x.id, this.recipe(x, [...seen, x])]), ...lines.length ? [lines.map(l => l.id)] : []]);
@@ -69,7 +73,7 @@
     /* What moves between two times, as text. The wave of a phaser stands where all that came before has brought it. */
     moves(c, from, to) {
       return this.lines(c).map(({id, key, points}) => {
-        const e = id.startsWith('fx.') && c.effects.find(x => id.startsWith(`fx.${x.id}.`)), all = e?.constructor.pace?.includes(key);
+        const e = c.movable?.find(([, begin]) => id.startsWith(begin))?.[0], all = e?.constructor.pace?.includes(key);
         const a = all ? 0 : Math.max(0, points.findLastIndex(p => p[0] <= from)), z = points.findIndex(p => p[0] >= to);
         return id + JSON.stringify(points.slice(a, z < 0 ? undefined : z + 1).map(([t, v]) => [near(t), v]));
       }).join(' ');
@@ -88,11 +92,11 @@
       return most;
     }
     /* The channels whose sound goes into its print. */
-    cast(c) { const all = new Set([c]); for (const x of all) for (const e of x.effects) if (e.engaged) for (const id of e.hears) { const y = this.engine.channels.find(s => s.id === id); if (y) all.add(y); } return [...all]; }
+    cast(c) { const all = new Set([c]); for (const x of all) for (const e of this.effects(x)) for (const id of e.hears) { const y = this.heard(id); if (y) all.add(y); } return [...all]; }
     /* Whether one of its effects listens to a bus. It cannot be printed then: a bus plays all sorts of tracks. */
-    onBus(cast) { return cast.some(x => x.effects.some(e => e.engaged && e.hears.some(id => this.engine.bus(id)))); }
+    onBus(cast) { return cast.some(x => this.effects(x).some(e => e.hears.some(id => this.engine.bus(id)))); }
     /* How long before a part a render must start for the echoes to be right. */
-    lead(c) { return 1 + this.most(c, () => this.ring(c) + c.effects.reduce((sum, e) => sum + (e.engaged ? e.tail : 0), c.source?.tail ?? 0)); }
+    lead(c) { return 1 + this.most(c, () => this.ring(c) + c.effects.reduce((sum, e) => sum + (e.engaged ? e.tail : 0), c.source?.tail ?? 0) + Math.max(0, ...c.frozen ? [] : (c.kit ?? []).map(d => d.effects.reduce((sum, e) => sum + (e.engaged ? e.tail : 0), 0)))); }
     /* Seconds a note may sound on after its end, before any echoes. Rather too long than too short. */
     ring(c) {
       const {type, source: s} = c, {params: p} = s ?? {}, long = id => this.project.pool.get(id)?.buffer?.duration ?? 0;
@@ -157,6 +161,7 @@
       this.strained = this.strain(now);
       for (const c of this.known.keys()) if (!engine.channels.includes(c)) this.known.delete(c);
       if (transport.recording) busy.add(transport.recording.channel.id);
+      for (const x of engine.chains) for (const e of x.effects) for (const id of e.engaged ? e.hears : []) { const d = engine.strip(id); if (d?.host && d.host !== (x.host ?? x)) busy.add(d.host.id); } // in a print, no drum can be heard by itself
       for (const c of engine.channels) if (c.print && busy.has(c.id)) this.lift(c);
       this.verify();
       if (now - (this.chosen ?? 0) < .9) return; // the rest is not in such a hurry

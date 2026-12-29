@@ -6,6 +6,7 @@
      send.<bus>                                   how much of it goes to that bus
      snd.<type>.<setting>                         a sound source; snd.midi.<part>.<setting> for one of several instruments,
                                                   snd.drums.<drum>.<setting> for one drum, or .send.<bus>
+     snd.drums.<drum>.fx.<effect>.<setting>       an effect on one drum
      fx.<effect>.<setting>                        an effect; fx.<effect>.on switches it, and a band of an EQ is fx.<effect>.b<n>.<setting>
    Before its first point a lane has the first value, after the last one the last. In between it goes in a straight line, measured in
    how far the knob is turned. What has steps or names stays put until the next point. Two points at one time are a jump.
@@ -30,7 +31,14 @@
   // ---------- one setting
   const inBand = path => /^b(\d+)\.(.+)$/.exec(path);
   /* Where a setting is kept, as [object, key]. `x` is a chain, or one saved as data. Null if it does not exist there. */
+  /* The id of a lane for an effect on a single drum, as [what has the effect, the rest of the id, the drum]. Null for all others. */
+  const inDrum = (x, id) => {
+    const m = /^snd\.drums\.([^.]+)\.(fx\..+)$/.exec(id), s = m && x.sources?.drums, pad = find(s?.pads, m?.[1]);
+    return m && [{effects: (s?.strips ? s.strips.find(d => d.pad === pad) : pad)?.effects ?? []}, m[2], pad];
+  };
   const spot = (x, id) => {
+    const drum = inDrum(x, id);
+    if (drum) return spot(drum[0], drum[1]);
     const [kind, who, ...rest] = id.split('.'), last = rest.at(-1);
     if (kind === 'snd') {
       const s = x.sources?.[who];
@@ -55,10 +63,12 @@
   /* The two halves of a split EQ node share some settings, so those have one lane. */
   const SHARED = ['type', 'threshold', 'attack', 'release'];
   const twin = (x, id) => {
+    const drum = inDrum(x, id);
+    if (drum) return twin(drum[0], drum[1]);
     const [kind, who, band, key] = id.split('.'), i = kind === 'fx' && key ? +band.slice(1) : -1, e = i >= 0 && SHARED.includes(key) && find(x.effects, who);
     return e?.bands && i > 1 && i < 6 && e.bands[i + 6] && e.bands[i].place !== 'both' ? [e.bands[i + 6], key] : null;
   };
-  const single = (x, id) => { const m = /^(fx\.[^.]+\.b)(\d+)\.(\w+)$/.exec(id); return m && +m[2] > 7 && SHARED.includes(m[3]) ? `${m[1]}${m[2] - 6}.${m[3]}` : id; };
+  const single = (x, id) => { const m = /^((?:snd\.drums\.[^.]+\.)?fx\.[^.]+\.b)(\d+)\.(\w+)$/.exec(id); return m && +m[2] > 7 && SHARED.includes(m[3]) ? `${m[1]}${m[2] - 6}.${m[3]}` : id; };
   const write = (x, id, v) => {
     const at = spot(x, id);
     if (!at) return;
@@ -70,6 +80,8 @@
   /* What a setting is called and what it can be: like an entry of a schema, with `group`, `text` (its name where nothing says what it is part of)
      and `hold`, which says that it stays put between points. Null for what cannot move. */
   const spec = (x, id) => {
+    const drum = inDrum(x, id);
+    if (drum) { const p = drum[2] && spec(drum[0], drum[1]), group = p && `${drum[2].name}, ${p.group}`; return p && {...p, id, group, text: `${group}: ${p.label}`}; }
     const [kind, who, ...rest] = id.split('.'), last = rest.at(-1), out = (p, group, label = p?.label) => p && {...p, id, label, group, text: group === 'Mix' ? label : `${group}: ${label}`, hold: !!(p.options || p.names || p.step)};
     if (kind === 'snd') {
       const C = DAW.types[who], s = x.sources?.[who], movable = p => p && (p.options || Number.isFinite(p.min)) && (!p.hidden || p.late), name = C?.label;
@@ -130,7 +142,7 @@
   };
 
   /* A lane of an effect whose settings had other names in an older version, see `renamed` in width.js. */
-  const renamed = (x, l) => { const [kind, who, id] = String(l?.id).split('.'), to = kind === 'fx' && x.effects?.find(e => e.id === who)?.constructor.renamed?.[id]; return to ? {...l, id: `fx.${who}.${to}`} : l; };
+  const renamed = (x, l) => { const drum = inDrum(x, String(l?.id)); if (drum) return {...l, id: l.id.slice(0, -drum[1].length) + renamed(drum[0], {id: drum[1]}).id}; const [kind, who, id] = String(l?.id).split('.'), to = kind === 'fx' && x.effects?.find(e => e.id === who)?.constructor.renamed?.[id]; return to ? {...l, id: `fx.${who}.${to}`} : l; };
   const Lanes = DAW.Lanes = {
     spot, spec, at, posOf, valueAt, write, twin,
     /* Sends one setting to the sound. */
@@ -184,34 +196,36 @@
       const groups = [], add = (group, ids) => { const items = ids.map(id => spec(x, id)).filter(Boolean); if (items.length) groups.push({group: group ?? items[0].group, items}); };
       const shown = (schema, params) => schema.filter(p => !p.when || p.when(params)).map(p => p.id);
       const {stereo, split} = x.strip, s = x.source;
+      const effect = (e, begin = '') => {
+        const keys = e.bands ? ['gain', ...e.bands.flatMap((b, i) => !e.exists(i) ? [] : ['on', 'freq', ...e.constructor.hasGain(b) ? ['gain'] : [], 'q', ...e.constructor.isCut(b) ? ['slope'] : b.key ? ['duck', ...i < 8 ? ['threshold', 'attack', 'release'] : []] : []].map(k => `b${i}.${k}`))] : e.constructor.schema.filter(p => p.id === 'level1' || !/^(level|pan)\d+$/.test(p.id) || p.id.match(/\d+$/)[0] <= e.params.steps).filter(p => (!p.when || p.when(e.params)) && (!p.hidden || (e.uses ? e.uses(p.id) : e.params.mode === 'steps'))).map(p => p.id);
+        add(null, ['on', ...keys].map(k => `${begin}fx.${e.id}.${k}`));
+      };
       add('Mix', ['volume', ...x === x.engine.main ? [] : stereo ? ['left', 'right', ...split ? ['trimL', 'trimR'] : []] : ['pan'], ...x.sends.map(s => 'send.' + s.to)]);
       if (s && x.type === 'midi') for (const p of s.parts) add(null, shown(s.constructor.schema, p.params).map(k => `snd.midi.${p.id}.${k}`));
       else if (s && x.type === 'drums') {
         add('Drums', ['snd.drums.level']);
         const K = DAW.drumKnobs;
-        for (const p of s.pads) add(p.name, [...K.pad.map(k => k.id), ...p.kind === 'file' ? K.span.map(k => 'file.' + k.id) : p.kind === 'synth' ? [...K.drop.map(k => 'synth.' + k.id), ...shown(DAW.types.synth.schema.filter(q => !q.late && (q.group !== 'Playing' || q.id === 'level')), p.synth.params).map(k => 'synth.' + k)] : [], ...p.sends.map(d => 'send.' + d.to)].map(k => `snd.drums.${p.id}.${k}`));
+        for (const p of s.pads) { add(p.name, [...K.pad.map(k => k.id), ...p.kind === 'file' ? K.span.map(k => 'file.' + k.id) : p.kind === 'synth' ? [...K.drop.map(k => 'synth.' + k.id), ...shown(DAW.types.synth.schema.filter(q => !q.late && (q.group !== 'Playing' || q.id === 'level')), p.synth.params).map(k => 'synth.' + k)] : [], ...p.sends.map(d => 'send.' + d.to)].map(k => `snd.drums.${p.id}.${k}`)); for (const e of s.strip(p)?.effects ?? []) effect(e, `snd.drums.${p.id}.`); }
       }
       else if (s) {
         const {params} = s, used = new Set([...DAW.Routing.list(params).map(c => c.slot + 'Amt'), ...DAW.Routing.MODULES.filter(m => params[m + 'Kind']).map(m => m + (params[m + 'Kind'] === 'knob' ? 'Value' : 'Note'))]);
         add(null, shown(s.constructor.schema.filter(p => !p.hidden || used.has(p.id)), params).map(k => `snd.${x.type}.${k}`));
       }
-      for (const e of x.effects) {
-        const keys = e.bands ? ['gain', ...e.bands.flatMap((b, i) => !e.exists(i) ? [] : ['on', 'freq', ...e.constructor.hasGain(b) ? ['gain'] : [], 'q', ...e.constructor.isCut(b) ? ['slope'] : b.key ? ['duck', ...i < 8 ? ['threshold', 'attack', 'release'] : []] : []].map(k => `b${i}.${k}`))] : e.constructor.schema.filter(p => p.id === 'level1' || !/^(level|pan)\d+$/.test(p.id) || p.id.match(/\d+$/)[0] <= e.params.steps).filter(p => (!p.when || p.when(e.params)) && (!p.hidden || (e.uses ? e.uses(p.id) : e.params.mode === 'steps'))).map(p => p.id);
-        add(null, ['on', ...keys].map(k => `fx.${e.id}.${k}`));
-      }
+      for (const e of x.effects) effect(e);
       return groups;
     }
   };
 
   /* Which settings go to the sound together: all of a strip, an effect, a sound source or one instrument or drum in it. */
-  const groupOf = id => { const [kind, who, part] = id.split('.'); return kind === 'fx' ? `fx.${who}` : kind !== 'snd' ? 'mix' : who === 'midi' || (who === 'drums' && id.split('.').length > 3) ? `snd.${who}.${part}` : `snd.${who}`; };
+  const groupOf = id => { const [kind, who, part, more, effect] = id.split('.'); return more === 'fx' && who === 'drums' ? `snd.drums.${part}.fx.${effect}` : kind === 'fx' ? `fx.${who}` : kind !== 'snd' ? 'mix' : who === 'midi' || (who === 'drums' && id.split('.').length > 3) ? `snd.${who}.${part}` : `snd.${who}`; };
   const SPECIAL = ['level', 'drive', 'reverbSize', 'shape', 'mono', 'start', 'end']; // SoundSource.apply does something more for these
   const apply = (chain, group, keys) => {
-    const [kind, who, part] = group.split('.');
+    const [kind, who, part, more, effect] = group.split('.');
     if (kind === 'mix') { chain.place(); return; }
     if (kind === 'fx') { const e = find(chain.effects, who); if (e) { e.apply?.(); e.settle(); } return; }
     const s = chain.sources?.[who];
     if (!s) return;
+    if (more === 'fx') { const e = find(s.strips?.find(d => d.pad.id === part)?.effects, effect); if (e) { e.apply?.(); e.settle(); } return; }
     if (who === 'drums' && part) { const p = find(s.pads, part); if (p) s.applyPad(p); return; }
     const own = keys.filter(k => SPECIAL.includes(k));
     for (const k of own) s.apply(k);
@@ -238,8 +252,8 @@
     lines(chain) {
       let all = this.made.get(chain.lanes);
       if (!all) this.made.set(chain.lanes, all = chain.lanes.flatMap(({id, points}) => {
-        const p = spec(chain, id), [kind, who, ...rest] = id.split('.'), type = kind === 'fx' ? find(chain.effects, who)?.constructor.type : who === 'drums' ? 'synth' : who;
-        return p ? [{id, points, spec: p, group: groupOf(id), key: rest.at(-1), every: COARSE[type]?.[inBand(rest.join('.'))?.[2] ?? rest.at(-1)] ?? GRID}] : [];
+        const p = spec(chain, id), [kind, who, ...rest] = id.split('.'), drum = inDrum(chain, id), inner = drum?.[1].split('.'), type = drum ? find(drum[0].effects, inner[1])?.constructor.type : kind === 'fx' ? find(chain.effects, who)?.constructor.type : who === 'drums' ? 'synth' : who;
+        return p ? [{id, points, spec: p, group: groupOf(id), key: rest.at(-1), every: COARSE[type]?.[inBand((inner?.slice(2) ?? rest).join('.'))?.[2] ?? rest.at(-1)] ?? GRID}] : [];
       }));
       return all;
     }
@@ -323,6 +337,7 @@
       if (owner.lanes) return [owner, ''];
       for (const chain of this.chains) {
         if (chain.effects.includes(owner)) return [chain, `fx.${owner.id}.`];
+        for (const d of chain.kit ?? []) if (d.effects.includes(owner)) return [chain, `snd.drums.${d.pad.id}.fx.${owner.id}.`];
         if (chain.sources) for (const type in chain.sources) if (chain.sources[type] === owner) return [chain, `snd.${type}.`];
       }
       return null;

@@ -286,16 +286,18 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     get ctx() { return this.engine.ctx; }
     /* Lanes are replaced and never changed in place, so that `===` tells whether one is the same. */
     setLanes(list) {
-      this.lanes = list.filter(l => { const [kind, id] = l.id.split('.'); return l.points.length && (kind !== 'fx' || this.effects.some(e => e.id === id)) && (kind !== 'send' || this.sendTo(id)) && (!/^snd\.drums\.[^.]+\.send\./.test(l.id) || DAW.Lanes.spot(this, l.id)); });
-      for (const e of this.effects) {
-        const mine = this.lanes.filter(l => l.id.startsWith(`fx.${e.id}.`)).map(l => l.id.split('.').slice(2).join('.'));
+      this.lanes = list.filter(l => { const [kind, id] = l.id.split('.'); return l.points.length && (kind !== 'fx' || this.effects.some(e => e.id === id)) && (kind !== 'send' || this.sendTo(id)) && (!/^snd\.drums\.[^.]+\.(send|fx)\./.test(l.id) || DAW.Lanes.spot(this, l.id)); });
+      for (const [e, begin] of this.movable) {
+        const mine = this.lanes.filter(l => l.id.startsWith(begin)).map(l => l.id.slice(begin.length));
         e.moved = mine.length ? new Set(mine) : null;
-        const {pace} = e.constructor, speed = pace && this.lanes.filter(l => pace.some(k => l.id === `fx.${e.id}.${k}`));
+        const {pace} = e.constructor, speed = pace && this.lanes.filter(l => pace.some(k => l.id === begin + k));
         e.turns = speed?.length ? pos => e.travel(step => DAW.Lanes.walk(e, speed, pos, step)) : null; // how far its wave has come, see modulation.js
         e.settle();
       }
       this.sense();
     }
+    /* The effects that its lanes can move: [effect, how the ids of its lanes begin]. */
+    get movable() { return this.effects.map(e => [e, `fx.${e.id}.`]); }
     /* Seconds from the end of what comes in to the end of what goes out. */
     get tail() { return this.effects.reduce((sum, e) => sum + (e.plugged ? e.tail : e.latency), .1 + this.held); }
     /* What it sends to the bus `id`. */
@@ -345,6 +347,16 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
       if (gone.length && this.lanes.length) this.setLanes(this.lanes);
       this.wire();
       for (const e of gone) e.dispose();
+    }
+    /* Has the effects that were saved as `list`. Those that are there already are set and not made anew, so that sound goes on. */
+    restore(list) {
+      const had = new Map(this.effects.map(e => [e.id, e])), now = [];
+      for (const d of list.flatMap(d => DAW.effects[d.type]?.update?.(d) ?? [d])) { // an effect saved by an older version may have become two
+        let e = had.get(d.id);
+        if (e) e.fromJSON(d); else e = this.addEffect(d.type, d);
+        if (e) now.push(e);
+      }
+      this.setEffects(now);
     }
     dispose() { for (const e of this.effects) e.dispose(); this.effects = []; }
   }
@@ -569,7 +581,13 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
       this.taken = null;     // wheels being recorded anew, whose old curves are left out meanwhile
     }
     get tail() { return super.tail + (this.source?.tail ?? 0); }
-    stir() { super.stir(); this.source?.woke?.(); }
+    stir() { super.stir(); this.source?.woke?.(); for (const d of this.kit) d.stir(); }
+    /* Its drums as strips, when it is a drum machine. See DrumStrip. */
+    get kit() { return this.type === 'drums' ? this.sources.drums.strips : []; }
+    get movable() { return [...super.movable, ...(this.sources?.drums?.strips ?? []).flatMap(d => d.effects.map(e => [e, `snd.drums.${d.pad.id}.fx.${e.id}.`]))]; }
+    sense() { super.sense(); if (this.sources) for (const d of this.kit) d.sense(); }
+    /* Turning its solo off ends that of its drums as well. */
+    setStrip(changes) { if (changes.solo === false && this.strip.solo) for (const d of this.kit) d.pad.solo = false; super.setStrip(changes); }
     get source() { return this.sources[this.type]; }
     /* The audio to play: its audio clips, and when frozen the recording of its notes. */
     get tape() { return [...this.clips.filter(k => k.kind === 'audio'), ...this.frozen ?? []]; }
@@ -642,6 +660,76 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     }
   }
 
+  /* One drum of a drum machine, as a strip inside the machine's channel. Its settings are those of the drum's data (see drums.js): volume, pan,
+     mute, solo, where it plays and its sends. What it adds is a chain of effects of its own, between the drum's sound and its pan.
+     It is not one of `Engine.strips`, but of `Engine.drums`. `host` is the channel, `pad` the drum's data and `node` its Pad.
+     Lanes for it belong to the channel. Its id is the channel's and the drum's, so that effects elsewhere can listen to a single drum. */
+  class DrumStrip extends Chain {
+    type = 'drum';
+    constructor(host, pad, node) {
+      super(host.engine, `${host.id}/${pad.id}`, pad.name);
+      const own = key => ({get: () => this.pad[key], set: v => { this.pad[key] = v; }, enumerable: true}), {ctx} = this;
+      Object.assign(this, {host, pad, node});
+      this.strip = Object.defineProperties({...STRIP, stereo: false}, {volume: own('volume'), pan: own('pan'), mute: own('mute'), solo: own('solo')});
+      this.fold = ctx.createGain(); this.fold.channelCountMode = 'explicit';
+      this.tap.connect(this.fold);
+      node.gate.connect(this.input);
+      this.join();
+    }
+    get name() { return this.pad?.name ?? ''; }
+    set name(v) { if (this.pad) this.pad.name = v; }
+    get source() { return this.host.sources.drums; }
+    get color() { return DAW.isColor(this.pad.color) ? this.pad.color : DAW.drumColor(this.host.color, this.source.pads.indexOf(this.pad)); }
+    set color(v) { this.pad.color = v; }
+    get frozen() { return this.host.frozen; }
+    /* Without effects the drum's sound does not come by here at all, and is exactly what it always was. With some, a sound that is the same on
+       both sides is put back into one before the pan, or the pan would treat it as stereo, which is louder. */
+    join() {
+      if (!this.fold) return;
+      const on = this.effects.length > 0, one = on && this.node.mono, wide = one && this.effects.some(e => e.widens);
+      this.fold.channelCount = one && !wide ? 1 : 2;
+      this.fold.gain.value = wide ? Math.SQRT1_2 : 1;
+      this.node.take(on ? this.fold : this.node.gate, one || !on && this.node.mono);
+    }
+    wire() { super.wire(); this.join(); }
+    sense() { this.join(); }
+    setEffects(list) { const fewer = this.effects.some(e => !list.includes(e)); super.setEffects(list); if (fewer && this.host?.lanes.length) this.host.setLanes(this.host.lanes); }
+    // ---------- what the Mixer and the rest of the app ask of a strip
+    get output() { return this.node.level; }
+    get analyser() { if (!this.glass) { this.glass = this.ctx.createAnalyser(); this.glass.fftSize = 2048; this.output.connect(this.glass); } return this.glass; }
+    get single() { return false; }
+    get mode() { return 'mono'; }
+    get feeds() { return []; }
+    get drums() { return []; }
+    get routes() { return []; } set routes(v) {}
+    get to() { return this.pad.out; }
+    get sends() { return !this.pad ? [] : this.pad.sends.map(d => ({to: d.to, level: d.level, pre: d.pre, bus: this.engine.bus(d.to), set: changes => this.setSend(d, changes)})); }
+    set sends(v) {}
+    get goes() { return [this.engine.bus(this.to) ?? this.host, ...this.sends.map(x => x.bus).filter(Boolean)]; }
+    reaches(s) { return this.goes.some(n => n === s || n.reaches?.(s)); }
+    get audible() { return this.host.audible && this.source.open(this.pad); }
+    setStrip(changes) {
+      const {pad, host, source} = this, was = {...this.strip};
+      for (const k of ['volume', 'pan', 'mute', 'solo']) if (k in changes) pad[k] = changes[k];
+      source.applyPad(pad);
+      if ('solo' in changes) { // a drum in solo is heard alone in the song, not only among the drums
+        const any = source.pads.some(p => p.solo);
+        if (any !== host.strip.solo) host.setStrip({solo: any});
+      }
+      this.engine.onmutes?.();
+      DAW.turned(source, ['volume', 'pan'].filter(k => was[k] !== pad[k]).map(k => [`${pad.id}.${k}`, was[k]]));
+    }
+    lead(to) { this.pad.out = to; this.pad.sends = this.pad.sends.filter(d => d.to !== to); this.source.reroute(); this.host.setLanes(this.host.lanes); }
+    setSends(list) { this.pad.sends = list.map(({to, level, pre}) => ({to, level, pre: !!pre})); this.source.reroute(); this.host.setLanes(this.host.lanes); }
+    setSend(d, {level = d.level, pre = d.pre}) {
+      const was = d.level, turn = pre !== d.pre;
+      Object.assign(d, {level, pre});
+      if (turn) this.source.reroute(); else this.source.applyPad(this.pad);
+      if (was !== level) DAW.turned(this.source, [[`${this.pad.id}.send.${d.to}`, was]]);
+    }
+    dispose() { this.glass?.disconnect(); try { this.node.gate.disconnect(this.input); } catch { /* the drum is gone already */ } super.dispose(); }
+  }
+
   /* A bus adds up the strips routed to it. It has no source or clips of its own.
      With `fx` it is an effects bus, made for sends: what they bring is only there to be changed, since the tracks themselves are heard
      anyway. So its first effect starts without any of the plain sound in it, and presets leave that as it is. And while the effect
@@ -698,26 +786,34 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
       this.main.tap.connect(this.master);
     }
     get strips() { return [...this.channels, ...this.buses]; }
+    /* The drums of all drum machines, as strips. */
+    get drums() { return this.channels.flatMap(c => c.kit); }
+    /* Everything with effects. */
+    get chains() { return [...this.strips, ...this.drums, this.main]; }
+    /* A channel, a bus or a drum. */
+    strip(id) { return id ? this.strips.find(s => s.id === id) ?? (id.includes('/') ? this.drums.find(d => d.id === id) : undefined) : undefined; }
     bus(id) { return this.buses.find(b => b.id === id); }
     /* Call after effects, strips or their `to` change. Joins every strip to where it plays, connects effects that react to
        another strip to that strip, and holds strips back so that one whose effects take time still lines up with the
        others at the bus where they meet. */
     route() {
-      const {main, strips} = this;
-      if (!main) return; // still being made
+      const {main, strips} = this, {drums} = this, node = id => { const s = this.strip(id); return s?.host?.frozen ? s.host : s; }; // a recording does not have the drums one by one
+      if (!main || this.still) return; // still being made
       const into = new Map(), holds = new Map(), goes = new Map(strips.map(s => [s, s.passes]));
+      /* What the effects on single drums take. The drums without any wait for it, so that they all stay together. A recording has it in it. */
+      const lags = new Map(), lag = c => { if (!lags.has(c)) { lags.set(c, 0); lags.set(c, c.frozen ? 0 : Math.max(0, ...c.kit.map(through))); } return lags.get(c); };
       const late = c => { // when sound arrives at a bus, or at the master
-        if (!into.has(c)) { into.set(c, 0); into.set(c, Math.max(0, ...strips.filter(s => goes.get(s).includes(c)).map(through))); }
+        if (!into.has(c)) { into.set(c, 0); into.set(c, Math.max(0, ...strips.filter(s => goes.get(s).includes(c)).map(through), ...this.channels.filter(s => s.routes.some(x => x.to === c.id)).map(lag))); }
         return into.get(c);
       };
-      const start = c => c.type === 'bus' || c === main ? late(c) : 0;
+      const start = c => c.type === 'bus' || c === main ? late(c) : c.type === 'drum' ? 0 : lag(c);
       /* An effect that reacts to another channel must hear it in time. When that one is later, because of its own effects, this one waits
          for it. Not if they wait for each other: the zero that is there first ends the round. */
       const held = c => {
         if (holds.has(c)) return holds.get(c);
         holds.set(c, 0);
         let at = start(c), need = 0;
-        for (const e of c.effects) { at += e.latency; for (const id of e.heeds) { const k = strips.find(s => s.id === id); if (k && k !== c && !c.reaches?.(k)) need = Math.max(need, through(k) - at); } }
+        for (const e of c.effects) { at += e.latency; for (const id of e.heeds) { const k = node(id); if (k && k !== c && !c.reaches?.(k)) need = Math.max(need, through(k) - at); } }
         holds.set(c, need);
         return need;
       };
@@ -728,12 +824,16 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
         s.arrive = late(next); // how late its sound reaches the next stage
         s.align.delayTime.value = s.arrive - through(s);
         for (const x of s.sends) { const {bus = null} = x; x.lead(bus); if (bus) x.hold.delayTime.value = late(bus) - through(s); }
-        for (const x of s.routes) { const {bus = null} = x; x.lead(bus); if (bus) x.hold.delayTime.value = late(bus); } // no effect has held these up
+        for (const x of s.routes) { const {bus = null} = x; x.lead(bus); if (bus) x.hold.delayTime.value = late(bus) - lag(s); } // only what holds up all of the drums
       }
+      for (const c of this.channels) if (c.type === 'drums') { const all = lag(c); for (const d of c.kit) d.node.wait(all && all - through(d)); }
       this.latency = through(main); // of the whole mix
-      for (const chain of [...strips, main]) { chain.held = held(chain); chain.entry.set(chain.input, chain.held); }
-      for (const chain of [...strips, main]) for (const [i, e] of chain.effects.entries()) {
-        const find = id => strips.find(c => c.id === id && c !== chain), tap = id => find(id)?.tap ?? null;
+      const eared = new Set([...strips, ...drums, main].flatMap(c => c.effects.flatMap(e => [...e.heeds, e.key])));
+      for (const d of drums) d.eared = eared.has(d.id);
+      for (const c of this.channels) if (c.type === 'drums') c.source.guard();
+      for (const chain of [...strips, ...drums, main]) { chain.held = held(chain); chain.entry.set(chain.input, chain.held); }
+      for (const chain of [...strips, ...drums, main]) for (const [i, e] of chain.effects.entries()) {
+        const find = id => { const c = node(id); return c === chain ? undefined : c; }, tap = id => find(id)?.tap ?? null;
         const now = start(chain) + chain.held + chain.effects.slice(0, i + 1).reduce((sum, x) => sum + x.latency, 0);
         e.listenTo(tap, id => { const k = find(id), wait = k ? now - through(k) : 0; return wait > 1e-6 ? wait : 0; });
         e.setShownNode?.(tap(e.show));
@@ -744,7 +844,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
        Going round a loop does not change it. */
     setClock(changes) {
       this.clock = {...this.clock, ...changes};
-      if (this.main) for (const chain of [...this.strips, this.main]) for (const e of chain.effects) e.follow?.(this.clock);
+      if (this.main) for (const chain of this.chains) for (const e of chain.effects) e.follow?.(this.clock);
       for (const c of this.channels) c.source?.follow?.(this.clock);
     }
     /* Where the song is at a clock time, also after a loop has jumped back. Null while it stands still. The transport keeps `passes`. */
@@ -756,7 +856,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     /* Whether a strip can play into the bus `id`, or send to it: not into itself, or into a bus that comes back to it. */
     canSend(strip, id) { const b = this.bus(id); return !id || (!!b && b !== strip && !b.reaches(strip)); }
     send(strips, id) {
-      for (const s of strips) if (this.canSend(s, id)) s.to = id;
+      for (const s of strips) if (this.canSend(s, id)) { if (s.type === 'drum') s.lead(id); else s.to = id; }
       this.route();
       this.applyMutes();
     }
@@ -802,7 +902,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     get wanted() {
       const {strips} = this, all = new Set([this.main, ...strips.filter(s => s.audible)]);
       for (const chain of all) { // what is added on the way is gone through as well
-        for (const id of chain.print ? [] : chain.effects.flatMap(e => e.wanted ? e.hears : [])) { const s = strips.find(s => s.id === id); if (s) all.add(s); }
+        for (const id of chain.print ? [] : [chain, ...chain.kit ?? []].flatMap(x => x.effects).flatMap(e => e.wanted ? e.hears : [])) { const s = this.strip(id); if (s) all.add(s.host ?? s); }
         if (chain.type === 'bus') for (const s of chain.comers) if (s.opens(chain)) all.add(s);
       }
       return all;
@@ -812,6 +912,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
   DAW.Chain = Chain;
   DAW.Channel = Channel;
   DAW.Bus = Bus;
+  DAW.DrumStrip = DrumStrip;
   DAW.Engine = Engine;
 
   /* Files the person loaded (sound bank, clips), kept in this browser only. */

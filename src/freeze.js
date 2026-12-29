@@ -16,6 +16,8 @@
     async record(c, {progress = () => {}, stopped = () => false, pad = null} = {}) {
       const {ctx} = this.engine, rate = ctx.sampleRate, all = this.toJSON(), clips = c.clips.filter(k => k.kind === 'notes'), was = recipe(this, c);
       const from = Math.min(...clips.map(k => k.start)), end = Math.max(...clips.map(k => k.start + k.length));
+      const ears = [...this.engine.chains].flatMap(x => x.host === c ? [] : x.effects.flatMap(e => e.heeds.map(id => [x, c.kit.find(d => d.id === id)]))).find(x => x[1]);
+      if (ears && !pad) throw new Error(`An effect on ${ears[0] === this.engine.main ? 'the master' : ears[0].name} listens to ${ears[1].name} alone. ${c.name} can't be frozen until it listens to all of ${c.name}, because a recording has the drums in one piece.`);
       const apart = pad ? [pad] : c.type === 'drums' ? c.source.pads.filter(p => p.out || p.sends.length) : [], takes = [], ALL = 'all';
       const own = DAW.DrumWays.to(all.channels.find(x => x.id === c.id), new Map(apart.map(p => [p.id, 'pad-' + p.id]))), buses = apart.length ? [ALL, ...apart.map(p => 'pad-' + p.id)] : [];
       if (pad) { const q = own.sources.drums.pads.find(p => p.id === pad.id); q.mute = false; q.solo = own.sources.drums.pads.some(p => p.solo); }
@@ -71,17 +73,18 @@
        a copy of the machine's effects, pan, volume and sends. With `stays`, the machine keeps the drum. Returns the new track. */
     splitDrum(c, pad, recording = null, stays = false) {
       const x = structuredClone(this.channelJSON(c)), mine = `snd.drums.${pad.id}.`, own = p => ({...structuredClone(p), out: '', sends: [], mute: false, solo: false}), plus = (a, b) => clamp(20 * Math.log10(DAW.gainOf(a) + DAW.gainOf(b) + 1e-9), -60, 6);
-      const {drums} = x.sources, volume = pad.volume <= -60 ? 0 : pad.volume;
+      const {drums} = x.sources, saved = drums.pads.find(p => p.id === pad.id), volume = pad.volume <= -60 ? 0 : pad.volume;
       // before the drum's fader is before the new track's, and the sound there has the drum's volume in it
       let sends = pad.sends.map(d => ({...d, level: clamp(d.level - (d.pre ? volume : pad.out ? -x.strip.volume : 0), -60, 6)}));
       if (pad.out) Object.assign(x, {to: pad.out, effects: [{type: 'eq'}], strip: {mute: x.strip.mute, solo: x.strip.solo}});
       else for (const d of x.sends ?? []) { const twin = sends.find(y => y.to === d.to); if (!twin) { sends.push(d); continue; } if (twin.pre !== d.pre) { twin.level += twin.pre ? -x.strip.volume : x.strip.volume; twin.pre = d.pre; } twin.level = plus(twin.level, d.level); }
-      Object.assign(x, {sends, frozen: null, sources: {drums: {...drums, preset: '', pads: [own(pad)], now: pad.id}}});
+      Object.assign(x, {sends, frozen: null, sources: {drums: {...drums, preset: '', pads: [own(saved)], now: pad.id}}});
       x.strip.mute ||= pad.mute;
       x.clips = x.clips.flatMap(k => { const notes = k.kind === 'notes' ? k.notes.filter(n => n.note === pad.note) : []; return notes.length ? [{...k, name: pad.name, notes}] : []; });
       x.lanes = (x.lanes ?? []).filter(l => l.id.startsWith('snd.') ? l.id === 'snd.drums.level' || (l.id.startsWith(mine) && !l.id.startsWith(mine + 'send.')) : !pad.out);
       const t = this.addCopy(x, this.channels.indexOf(c) + 1);
       t.name = this.channels.some(y => y !== t && y.name === pad.name) ? this.nameAfter(pad.name) : pad.name;
+      if (!stays || recording) this.replace([{id: `${c.id}/${pad.id}`}], t); // what listened to the drum listens to its track
       if (recording) { t.frozen = recording.map(({pad, ...k}) => ({...k, id: uid()})); this.accept(t); }
       if (stays) return t;
       for (const k of c.clips) if (k.kind === 'notes') k.notes = k.notes.filter(n => n.note !== pad.note);

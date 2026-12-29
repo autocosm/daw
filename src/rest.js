@@ -29,7 +29,7 @@
     }
     check() {
       const {engine, transport, now} = this, {channels, buses, main} = engine;
-      if (transport.playing !== this.played) { this.played = transport.playing; for (const s of [...engine.strips, main]) for (const e of s.effects) e.played?.(transport.playing); }
+      if (transport.playing !== this.played) { this.played = transport.playing; for (const s of engine.chains) for (const e of s.effects) e.played?.(transport.playing); }
       for (const s of this.since.keys()) if (s !== main && !engine.strips.includes(s)) this.since.delete(s);
       this.wants();
       const settle = (s, busy) => { // a sleeping strip is woken by what plays on it, so it is only watched for silence here
