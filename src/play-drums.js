@@ -17,32 +17,33 @@
       this.whom = h('select', {'aria-label': 'A change to the steps goes to', onchange: () => { view.alone = this.whom.value === 'one'; this.whom.blur(); }}, h('option', {value: 'all'}), h('option', {value: 'one'}, 'Only this block'));
       this.kits = h('div', {className: 'kits'});
       this.double = button('Double', can(() => view.doubleUp())); this.clear = button('Clear', can(() => view.wipe()));
+      this.follow = button('Follow', () => { view.chase = !view.chase; this.follow.setAttribute('aria-pressed', view.chase); }, {className: 'follow', 'aria-pressed': view.chase});
       const label = (text, ...els) => h('label', {}, h('span', {}, text), ...els);
-      this.bar = h('div', {className: 'beat-bar'}, h('div', {className: 'pair'}, h('span', {}, 'Pattern'), this.letters), this.whom, view.pages, label('Grid', view.steps), label('Swing', view.swing, view.swung), label('A click makes', view.rolls, view.bend), h('span', {className: 'acts'}, this.double, this.clear));
+      this.bar = h('div', {className: 'beat-bar'}, h('div', {className: 'pair'}, h('span', {}, 'Pattern'), this.letters), this.whom, view.pages, label('Grid', view.steps), label('Swing', view.swing, view.swung), label('A click makes', view.rolls, view.bend), h('span', {className: 'acts'}, this.follow, this.double, this.clear));
       this.none = h('div', {className: 'beat-none'});
       this.full = h('div', {className: 'beat-full'}, h('div', {className: 'beat-side'}, this.title, this.top, this.kits, this.add), h('div', {className: 'beat-head'}, h('div', {className: 'song-box'}, this.song, this.line), this.bar, view.bars), view.field);
       this.el = h('div', {className: 'beat-stage'}, h('h2', {}, 'Tracks'), this.full, this.none);
       this.song.addEventListener('pointerdown', e => {
         if (e.button || DAW.forMenu(e)) return;
         const t = this.timeAt(e), k = this.at(t);
-        if (k) this.open(k);
+        if (k) this.open(k, t);
         on.transport.seek(k ? Math.max(k.start, t) : t);
       });
       this.song.addEventListener('contextmenu', e => { const k = this.at(this.timeAt(e)); if (k) this.menu(e, k); });
       this.song.addEventListener('wheel', e => { e.preventDefault(); this.left += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / this.pps; this.held = performance.now(); this.dirty = true; }, {passive: false});
       view.field.addEventListener('pointerover', e => { this.under = e.target.closest('.cell'); });
       view.field.addEventListener('pointerleave', () => { this.under = null; });
-      new ResizeObserver(() => { this.dirty = true; }).observe(this.song);
+      new ResizeObserver(() => { this.dirty = true; if (view.heads && this.group && this.song.clientWidth) view.draw(); }).observe(this.song); // more or fewer bars may fit
     }
     get groups() { return this.on.project.channels.filter(c => c.type === 'drums'); }
     /* `what` is a block to open. */
     show(what) {
       const f = what && this.on.project.find(what.id), s = this.on.selected();
-      if (f) { this.view.take(f.channel, f.clip); this.view.held = performance.now(); if ((s?.host ?? s) !== f.channel) this.on.select(f.channel); this.seen(); }
+      if (f) { this.view.go(f.channel, f.clip); this.view.rest(4000); if ((s?.host ?? s) !== f.channel) this.on.select(f.channel); this.seen(); }
       else if ((s?.host ?? s)?.type !== 'drums' && this.groups.length) this.on.select(this.groups[0]);
     }
     /* Shows another block. */
-    open(k) { this.view.take(this.group, k); this.view.held = performance.now(); this.seen(); this.sync(); }
+    open(k, t) { this.view.go(this.group, k, t); this.view.rest(4000); this.seen(); this.sync(); }
     seen() { this.reveal = true; this.dirty = true; }
     sync() {
       const {view, on, groups} = this, s = on.selected(), mine = s?.host ?? s, g = this.group = groups.includes(mine) ? mine : groups.includes(this.group) ? this.group : groups[0];
@@ -53,7 +54,7 @@
       }
       const clip = g.clips.includes(view.clip) ? view.clip : on.block(g);
       view.take(g, clip);
-      view.heads = () => this.heads();
+      view.heads = () => this.heads(); view.turned = () => this.sync();
       const kits = JSON.stringify([g.id, g.source.preset, DAW.kits.names]);
       if (kits !== this.kitted) { this.kitted = kits; this.kits.replaceChildren(...view.kits().filter(Boolean)); }
       this.drawTop(); this.drawLetters();
@@ -133,7 +134,7 @@
       g.font = `500 11px ${DAW.FONT}`; g.fillStyle = '#a7a4b5';
       for (const l of project.meter.lines(this.left, this.left + span, 44 / pps)) if (l.level === 2) { g.fillText(`${l.bar + 1}`, X(l.t) + 1, 12); g.fillRect(Math.round(X(l.t)), TOP - 3, 1, 3); }
       for (const {clip: c, letter} of list) {
-        const x = X(c.start) + 1, w = Math.max(4, c.length * pps - 2), high = H - TOP - 2, on = c === clip;
+        const x = X(c.start) + 1, w = Math.max(4, c.length * pps - 2), high = H - TOP - 4, on = c === clip;
         if (x > W || x + w < 0) continue;
         g.globalAlpha = c.mute ? .4 : 1;
         g.fillStyle = on ? '#fff' : paint; g.beginPath(); g.roundRect(x, TOP, w, high, 5); g.fill();
@@ -144,13 +145,19 @@
         g.restore();
       }
       g.globalAlpha = 1;
+      if (view.shown) { g.fillStyle = '#fff'; g.fillRect(X(view.shown.t0) + 1, H - 2, (view.shown.t1 - view.shown.t0) * pps - 2, 2); } // the bars on show below
     }
     place() { const x = (this.on.transport.heard - this.left) * this.pps; this.line.hidden = !(x >= 0 && x <= this.song.clientWidth); this.line.style.transform = `translateX(${x - 1}px)`; }
     frame() {
       const {view, on} = this, {transport, project} = on;
       if (!this.group) return;
       const {heard} = transport;
-      if (transport.playing && !view.drag && performance.now() - (view.held ?? -1e4) > 4000) { const k = this.at(heard); if (k && k !== view.clip) { view.take(this.group, k); this.sync(); } }
+      if (transport.playing && !this.ran) view.until = 0; // Play was pressed: nobody edits any more
+      this.ran = transport.playing;
+      if (transport.playing && view.chase && !view.drag && performance.now() > view.until) {
+        const k = this.at(heard);
+        if (k && (k !== view.clip || !view.sees(heard)) && !document.querySelector('.menu:popover-open')) { view.go(this.group, k, heard); this.sync(); }
+      }
       if (heard !== this.last) { // the song itself is drawn again only where it scrolls
         this.last = heard;
         const x = (heard - this.left) * this.pps, W = this.song.clientWidth;
@@ -169,7 +176,7 @@
       const by = {ArrowUp: -1, ArrowDown: 1}[e.key], {pads} = view.source;
       if (by && (!document.activeElement?.closest('.cell,select,[role=tab],.knob,.fader,#mixer'))) { if (down) { const s = this.on.selected(), at = s?.host === this.group ? pads.indexOf(s.pad) : by > 0 ? -1 : pads.length; view.pick(clamp(at + by, 0, pads.length - 1), !on(this)); } return true; }
       const many = [1, 2, 3, 4, 6, 8].find(n => String(n) === e.key), c = this.under;
-      if (many && c?.isConnected) { if (down && !e.repeat && !view.on.busy()) { const p = pads[c.dataset.row], i = +c.dataset.step; view.edit(() => view.roll(p, i, i, many, view.swell, Math.max(0, ...view.at(p, i).map(n => n.vel)) || 100)); view.sample(p, i); } return true; }
+      if (many && c?.isConnected) { if (down && !e.repeat && !view.on.busy()) { view.stamp(c, many); } return true; }
       return false;
     }
   }
