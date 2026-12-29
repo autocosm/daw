@@ -14,7 +14,7 @@
   const REST = 'rest'; // stands for every track that plays straight into the master
   const MEMORY = 4e8; // bytes one render may take
   /* A project's data with every effect off. */
-  const bypassed = data => { for (const chain of [...data.channels, ...data.buses, data.master]) { for (const e of chain.effects) e.on = false; if (chain.lanes) chain.lanes = chain.lanes.filter(l => !l.id.startsWith('fx.')); } return data; };
+  const bypassed = data => { for (const c of data.channels) for (const p of c.sources.drums?.pads ?? []) for (const e of p.effects ?? []) e.on = false; for (const chain of [...data.channels, ...data.buses, data.master]) { for (const e of chain.effects) e.on = false; if (chain.lanes) chain.lanes = chain.lanes.filter(l => !/^(snd\.drums\.[^.]+\.)?fx\./.test(l.id)); } return data; };
 
   /* Resolves {left, right, rate, peak, missing}. `to` is null for the whole song, which keeps its last echoes.
      With `effects` false they are all bypassed. */
@@ -45,7 +45,7 @@
     // files already decoded at this sample rate are shared; others are decoded again from the original, which beats resampling them
     for (const [id, f] of project.pool.items) if (f.buffer?.sampleRate === rate) copy.pool.items.set(id, f);
     const data = effects ? project.toJSON() : bypassed(project.toJSON());
-    if ([...data.channels, ...data.buses, data.master].some(chain => chain.effects.some(e => e.type === 'maximizer'))) await DAW.limiter.load(ctx);
+    if ([...data.channels, ...data.channels.flatMap(c => c.sources.drums?.pads ?? []), ...data.buses, data.master].some(chain => chain.effects?.some(e => e.type === 'maximizer'))) await DAW.limiter.load(ctx);
     copy.fromJSON(data);
     engine.main.strip.volume = DAW.levelOf(volume);
     engine.master.gain.value = engine.master.gain.aimed = volume;

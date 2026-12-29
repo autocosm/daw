@@ -82,7 +82,15 @@
       this.input.disconnect(this.dry); this.past.set(this.input);
       this.trim = ctx.createGain(); this.trim.connect(this.wet);
       this.probe = ctx.createGain(); this.probe.gain.value = 0; this.probeWire = new DAW.Wire(ctx, this.probe); // hearing one band alone; joined to the output while somebody listens
-      this.listening = 0;
+      this.listening = 0; this.toKey = false;
+      const cut = type => CUTS[24].map(q => { const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = 20 * Math.log10(q); return f; });
+      this.alone = {lows: cut('highpass'), highs: cut('lowpass'), cells: [1, 0, 0, 1].map(v => { const g = ctx.createGain(); g.gain.value = v; return g; }), out: ctx.createChannelMerger(2), fed: false}; // one band of what comes out
+      {
+        const {lows, highs, cells, out} = this.alone, split = ctx.createChannelSplitter(2);
+        lows[0].channelCount = 2; lows[0].channelCountMode = 'explicit';
+        lows[0].connect(lows[1]).connect(highs[0]).connect(highs[1]).connect(split);
+        cells.forEach((g, i) => { split.connect(g, i >> 1); g.connect(out, 0, i & 1); });
+      }
       const fine = {fftSize: 8192, smoothingTimeConstant: .8}, level = {fftSize: 1024};
       this.came = this.glass(fine, () => [this.input]); this.look = this.glass(fine, () => [this.output]);
       this.levels_ = N.map(n => this.glass(level, () => this.core?.bands.find(b => b.n === n)?.lanes.map(l => l.det.level) ?? [], true));
@@ -314,7 +322,7 @@
       if (this.core?.shape !== this.shape() || this.leaps()) this.build(); else this.turn();
       this.aim(this.trim.gain, lin(this.params.output));
       this.past.set(this.input, this.latency);
-      if (this.listening) this.listen(this.listening);
+      if (this.listening) this.listen(this.listening, this.toKey);
       super.settle();
     }
     /* Several settings as one. */
@@ -323,14 +331,20 @@
       Object.assign(this.params, changes); this.preset = '';
       this.apply(); this.turned(was);
     }
-    /* Hear only what band n reacts to; 0 returns to normal. */
-    listen(n) {
-      this.listening = n;
+    /* Hear only band n as it comes out, or, with `key`, what it reacts to; 0 returns to normal. */
+    listen(n, key = false) {
+      this.listening = n; this.toKey = key;
       if (n && this.core.shape !== this.shape()) this.build();
-      const from = this.core.bands.find(b => b.n === n)?.sense ?? null, was = this.sensed;
+      const {alone} = this, from = !n ? null : key ? this.core.bands.find(b => b.n === n)?.sense ?? null : alone.out, was = this.sensed;
       clearTimeout(this.quiet);
+      if (n && !key) {
+        const [low, high] = this.constructor.ends(this.params, n), top = this.ctx.sampleRate * .49, live = was === alone.out, to = (param, v) => { if (live) param.setTargetAtTime(v, this.ctx.currentTime, .01); else { param.cancelScheduledValues(0); param.value = v; } };
+        for (const f of alone.lows) to(f.frequency, low <= LOW ? 0 : low); for (const f of alone.highs) to(f.frequency, high >= HIGH ? this.ctx.sampleRate / 2 : Math.min(high, top));
+        alone.cells.forEach((g, i) => to(g.gain, (TAP[this.params['place' + n]] ?? [1, 0, 0, 1])[i]));
+        if (!alone.fed) { this.trim.connect(alone.lows[0]); alone.fed = true; }
+      }
       if (from) { if (from !== was) { this.probeWire.set(from); this.sensed = from; } if (!was) this.probe.connect(this.output); }
-      else if (was) this.quiet = setTimeout(() => { this.probeWire.set(null); this.probe.disconnect(); this.sensed = null; }, 300);
+      else if (was) this.quiet = setTimeout(() => { this.probeWire.set(null); this.probe.disconnect(); this.sensed = null; if (alone.fed) { this.trim.disconnect(alone.lows[0]); alone.fed = false; } }, 300);
       this.probe.gain.setTargetAtTime(from ? 1 : 0, this.ctx.currentTime, .01);
       super.settle(); this.blend();
     }

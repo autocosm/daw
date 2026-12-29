@@ -12,16 +12,17 @@
   const gainY = (db, high) => { return 21 + (1 - (Blocks.place(clamp(db, LOW, TOP)) - BASE) / SPAN) * room(high); };
   const gainAt = (y, high) => { return Math.abs(y - gainY(0, high)) < 1 ? 0 : clamp(Blocks.from((1 - (y - 21) / room(high)) * SPAN + BASE), LOW, TOP); };
   const LABEL = 16; // height kept clear for the clip's name
+  const DRUM = 28;  // height of the row of a single drum, with its line
 
   DAW.Timeline = class {
     /* on: {select(channel), source(channel, type), freeze(channel), selected(), clip(), loop(on), effects(), save(), snapping(),
-       close(channel), open(clip), fold(open), dye(channel, event), menu(kind, what, event)} */
+       close(channel), open(clip), fold(open), dye(channel, event), menu(kind, what, event), folded(channel), pattern(clip) to open a drum pattern in Play} */
     constructor(project, transport, on) {
       Object.assign(this, {project, transport, on, pps: 40, row: 66, selected: null, chosen: new Set(), marked: new Set(), dirty: true});
       const $ = id => document.getElementById(id);
       this.scroller = $('scroller'); this.sheet = $('sheet'); this.ruler = $('ruler'); this.rowsEl = $('rows'); this.head = $('playhead');
       this.rulerCanvas = this.ruler.querySelector('canvas');
-      this.rows = new Map();
+      this.rows = new Map(); this.drums = new Map();
       this.scroller.addEventListener('scroll', () => { this.dirty = true; });
       new ResizeObserver(() => this.layout()).observe(this.scroller);
       this.scroller.addEventListener('wheel', e => {
@@ -166,7 +167,7 @@
     /* Sets the height of every row and keeps what is at `clientY`, or the middle, where it is. */
     zoomRows(row, clientY) {
       const s = this.scroller, under = this.above, y = clientY === undefined ? (s.clientHeight - under) / 2 : clientY - s.getBoundingClientRect().top - under;
-      const rows = [...this.rowsEl.querySelectorAll('.channel,.auto-row')], place = el => el.getBoundingClientRect().top - this.rowsEl.getBoundingClientRect().top, top = s.scrollTop + Math.max(0, y);
+      const rows = [...this.rowsEl.querySelectorAll('.channel,.auto-row,.drum-row')], place = el => el.getBoundingClientRect().top - this.rowsEl.getBoundingClientRect().top, top = s.scrollTop + Math.max(0, y);
       const near = rows.findLast(el => place(el) <= top) ?? rows[0], at = near ? (top - place(near)) / near.offsetHeight : 0;
       this.row = Math.round(clamp(row, 34, 260));
       document.body.style.setProperty('--row', this.row + 'px');
@@ -180,8 +181,8 @@
     }
     /* The whole song and every row. */
     fitAll() {
-      const room = this.scroller.clientHeight - this.above, n = this.project.channels.length, lanes = this.lanes?.open ? this.rowsEl.querySelectorAll('.auto-row:not(.more)').length : 0, rest = this.lanes?.open ? this.rowsEl.querySelectorAll('.more').length * 25 + 15 : 0;
-      this.zoomRows((room - rest) / Math.max(1, n + lanes * .6)); this.fit(); this.scroller.scrollTop = 0;
+      const room = this.scroller.clientHeight - this.above, n = this.project.channels.length, lanes = this.lanes?.open ? this.rowsEl.querySelectorAll('.auto-row:not(.more)').length : 0, rest = this.lanes?.open ? this.rowsEl.querySelectorAll('.more').length * 25 + 15 : 0, slim = this.drums.size * DRUM;
+      this.zoomRows((room - rest - slim) / Math.max(1, n + lanes * .6)); this.fit(); this.scroller.scrollTop = 0;
     }
     fit() { this.scroller.scrollLeft = 0; this.zoom(this.view / Math.max(this.project.end * 1.04, 8), 0); this.scroller.scrollLeft = 0; }
     snap(t, e) {
@@ -190,16 +191,57 @@
     }
 
     /* Brings a channel's row into view. */
-    reveal(c) { this.rows.get(c.id)?.el.scrollIntoView({block: 'nearest', inline: 'nearest'}); }
+    reveal(c) { (this.drums.get(c) ?? this.rows.get(c.id))?.el.scrollIntoView({block: 'nearest', inline: 'nearest'}); }
 
     // ---------- rows
     build() {
       const keep = this.rows;
       this.rows = new Map();
       for (const c of this.project.channels) this.rows.set(c.id, keep.get(c.id) ?? this.makeRow(c));
+      const had = this.drums, parts = c => c.unfolded ? c.kit.map(d => { this.drums.set(d, had.get(d) ?? this.makeDrum(d)); return this.drums.get(d).el; }) : [];
+      this.drums = new Map(); // a slim row for each drum of an open group
       const tail = this.lanes?.build(); // what is below the last track, while automation is on show
-      DAW.arrange(this.rowsEl, [...[...this.rows.values()].flatMap(r => tail ? [r.el, this.lanes.slot(r.channel)] : [r.el]), ...tail ? [tail] : []]);
+      DAW.arrange(this.rowsEl, [...[...this.rows.values()].flatMap(r => [r.el, ...tail ? [this.lanes.slot(r.channel)] : [], ...parts(r.channel)]), ...tail ? [tail] : []]);
       this.sync();
+    }
+    /* Shows or hides the drums of a group. */
+    fold(c, open = !c.unfolded) { c.unfolded = open; this.build(); this.on.folded(c); }
+    /* A drum of a group: its controls on one line, and its own hits in the blocks of the group. */
+    makeDrum(d) {
+      const {on, project} = this, r = {strip: d}, set = v => { d.setStrip(v); this.sync(); on.save(); };
+      const flip = (key, text, label) => h('button', {type: 'button', className: key, 'aria-label': label, onclick: () => set({[key]: !d.strip[key]})}, text);
+      r.name = DAW.nameField('name', 'Drum name', () => d.name, v => project.edit(() => { d.name = v; }));
+      r.mute = flip('mute', 'M', 'Mute'); r.solo = flip('solo', 'S', 'Solo');
+      r.fx = h('button', {type: 'button', className: 'fx', onclick: () => { on.select(d); on.effects(); }}, 'FX');
+      const dial = p => DAW.slimKnob(p, d.name, () => d.strip[p.id], v => { d.setStrip({[p.id]: v}); on.save(); });
+      r.pan = dial(PAN); r.volume = dial(VOLUME); r.level = h('i');
+      r.dye = h('button', {type: 'button', className: 'dye', onclick: e => on.dye(d, e)});
+      r.head = h('div', {className: 'strip drum-strip'}, r.dye, r.name, h('div', {className: 'keys'}, r.mute, r.solo, r.fx), r.pan, r.volume, h('div', {className: 'level'}, r.level));
+      r.head.addEventListener('pointerdown', e => {
+        if (DAW.forMenu(e)) e.preventDefault();
+        on.select(d);
+        if (!e.target.closest('button,.knob,.typed')) this.pick(d.id);
+      });
+      r.head.addEventListener('focusin', () => on.select(d));
+      r.canvas = h('canvas');
+      r.lane = h('div', {className: 'lane', role: 'img'}, r.canvas);
+      r.lane.addEventListener('pointerdown', e => { on.select(d); if (e.button || DAW.forMenu(e)) return; this.choose(null); this.transport.seek(this.timeAt(e.clientX)); on.save(); });
+      r.lane.addEventListener('dblclick', e => { const t = this.timeAt(e.clientX), k = d.host.clips.findLast(k => k.kind === 'notes' && t >= k.start && t < end(k)); if (k) on.pattern(k); });
+      r.el = h('div', {className: 'drum-row'}, r.head, r.lane);
+      r.el.addEventListener('contextmenu', e => { if (e.target === r.name && !r.name.readOnly && !e.ctrlKey) return; on.menu('strip', d, e); });
+      return r;
+    }
+    syncDrums(now) {
+      for (const [d, r] of this.drums) {
+        const {mute, solo} = d.strip, fx = d.effects.some(e => e.active);
+        DAW.tint(r.el, d);
+        r.el.style.setProperty('--group', DAW.paint(d.host));
+        r.el.classList.toggle('on', d === now); r.el.classList.toggle('silent', !d.audible); r.el.classList.toggle('picked', this.marked.has(d.id));
+        r.name.sync(); r.pan.sync(); r.volume.sync();
+        r.lane.setAttribute('aria-label', `Hits of ${d.name}`); r.dye.setAttribute('aria-label', `Color of ${d.name}`);
+        r.mute.setAttribute('aria-pressed', mute); r.solo.setAttribute('aria-pressed', solo);
+        r.fx.classList.toggle('lit', fx); r.fx.setAttribute('aria-label', `Effects on ${d.name}${fx ? ', in use' : ''}`);
+      }
     }
     makeRow(c) {
       const {on, project} = this, r = {channel: c, clips: new Map()};
@@ -217,7 +259,8 @@
       r.dye = h('button', {type: 'button', className: 'dye', onclick: e => on.dye(c, e)});
       r.close = h('button', {type: 'button', className: 'close', onclick: () => on.close(c)}, DAW.icon('close'));
       r.tape = h('span', {className: 'on-tape', role: 'img', 'aria-label': 'Plays from a recording', hidden: true}, DAW.icon('tape')); // see prints.js
-      r.head = h('div', {className: 'strip'}, r.dye, r.close, r.tape, h('div', {className: 'who'}, h('div', {className: 'id'}, r.name, r.type),
+      r.fold = h('button', {type: 'button', className: 'unfold', onclick: () => this.fold(c)}, DAW.icon('fold'));
+      r.head = h('div', {className: 'strip'}, r.dye, r.close, r.fold, r.tape, h('div', {className: 'who'}, h('div', {className: 'id'}, r.name, r.type),
         h('div', {className: 'keys'}, r.mute, r.solo, r.mode, r.fx, r.ice)),
         r.pan, r.sides, r.volume, h('div', {className: 'level'}, r.level));
       r.head.addEventListener('pointerdown', e => {
@@ -269,6 +312,7 @@
         r.type.disabled = !!c.frozen;
         r.tape.hidden = !c.print;
         r.ice.hidden = c.type === 'audio';
+        r.fold.hidden = c.type !== 'drums'; r.fold.setAttribute('aria-expanded', !!c.unfolded); r.fold.setAttribute('aria-label', `${c.unfolded ? 'Hide' : 'Show'} the drums of ${c.name}`);
         r.ice.disabled = !c.frozen && !project.canFreeze(c);
         r.ice.setAttribute('aria-pressed', !!c.frozen); r.ice.setAttribute('aria-label', c.frozen ? `Unfreeze ${c.name}` : `Freeze ${c.name}`);
         for (const k of [r.pan, r.sides, r.volume]) k.sync();
@@ -277,8 +321,9 @@
         for (const k of c.clips) if (!r.clips.has(k.id)) { const el = this.makeClip(k.id); r.clips.set(k.id, el); r.lane.append(el); }
         this.placeClips(r);
       }
+      this.syncDrums(now);
       for (const [id, key] of [['no-mute', 'mute'], ['no-solo', 'solo']]) {
-        const n = project.engine.strips.filter(s => s.strip[key]).length, b = document.getElementById(id);
+        const n = [...project.engine.strips, ...project.engine.drums].filter(s => s.strip[key]).length, b = document.getElementById(id);
         b.disabled = !n; b.setAttribute('aria-pressed', !!n); b.setAttribute('aria-label', n ? `Turn off every ${key}, ${n} on` : `Turn off every ${key}`);
       }
       this.lamps();
@@ -288,6 +333,7 @@
     }
     /* Lights FX on channels whose effects change the sound. */
     lamps() {
+      for (const [d, r] of this.drums) r.fx.classList.toggle('lit', d.effects.some(e => e.active));
       for (const {fx, channel: c} of this.rows.values()) {
         const on = c.effects.some(e => e.active);
         fx.classList.toggle('lit', on);
@@ -392,6 +438,7 @@
       this.marked = new Set(ids);
       if (this.marked.size) this.choose(null, true);
       for (const r of this.rows.values()) r.el.classList.toggle('picked', this.marked.has(r.channel.id));
+      for (const [d, r] of this.drums) r.el.classList.toggle('picked', this.marked.has(d.id));
       this.on.clip();
     }
     choose(id, keep) { this.chooseAll(id ? [id] : [], id, keep); }
@@ -645,7 +692,7 @@
       this.head.style.transform = `translateX(${t * this.pps}px)`;
       this.head.classList.toggle('under', x < 0);
       this.lanes?.frame(this.dirty);
-      if (this.dirty) { this.dirty = false; this.placeEnds(); this.drawRuler(); for (const r of this.rows.values()) this.drawRow(r); }
+      if (this.dirty) { this.dirty = false; this.placeEnds(); this.drawRuler(); for (const r of this.rows.values()) this.drawRow(r); this.drawDrums(); }
       else if (tr.recording) this.drawRow(this.rows.get(tr.recording.channel.id));
     }
     canvas(c) {
@@ -701,6 +748,31 @@
         this.drawClip(g, {kind: 'notes', start, offset: 0, length: Math.max(far - start, .001), notes: rec.notes.map(n => ({...n, t: n.t - start, d: n.d || Math.max(now - n.t, .02)}))}, off, W, H, '#ff6b6b');
       }
       g.globalAlpha = 1;
+    }
+    /* The rows of single drums: a tick for each hit, as tall as it is loud. Blocks in which a drum does not play are pale. */
+    drawDrums() {
+      if (!this.drums.size) return;
+      const off = this.scroller.scrollLeft, W = this.view, css = getComputedStyle(document.body), strong = css.getPropertyValue('--bar'), weak = css.getPropertyValue('--beat'), box = this.scroller.getBoundingClientRect();
+      const lines = this.project.meter.lines(off / this.pps, (off + W) / this.pps, 14 / this.pps), sorted = new Map(); // channel -> [[block, note -> its hits], ...], what is in view
+      for (const {strip: d, canvas, el} of this.drums.values()) {
+        const {host} = d, at = el.getBoundingClientRect();
+        if (at.bottom < box.top || at.top > box.bottom) continue;
+        if (!sorted.has(host)) sorted.set(host, host.clips.filter(k => k.kind === 'notes' && end(k) * this.pps > off && k.start * this.pps < off + W).map(k => {
+          const by = new Map();
+          for (const n of k.notes) if (n.t >= k.offset - 1e-6 && n.t < k.offset + k.length - 1e-6) { if (!by.has(n.note)) by.set(n.note, []); by.get(n.note).push(n); }
+          return [k, by];
+        }));
+        const g = this.canvas(canvas), H = canvas.clientHeight, high = H - 4, paint = host.frozen ? frost(DAW.paint(d)) : DAW.paint(d), ink = host.frozen ? INK : DAW.inkOn(d), full = d.audible ? 1 : .45;
+        for (const l of lines) { g.fillStyle = l.level === 2 ? strong : weak; g.fillRect(Math.round(l.t * this.pps - off), 0, 1, H); }
+        for (const [k, by] of sorted.get(host)) {
+          const x = k.start * this.pps - off, w = Math.max(3, k.length * this.pps - 1), hits = by.get(d.pad.note) ?? [];
+          g.globalAlpha = full * (k.mute ? .35 : 1) * (hits.length ? 1 : .22);
+          g.fillStyle = paint; g.beginPath(); g.roundRect(x, 2, w, high, 4); g.fill();
+          g.fillStyle = ink;
+          for (const n of hits) { const tall = 3 + (high - 7) * n.vel / 127, wide = Math.min(2.5, Math.max(1, n.d * this.pps - 1)); g.fillRect(x + (n.t - k.offset) * this.pps + 1, 2 + high - 2 - tall, wide, tall); }
+        }
+        g.globalAlpha = 1;
+      }
     }
     drawClip(g, k, off, W, H, paint, stereo, c) {
       const x0 = k.start * this.pps - off, w = Math.max(4, k.length * this.pps), a = Math.max(0, x0), b = Math.min(W, x0 + w);

@@ -1,12 +1,13 @@
 'use strict';
 /* Drum machine: up to 16 drums, each with a sound of its own from the General MIDI instruments, the synth or a file.
    A drum is plain data, kept in the project:
-     {id, name, note, kind, volume, pan, tune, decay, group, mute, solo, out, sends,
+     {id, name, note, kind, volume, pan, tune, decay, group, mute, solo, out, sends, color, effects,
       bank: {program, key, preset}, synth: {params, preset, drop, dropTime}, file: {fileId, name, start, end}}
    `note` is the MIDI note that plays it, so a pattern is an ordinary notes clip and everything that works on those works here.
    `kind` says which of the three sounds is used; the others are kept for when it changes back.
    `out` is the bus it plays into by itself, '' to play with the machine, and `sends` are like those of a strip: [{to, level, pre}].
-   What becomes of them is in core.js, see Route. */
+   What becomes of them is in core.js, see Route. `color` is there once somebody chose one, and `effects`, in what is saved, when it has any of
+   its own: while the app runs they are in the drum's strip, see DrumStrip in core.js. */
 {
   const {clamp} = DAW, MOST = 16, LONG = 4; // a decay of LONG leaves the sound its own length
   const NAMES = {35: 'Low kick', 36: 'Kick', 37: 'Side stick', 38: 'Snare', 39: 'Clap', 40: 'Electric snare', 41: 'Floor tom', 42: 'Closed hat', 43: 'High floor tom', 44: 'Pedal hat', 45: 'Low tom',
@@ -86,8 +87,35 @@
     constructor(ctx, dest) {
       this.ctx = ctx; this.dest = dest;
       this.gate = ctx.createGain(); this.level = ctx.createGain(); this.place = ctx.createStereoPanner();
-      this.gate.connect(this.place).connect(this.level);
+      this.gate.connect(this.place); this.place.connect(this.level);
+      this.from = this.gate; this.mono = true;
       this.full = this.volume = 1;
+    }
+    /* What comes to the pan: the sound itself, or what its effects made of it. `one` says that it has a single channel, see DrumStrip.join. */
+    take(from, one) {
+      this.one = one;
+      if (this.hold) this.hold.channelCount = one ? 1 : 2;
+      if (from === this.from) return;
+      if (this.hold) { this.from.disconnect(this.hold); from.connect(this.hold); }
+      else if (!this.closed) { this.from.disconnect(this.place); from.connect(this.place); }
+      this.from = from;
+    }
+    /* Whether it plays for nobody but the effects that listen to it. */
+    shut(on) {
+      if (on === !!this.closed) return;
+      this.closed = on;
+      const last = this.hold ?? this.from;
+      if (on) last.disconnect(this.place); else last.connect(this.place);
+    }
+    /* Holds it back by some seconds, while effects on other drums take as long. */
+    wait(seconds) {
+      if (seconds > 0 && !this.hold) {
+        this.hold = this.ctx.createDelay(1);
+        this.hold.channelCountMode = 'explicit'; this.hold.channelCount = this.one ?? this.mono ? 1 : 2;
+        if (!this.closed) { this.from.disconnect(this.place); this.hold.connect(this.place); }
+        this.from.connect(this.hold);
+      }
+      if (this.hold) this.hold.delayTime.value = seconds;
     }
     /* Whether it is heard in the machine. */
     home(on, input) {
@@ -131,7 +159,7 @@
       this.source = new DAW.types[{bank: 'midi', synth: 'synth', file: 'audio'}[kind]](this.ctx);
       this.source.output.connect(this.gate);
     }
-    drop() { this.source?.panic(); this.source?.output.disconnect(); for (const n of [this.place, this.level, this.loud, this.soft, this.post, this.early, this.taped, this.back]) n?.disconnect(); }
+    drop() { this.source?.panic(); this.source?.output.disconnect(); for (const n of [this.gate, this.hold, this.place, this.level, this.loud, this.soft, this.post, this.early, this.taped, this.back]) n?.disconnect(); }
   }
 
   class DrumSource extends DAW.SoundSource {
@@ -154,6 +182,7 @@
       super(ctx);
       this.maxVoices = 64;
       this.nodes = new Map(); // drum id -> Pad
+      this.strips = [];       // a DrumStrip for each drum, in order, once the machine is on a channel
       this.now = '';
       this.loadKit('Studio kit');
     }
@@ -164,8 +193,30 @@
       for (const [id, n] of this.nodes) if (!pads.some(p => p.id === id)) { this.hush(id); this.nodes.delete(id); setTimeout(() => n.drop(), 100); }
       for (const p of pads) if (!this.nodes.has(p.id)) this.nodes.set(p.id, new Pad(this.ctx, this.output));
       this.apply();
+      this.setStrips();
       this.host?.branch();
     }
+    /* Gives every drum its strip, and the strip the effects that come with the drum's data. */
+    setStrips() {
+      const {host} = this, {engine} = host ?? {}, had = new Map(this.strips.map(d => [d.pad.id, d]));
+      if (!host) return;
+      const was = engine.still;
+      engine.still = true;
+      try {
+        this.strips = this.pads.map(p => {
+          const d = had.get(p.id) ?? new DAW.DrumStrip(host, p, this.nodes.get(p.id)), {effects} = p;
+          had.delete(p.id);
+          d.pad = p;
+          delete p.effects;
+          if (Array.isArray(effects)) d.restore(effects);
+          return d;
+        });
+        for (const d of had.values()) d.dispose();
+      } finally { engine.still = was; }
+      engine.route();
+    }
+    /* The strip of a drum. */
+    strip(p) { return this.strips?.find(d => d.pad === p); }
     /* Call after a drum's `out` or `sends` changed. */
     reroute() { this.apply(); this.host?.branch(); }
     /* What the drums need routes for, see Channel.branch. */
@@ -180,8 +231,9 @@
     }
     /* Replaces every drum, by those of a built-in kit or by `pads`, see kits.js. The hits of a pattern go on to the drums on the same notes. */
     loadKit(name, pads = KITS[name]) {
+      const own = p => { const d = this.strips.find(d => d.pad.note === p.note); return d?.effects.length ? {effects: d.effects.map(e => e.toJSON())} : {}; }; // the effects of a drum go on to the one that takes its place
       this.preset = name;
-      this.setPads(pads.map(make));
+      this.setPads(pads.map(p => make({...p, ...own(p)})));
       this.now = this.pads[0].id;
     }
     /* A new drum on the first free note from the standard kit. */
@@ -231,22 +283,28 @@
     applyPad(p) {
       const n = this.nodes.get(p.id), s = (n.use(p.kind), n.source);
       n.home(!p.out, this.host?.input);
+      const q = p.synth.params;
+      n.mono = p.kind === 'bank' || (p.kind === 'file' ? (this.buffer(p)?.numberOfChannels ?? 1) === 1 : !(q.reverb || q.chorus || q.delay || q.unison > 1));
       n.set(this.params.level, DAW.gainOf(p.volume));
       for (const x of this.host?.routes ?? []) if (x.pad === p && !x.main) { x.level = p.sends.find(d => d.to === x.to)?.level ?? x.level; x.place(); }
       DAW.aim(this.ctx, n.place.pan, p.pan, .01);
       if (p.kind === 'bank') { s.params.program = p.bank.program; s.params.tune = p.tune * 100; s.params.level = 1; s.apply(); }
       else if (p.kind === 'synth') { const same = JSON.stringify(s.params) === JSON.stringify(p.synth.params); s.params = {...p.synth.params}; if (!same) s.apply(); }
       else { Object.assign(s, {buffer: this.buffer(p)}); Object.assign(s.params, {mode: 'once', pitch: true, root: 60, start: p.file.start, end: p.file.end, fadeIn: .001, fadeOut: .005, level: 1}); s.apply('level'); }
+      this.strip(p)?.join();
+      this.guard();
     }
+    /* A drum that is not heard, but that an effect listens to, plays on without being heard, as a muted track does. */
+    guard() { for (const d of this.strips ?? []) d.node.shut(!!d.eared && !this.open(d.pad)); }
     hush(id, t = DAW.now(this.ctx)) { for (const v of this.voices) if (v.pad === id) v.kill(t); }
     struck() { return true; }
-    get tail() { return Math.max(.05, ...this.pads.map(p => this.nodes.get(p.id).source?.tail ?? 0)); }
+    get tail() { return Math.max(.05, ...this.pads.map(p => (this.nodes.get(p.id).source?.tail ?? 0) + (this.strip(p)?.effects.length ? this.strip(p).tail : 0))); }
     /* A drum is heard unless it is muted, or others are soloed. */
     open(p) { return this.pads.some(x => x.solo) ? p.solo : !p.mute; }
 
     startVoice(note, velocity, t) {
       const p = this.pad(note);
-      if (!p || !this.open(p)) return null;
+      if (!p || !this.open(p) && !this.strip(p)?.eared) return null;
       const n = this.nodes.get(p.id), s = n.source;
       for (const v of this.voices) { // a drum cuts off its own last hit, and the others in its group
         const o = v.pad === p.id ? p : p.group && this.pads.find(x => x.id === v.pad && x.group === p.group);
@@ -277,7 +335,7 @@
       return w;
     }
 
-    toJSON() { return {params: this.params, preset: this.preset, pads: this.pads, now: this.now}; }
+    toJSON() { return {params: this.params, preset: this.preset, pads: this.pads.map(p => { const e = this.strip(p)?.effects; return e?.length ? {...p, effects: e.map(x => x.toJSON())} : p; }), now: this.now}; }
     fromJSON(d) {
       super.fromJSON(d);
       if (!Array.isArray(d?.pads) || !d.pads.length) return;
@@ -289,21 +347,25 @@
         p.note = num(x.note, 36, 0, 127); p.volume = num(x.volume, 0, -60, 6); p.pan = num(x.pan, 0, -1, 1); p.tune = num(x.tune, 0, -24, 24); p.decay = num(x.decay, LONG, .02, LONG); p.group = num(x.group, 0, 0, 3);
         p.out = text(x.out, '');
         p.sends = (Array.isArray(x.sends) ? x.sends : []).flatMap((d, i, all) => typeof d?.to === 'string' && d.to && all.findIndex(y => y?.to === d.to) === i ? [{to: d.to, level: num(d.level, DAW.SEND.def, -60, 6), pre: !!d.pre}] : []);
+        if (!DAW.isColor(x.color)) delete p.color;
+        if (!Array.isArray(p.effects)) p.effects = [];
         for (const k in p.synth.params) if (typeof p.synth.params[k] !== typeof synth[k]) p.synth.params[k] = synth[k];
         return p;
       }));
       this.now = text(d.now, '');
     }
-    /* Undo: which drums there are, and what each plays, goes back. How they are set does not, as on other tracks. */
-    rewind(d) {
+    /* Undo: which drums there are, and what each plays, goes back. How they are set does not, as on other tracks. `flag` is 'mute' or 'solo' when
+       turning all of those off is what is undone. */
+    rewind(d, flag) {
       if (!d?.pads) return;
       const had = new Map(this.pads.map(p => [p.id, p]));
       this.preset = d.preset;
+      if (Number.isFinite(d.params?.swing)) this.params.swing = d.params.swing; // the notes were moved by it, so it goes with them
       this.setPads(d.pads.map(x => {
         const p = had.get(x.id);
         if (!p) return make(x);
         const {name, note, kind, group, out = ''} = x, sends = (x.sends ?? []).map(d => ({...d, level: p.sends.find(y => y.to === d.to)?.level ?? d.level}));
-        return Object.assign(p, {name, note, kind, group, out, sends}, p.bank.preset !== x.bank.preset ? {bank: x.bank} : {}, p.synth.preset !== x.synth.preset ? {synth: x.synth} : {}, p.file.fileId !== x.file.fileId ? {file: x.file} : {});
+        return Object.assign(p, {name, note, kind, group, out, sends, color: x.color, effects: x.effects ?? []}, flag ? {[flag]: x[flag]} : {}, p.bank.preset !== x.bank.preset ? {bank: x.bank} : {}, p.synth.preset !== x.synth.preset ? {synth: x.synth} : {}, p.file.fileId !== x.file.fileId ? {file: x.file} : {});
       }));
     }
   }

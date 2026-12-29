@@ -23,11 +23,15 @@
       const x = structuredClone(saved), c = this.addChannel(x.type, this.nameAfter(x.name), at), anew = k => ({...k, id: uid()});
       c.setEffects([]);
       const now = new Map(x.effects.map(({id, ...e}) => [id, c.addEffect(e.type, e)?.id])); // the copies have ids of their own
-      for (const [type, data] of Object.entries(x.sources)) if (DAW.types[type]) c.setSource(type).fromJSON(data);
+      for (const [type, data] of Object.entries(x.sources)) {
+        for (const p of type === 'drums' ? data.pads ?? [] : []) for (const e of p.effects ?? []) for (const k of ['key', 'show']) if (e[k]?.startsWith?.(x.id + '/')) e[k] = c.id + e[k].slice(x.id.length); // a drum that listens to another one of its kit
+        if (DAW.types[type]) c.setSource(type).fromJSON(data);
+      }
       c.setSource(x.type);
       c.clips = x.clips.map(anew);
       c.frozen = x.frozen?.map(anew) ?? null;
       c.setStrip(x.strip);
+      c.unfolded = !!x.unfolded;
       this.engine.send([c], x.to); // stays with the master if that bus is gone
       c.setSends((x.sends ?? []).filter(d => this.engine.bus(d.to)));
       c.setLanes(DAW.Lanes.clean(c, (x.lanes ?? []).map(l => { const [kind, id, ...rest] = l.id.split('.'); return kind === 'fx' ? {...l, id: [kind, now.get(id), ...rest].join('.')} : l; })));

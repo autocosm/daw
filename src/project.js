@@ -191,8 +191,8 @@
     get channels() { return this.engine.channels; }
     get buses() { return this.engine.buses; }
     channel(id) { return this.channels.find(c => c.id === id); }
-    /* A channel or a bus. */
-    strip(id) { return this.engine.strips.find(s => s.id === id); }
+    /* A channel, a bus or a single drum. */
+    strip(id) { return this.engine.strip(id); }
     get clips() { return this.channels.flatMap(c => c.clips); }
     find(clipId) {
       for (const channel of this.channels) { const clip = channel.clips.find(k => k.id === clipId); if (clip) return {channel, clip}; }
@@ -455,7 +455,7 @@
     }
     /* Effects that listened to channels in `old` listen to `c`. */
     replace(old, c) {
-      for (const chain of [...this.engine.strips, this.engine.main]) for (const e of chain.effects) for (const k of ['key', 'show']) if (old.some(x => x.id === e[k])) e[k] = c.id;
+      for (const chain of this.engine.chains) for (const e of chain.effects) for (const k of ['key', 'show']) if (old.some(x => x.id === e[k])) e[k] = c.id;
       this.engine.route();
     }
     /* Lets go of sounds that nothing in the project uses now. */
@@ -463,7 +463,7 @@
 
     /* All there is to one channel. It shares its lists with the channel, so clone it to keep it. */
     channelJSON(c) {
-      return this.steadied(c, {id: c.id, name: c.name, color: c.color, to: c.to, type: c.type, strip: c.strip, clips: c.clips, frozen: c.frozen, effects: c.effects.map(e => e.toJSON()), ...c.sends.length && {sends: c.sends.map(x => x.toJSON())},
+      return this.steadied(c, {id: c.id, name: c.name, color: c.color, to: c.to, type: c.type, strip: c.strip, clips: c.clips, frozen: c.frozen, ...c.unfolded && {unfolded: true}, effects: c.effects.map(e => e.toJSON()), ...c.sends.length && {sends: c.sends.map(x => x.toJSON())},
         sources: Object.fromEntries(Object.entries(c.sources).map(([t, s]) => [t, s.toJSON()]))});
     }
     /* A chain's data with its lanes, and with everything that follows one at its first value. */
@@ -498,15 +498,6 @@
       const buses = d.buses ?? [], want = new Set([...d.channels, ...buses].map(c => c.id)); // no buses before version 8
       for (const c of this.engine.strips) if (!want.has(c.id)) this.engine.remove(c);
       // surviving effects are set, not rebuilt, so sound goes on
-      const restore = (chain, saved) => {
-        const had = new Map(chain.effects.map(e => [e.id, e])), list = [];
-        for (const d of saved.flatMap(d => DAW.effects[d.type]?.update?.(d) ?? [d])) { // an effect saved by an older version may have become two
-          let e = had.get(d.id);
-          if (e) e.fromJSON(d); else e = chain.addEffect(d.type, d);
-          if (e) list.push(e);
-        }
-        chain.setEffects(list);
-      };
       /* Sets the lanes. Where an undo takes one away, the setting goes back to where the lane began. */
       const guide = (chain, saved) => {
         const list = DAW.Lanes.clean(chain, saved);
@@ -516,7 +507,7 @@
       const strips = new Map(), added = new Set(); // strip -> what of its volume and pan to set, and those that were not there
       const settle = (c, x, fresh) => {
         c.name = String(x.name);
-        restore(c, x.effects ?? [{type: 'eq'}]); // projects from before effects get a flat EQ
+        c.restore(x.effects ?? [{type: 'eq'}]); // projects from before effects get a flat EQ
         if (fresh) added.add(c);
         const strip = {...DAW.STRIP, ...x.strip};
         if ('spread' in strip) { strip.right = Math.min(1, strip.spread); strip.left = -strip.right; delete strip.spread; } // version 2
@@ -536,6 +527,7 @@
         if (fresh) { c = this.engine.addChannel(x.id, x.name); this.engine.channels.pop(); }
         c.color = DAW.isColor(x.color) ? x.color : DAW.nthColor(this.dyed++); // no colors before version 10
         c.clips = (x.clips ?? []).map(k => { const {ctl, ...rest} = structuredClone(k), ok = DAW.Ctl.clean(ctl); return DAW.Blocks.clean(ok ? {...rest, ctl: ok} : rest); });
+        if (fresh || !undoing) c.unfolded = !!x.unfolded; // whether its drums have rows of their own in Tracks. No undo step
         c.frozen = x.frozen?.length ? structuredClone(x.frozen) : null;
         if (fresh || !undoing) {
           for (const [type, data] of Object.entries(x.sources ?? {})) if (DAW.types[type]) c.setSource(type).fromJSON(data);
@@ -543,7 +535,7 @@
         }
         else { // choosing a source is an undo step, its settings are not
           if (DAW.types[x.type]) c.setSource(x.type);
-          for (const [type, data] of Object.entries(x.sources ?? {})) c.sources[type]?.rewind?.(data);
+          for (const [type, data] of Object.entries(x.sources ?? {})) c.sources[type]?.rewind?.(data, d.flag);
         }
         return settle(c, x, fresh);
       });
@@ -557,7 +549,7 @@
         if (list.length || s.sends.length) s.setSends(list, undoing && !added.has(s) && !d.levels?.includes(s.id));
       }
       for (const [s, x] of all) guide(s, x.lanes); // no lanes before version 13
-      restore(this.engine.main, d.master?.effects ?? []); // also joins everything up
+      this.engine.main.restore(d.master?.effects ?? []); // also joins everything up
       guide(this.engine.main, d.master?.lanes);
       for (const [c, strip] of strips) c.setStrip(strip);
       for (const c of this.channels) this.loadFiles(c);

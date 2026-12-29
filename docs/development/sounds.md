@@ -8,8 +8,8 @@ A sound source (`drums`) of up to 16 drums. Each drum is plain data (see the top
 instrument of the General MIDI bank, `synth` a full synth patch with an extra fall in pitch, `file` a sound from the project's pool. Behind each is an ordinary
 `midi`, `synth` or `audio` source, so whatever those learn, drums learn too. A drum cuts off its own last hit and the others in its `group`.
 
-A pattern is a notes clip: every drum answers to one MIDI `note`. The grid (`DAW.DrumView`) only shows and edits the block that is selected,
-so the piano roll, recording, Freeze and export need nothing special. Swing is written into the note times. Edits on the grid do not restart
+A pattern is a notes clip: every drum answers to one MIDI `note`. The grid (`DAW.DrumView`) only shows and edits one block at a time,
+so the piano roll, recording, Freeze and export need nothing special. Swing is written into the note times, and undone with them. Edits on the grid do not restart
 playback (`drums` in src/app.js), since the transport reads notes as they come up.
 
 A drum plays in the machine, and so through the track's effects, pan and volume, or by itself into a bus (`pad.out`, the bus's id). It can also
@@ -29,14 +29,30 @@ send to buses (`pad.sends`, like a strip's: `{to, level, pre}`). After changing 
 
 A roll is 2 to 8 ordinary notes that fill a step. Every one after the first carries `roll`, its place in the roll (1, 2, …), and that is how the
 grid knows them (`DrumView.strikes`); playback, export and everything else see plain notes. A roll whose first note is gone falls apart into hits.
-Rolls come from the `Roll` choice above the grid, which paints them, from a step's right-click menu, or from the keys 1, 2, 3, 4, 6 and 8 on a step.
+Rolls come from the `A click makes` choice above the grid, which paints them, from a step's right-click menu, or from the keys 1, 2, 3, 4, 6 and 8 on a step.
 In what Claude writes for a drum machine, such a number in place of an x does the same.
 
 Built-in kits are in src/drums.js, with a volume and a pan for each drum and settings of their own for the synth sounds. Pans are as seen from the
 audience, like those of General MIDI banks. A project keeps its drums, not the name of a kit, so changing a kit changes no project. Saved kits are in
 src/kits.js: `DAW.kits` keeps what `DrumSource.SOUNDS` lists of every drum, and copies of the sound files, in this browser.
 
-`Mix` shows a row of volume, pan, output and sends for each drum in place of the steps, with a column for every bus that any drum sends to.
+### Drums as tracks
+
+A group is still one channel with the source `drums`, so files from before are read and written as they were. What is new sits on top:
+
+- Every drum has a `DrumStrip` (src/core.js), a `Chain` like a track's, in `source.strips` and `channel.kit`. Its id is `<channel>/<drum>`; `engine.strip(id)` and
+  `project.strip(id)` find it. `engine.drums` lists them all. `engine.strips` and `engine.channels` do not have them, so code that goes over tracks is not surprised.
+- Its volume, pan, mute, solo, output and sends are the drum's data as before. Its effects are saved as `pad.effects`, only when there are any, and its color as `pad.color`
+  when somebody chose one (`DAW.drumColor` gives the others, from the color of the group).
+- A drum without effects is wired as it always was. Drums whose effects take time are waited for by the rest of the group (`node.wait`).
+- Soloing a drum solos the group as well. A muted drum that an effect listens to goes on playing silently (`eared`, `shut`).
+- Lanes of its effects are called `snd.drums.<drum>.fx.<effect>.<setting>`, and belong to the channel.
+- `channel.unfolded`: whether the drums have rows and strips to see. It is saved, and no undo step.
+- The desktop app keeps all of this in the file, but does not play a drum's own effects yet.
+
+The steps are `DAW.DrumView`, one for the app (`DAW.drums`). The Drums module of Play (src/play-drums.js) shows them with `heads` for the drums' names, and the
+Sound panel shows its `panel`. Blocks with the same notes and length are one pattern: `patterns` gives each a letter, and `edit` writes a change to all of them
+unless `alone` is set. A group without blocks shows a draft, which `land` puts into the song with the first hit.
 
 ## The two synths
 

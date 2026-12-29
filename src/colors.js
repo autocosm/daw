@@ -27,6 +27,8 @@
   DAW.nthColor = n => ORDER[Math.floor(n / HUES) % ORDER.length] * HUES + n % HUES;
   DAW.isColor = v => Number.isInteger(v) && v >= 0 && v < PALETTE.length;
   DAW.colorName = v => `${NAMES[v % HUES]}, ${ROWS[Math.floor(v / HUES)][0].toLowerCase()}`;
+  /* The color of the nth drum of a machine that has the color `v`: light and bright in turn, through the hues from just before the machine's own on. */
+  DAW.drumColor = (v = 0, n) => { const row = Math.floor(v / HUES); return (n & 1 ? Math.max(1, row) : 0) * HUES + (v % HUES - 1 + (n >> 1) + HUES) % HUES; };
   const BUS = '#5b5e69', MASTER = '#c3c6d1';
   DAW.paint = s => PALETTE[s.color] ?? (s.type === 'bus' ? BUS : MASTER);
   /* The same on the dark ground of the Field and the EQ, where the gray of a bus would sink. */

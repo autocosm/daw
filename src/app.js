@@ -32,7 +32,9 @@
   project.onsavefail = () => { if (!warned) say('This window can’t keep your project: it will be lost when you close it.'); warned = true; };
   /* The selected strip: a channel, or a bus picked in the Mixer. A bus has no source, notes or clips, so `channel` is null then. */
   const strip = () => project.strip(ui.channel) ?? project.channels[0] ?? project.buses[0];
-  const channel = () => { const s = strip(); return s?.type === 'bus' ? null : s; }, source = () => channel()?.source;
+  /* For a single drum it is the drum machine that has it. `oneDrum` is the drum. */
+  const oneDrum = () => { const s = strip(); return s?.type === 'drum' ? s : null; };
+  const channel = () => { const s = strip(); return s?.type === 'bus' ? null : s?.host ?? s; }, source = () => channel()?.source;
   const wake = () => { const {ctx} = live().engine; if (ctx.state !== 'running') ctx.resume(); };
   addEventListener('pointerdown', wake, true);
   addEventListener('keydown', wake, true);
@@ -42,7 +44,8 @@
     select, say, selected: strip, snapping: () => ui.snap, save: () => { mixer.dirty = true; save(); },
     clip: () => { editButtons(); mixer.dirty = true; if (seen() === 'notes') drawRoll(); else if (seen() === 'sound' && channel()?.type === 'drums') drawEditor(); }, source: setSource, loop: setLoop, effects: () => show('effects'), fold: open => { ui.project = open; save(); }, cues: open => { ui.cues = open; save(); },
     dye: (c, e) => dyeMenu(c, e), menu: (kind, what, e) => menus[kind](what, e),
-    close: c => deleteStrip(c), freeze: c => freeze(c), cold: c => cold(c), open: k => { if (!timeline.chosen.has(k.id)) timeline.choose(k.id); if (k.kind === 'notes') show('notes'); else if (!cold(project.find(k.id).channel)) tools.settings(k.id); }
+    close: c => deleteStrip(c), freeze: c => freeze(c), cold: c => cold(c), open: k => { if (!timeline.chosen.has(k.id)) timeline.choose(k.id); const c = project.find(k.id).channel; if (c.type === 'drums' && k.kind === 'notes') DAW.Play.open('drums', k); else if (k.kind === 'notes') show('notes'); else if (!cold(c)) tools.settings(k.id); },
+    folded: () => { mixer.dirty = true; if (ui.console) mixer.build(); if (!project.strip(ui.channel)) ui.channel = strip()?.id ?? ''; save(); }, pattern: k => DAW.Play.open('drums', k)
   });
   timeline.pps = ui.pps;
   const tools = DAW.tools = new DAW.Tools(timeline, project, transport, {say, select, save, cold: c => cold(c), keep: (tool, too) => { Object.assign(ui, {tool, too}); save(); }}, ui);
@@ -58,6 +61,7 @@
     if (c.id === ui.channel) return;
     releaseAll();
     ui.channel = c.id;
+    if (c.type === 'drum') c.source.now = c.pad.id;
     if (c.type === 'bus' && ui.view === 'notes') ui.view = 'sound'; // a bus has no notes
     timeline.sync(); render(); save();
   }
@@ -99,7 +103,7 @@
   };
   project.onthaw = c => { say(`The frozen sound of ${c.name} is no longer stored, so it plays its notes again.`); timeline.build(); render(); transport.refresh(); save(); };
   project.pool.onload = () => { project.revision++; timeline.dirty = true; transport.refresh(); };
-  prints.working = () => [ui.channel];
+  prints.working = () => [channel()?.id ?? ui.channel];
   prints.on = ui.prints !== false;
   prints.onchange = c => { const r = timeline.rows.get(c.id); if (r) r.tape.hidden = !c.print; };
   const loads = DAW.loadView({button: $('load'), box: $('load-box'), load: gauge, prints, buffer: ui.buffer ?? 'small', on: {prints: v => { ui.prints = v; save(); }, buffer: v => { ui.buffer = v; save(); }}});
@@ -131,7 +135,7 @@
   const QUIET = 'A bus has no sound of its own to play. Select a track first.';
   // ---------- automation (see automation.js for what it does and automation-view.js for how it looks)
   const lanes = DAW.lanes = new DAW.LanesView(timeline, auto, {
-    select: s => { if (s !== engine.main) select(s); }, selected: () => strip(), say, cold: c => cold(c), bend: () => ui.bend,
+    select: s => { if (s !== engine.main) select(s); }, selected: () => channel() ?? strip(), say, cold: c => cold(c), bend: () => ui.bend,
     changed: (c, inBlocks) => { if (inBlocks) { heard = heardNow(); if (seen() === 'notes') drawRoll(); } lanes.refresh(c); timeline.dirty = true; editButtons(); save(); }
   });
   const showLanes = on => { ui.lanes = on; $('lanes').setAttribute('aria-pressed', on); $('lanes').setAttribute('aria-label', on ? 'Hide automation' : 'Show automation'); lanes.toggle(on); save(); };
@@ -156,9 +160,10 @@
     const {news} = auto;
     auto.news = new Set();
     for (const r of timeline.rows.values()) if (news.has(r.channel)) for (const k of [r.pan, r.sides, r.volume]) if (!k.hidden) k.sync();
+    for (const [d, r] of timeline.drums) if (news.has(d.host)) { r.pan.sync(); r.volume.sync(); }
     if (ui.console) mixer.follow(news);
     if (news.has(engine.main)) showMaster();
-    if (open && news.has(rack())) open.view.sync();
+    if (open && news.has(rack().host ?? rack())) open.view.sync();
     if (seen() === 'sound' && news.has(channel()) && !channel().frozen) { if (channel().type === 'drums') drums.follow(); else for (const c of controls) c.sync(); }
     if (seen() === 'sound' && strip()?.type === 'bus') for (const c of controls) c.sync(); // the sends to it
   }
@@ -275,6 +280,7 @@
     if (inRoll() || tools.any || !c) remove(); else deleteStrip(c);
   };
   async function deleteStrip(c) {
+    if (c.type === 'drum') { drums.show(c.host, drums.clip); drums.remove(c.pad); return; }
     const n = c.clips?.length, alone = c.type === 'bus' ? c.drums.map(x => ({name: x.pad.name, main: x.main, strip: x.strip})) : [], lone = alone.filter(x => x.main), fed = c.feeds ?? [], sent = c.type === 'bus' ? [...c.senders, ...alone.filter(x => !x.main)] : [], on = engine.bus(c.to)?.name ?? 'the master';
     $('sure-title').textContent = `Are you sure you want to delete ${c.name}?`;
     $('sure-lost').textContent = `${c.type === 'bus' ? `Its effects go too.${fed.length ? ` ${fed.length === 1 ? `${fed[0].name} stays and plays` : `Its ${fed.length} tracks stay and play`} straight into ${on}.` : ''}${lone.length ? ` ${listed(lone)} ${lone.length === 1 ? 'plays' : 'play'} ${engine.bus(c.to) ? `into ${on}` : `in ${listed([...new Set(lone.map(x => x.strip))])}`} again.` : ''}${sent.length ? ` ${listed(sent)} no longer ${sent.length === 1 ? 'sends' : 'send'} to it.` : ''}`
@@ -339,7 +345,7 @@
 
   // ---------- right-click menus
   /* Gives strips a color: the one asked about, and with it the others marked along with it. */
-  const dyeing = c => timeline.marked.has(c.id) ? markedTracks() : [c];
+  const dyeing = c => c.type !== 'drum' && timeline.marked.has(c.id) ? markedTracks() : [c];
   const dye = (c, color) => { project.edit(() => { for (const x of dyeing(c)) x.color = color; }); say(`${names(dyeing(c))}: ${DAW.colorName(color)}.`); };
   const colors = c => ({colors: c.color, pick: v => dye(c, v)});
   function dyeMenu(c, e) { DAW.menu(e, [colors(c)], `Color of ${c.name}`); }
@@ -366,10 +372,12 @@
     const on = list.every(s => s.sendTo(b.id));
     return {text: `Send to ${b.name}`, on, run: () => { if (on) unsend(list, b); else { project.edit(() => list.forEach(s => project.addSend(s, b.id))); say(`${listed(list)} now ${list.length === 1 ? 'sends' : 'send'} to ${b.name}.`); } }};
   });
+  const drumMenu = (d, e, input) => { select(d); drums.show(d.host, drums.clip?.id && d.host.clips.includes(drums.clip) ? drums.clip : blockOf(d.host)); drums.menu(e, d.pad, {rename: input ? () => rename(input) : null, colors: colors(d), open: v => show(v)}); };
   const menus = {
-    strip: (c, e) => DAW.menu(e, trackItems(c, timeline.rows.get(c.id)?.name), c.name),
+    strip: (c, e) => c.type === 'drum' ? drumMenu(c, e, timeline.drums.get(c)?.name) : DAW.menu(e, trackItems(c, timeline.rows.get(c.id)?.name), c.name),
     desk: (s, e, r) => {
       if (s === engine.main) { DAW.menu(e, [{text: 'Show effects', run: () => show('master')}, {text: 'Export the mix…', run: () => $('export-open').click()}], 'Master'); return; }
+      if (s.type === 'drum') { drumMenu(s, e, r.name.rename && r.name); return; }
       if (s.type !== 'bus') { DAW.menu(e, trackItems(s, r.name), s.name); return; }
       const put = change => () => { s.setStrip(change); timeline.sync(); mixer.dirty = true; save(); };
       DAW.menu(e, [r.name && {text: 'Rename', run: () => rename(r.name)}, {text: 'Show effects', run: () => { select(s); show('effects'); }}, '-', {text: 'Mute', on: s.strip.mute, run: put({mute: !s.strip.mute})}, {text: 'Solo', on: s.strip.solo, run: put({solo: !s.strip.solo})}, '-', ...sendItems([s]), '-', {text: 'New bus', run: () => newBus()}, {text: 'Delete bus…', run: () => deleteStrip(s)}], s.name);
@@ -383,6 +391,7 @@
         {text: 'Cut', key: '⌘X', off, run: () => { leaveRoll(); cut(); }}, {text: 'Copy', key: '⌘C', run: () => { leaveRoll(); copy(); }},
         {text: board ? `Paste ${boardText()} at the playhead` : 'Paste', key: '⌘V', off: !board || board.kind === 'notes', run: () => paste()},
         {text: 'Duplicate', key: '⌘D', off, run: () => { leaveRoll(); duplicate(); }}, '-',
+        clip.kind === 'notes' && n === 1 && c.type === 'drums' && {text: 'Open in Play', run: () => DAW.Play.open('drums', clip)},
         clip.kind === 'notes' && n === 1 && {text: 'Open in the piano roll', off, run: () => show('notes')},
         ...tools.items(id), '-',
         {text: 'Delete', key: '⌫', off, run: () => { leaveRoll(); remove(); }}, {text: 'Delete and close the gap', key: '⇧⌫', off, run: () => { leaveRoll(); remove(true); }}
@@ -456,7 +465,7 @@
   }
   /* Moves a drum of a drum machine to a track of its own, as notes or as audio. */
   async function splitDrum(p, audio) {
-    const c = channel(), hits = c.clips.some(k => k.notes?.some(n => n.note === p.note)), group = p.group && c.source.pads.filter(x => x !== p && x.group === p.group);
+    const c = drums.channel, hits = c.clips.some(k => k.notes?.some(n => n.note === p.note)), group = p.group && c.source.pads.filter(x => x !== p && x.group === p.group);
     if (icing.size) { say('Wait until the recording under way is done.'); return; }
     if (audio && !hits) { say(`${p.name} has no hits yet, so there is nothing to record.`); return; }
     if (transport.recording) transport.pause();
@@ -508,7 +517,7 @@
     showMixer(true); mixer.reveal(b);
     say(list.length ? `${listed(list)} now ${list.length === 1 ? 'sends' : 'send'} to ${b.name}.` : `Added ${b.name}. Use “+ Send” on any strip to send some of its sound here.`);
   }
-  const severalMarked = () => { const list = engine.strips.filter(s => timeline.marked.has(s.id)); return list.length > 1 ? list : []; };
+  const severalMarked = () => { const list = [...engine.strips, ...engine.drums].filter(s => timeline.marked.has(s.id)); return list.length > 1 ? list : []; };
   /* Sends a strip to a bus, or to 'new ' and an effect. When it is marked along with others, they all go. */
   function sendTo(s, to) {
     const many = severalMarked(), list = many.includes(s) ? many : [s];
@@ -527,7 +536,7 @@
     {text: `Show the effects of ${x.bus.name}`, run: () => openEffect(x.bus, x.bus.effects[0])}, '-',
     {text: 'Before the fader', on: x.pre, run: () => project.edit(() => x.set({pre: !x.pre}))}, '-',
     {text: 'Delete send', run: () => unsend([s], x.bus)}], `Send to ${x.bus.name}`);
-  const busMarked = () => { const list = engine.strips.filter(s => timeline.marked.has(s.id)); newBus(list.length > 1 ? list : []); };
+  const busMarked = () => { const list = [...engine.strips, ...engine.drums].filter(s => timeline.marked.has(s.id)); newBus(list.length > 1 ? list : []); };
   $('bus-them').onclick = busMarked;
   /* Shows a dialog and resolves the value of the button pressed, '' when closed with Escape. */
   const answer = d => new Promise(done => {
@@ -539,7 +548,7 @@
   $('split').onclick = split; $('copy').onclick = duplicate; $('remove').onclick = removePicked;
   /* M and S beside it turn off every mute, or every solo, on tracks and buses. Undo brings them back. */
   for (const [id, key] of [['no-mute', 'mute'], ['no-solo', 'solo']]) $(id).onclick = () => {
-    const list = engine.strips.filter(s => s.strip[key]);
+    const list = [...engine.strips, ...engine.drums].filter(s => s.strip[key]);
     project.mark(null, null, key);
     list.forEach(s => s.setStrip({[key]: false}));
     project.changed();
@@ -689,7 +698,7 @@
   // ---------- music from Claude
   /* Its choices are kept with the rest of the interface's. */
   const songs = DAW.songView({project, transport, say, answer, leave: () => files.leave(), set: ui.songs ??= {}, save: () => save(),
-    chosen: () => { const list = engine.strips.filter(s => timeline.marked.has(s.id)); return list.length ? list : strip() ? [strip()] : []; },
+    chosen: () => { const list = engine.strips.filter(s => timeline.marked.has(s.id)); return list.length ? list : strip() ? [channel() ?? strip()] : []; },
     master: {get: () => ui.master > 0 ? Math.max(-60, 20 * Math.log10(ui.master)) : -60, set: v => setMaster(v <= -60 ? 0 : 10 ** (v / 20))},
     added: (made, quiet, fresh) => {
       if (fresh) showLoop();
@@ -820,7 +829,7 @@
     mark: (s, range) => { if (range === undefined) timeline.pick(s.id); else timeline.pickMore(s.id, range); mixer.dirty = true; },
     open: openEffect, add: (s, type) => { let e; project.edit(() => { e = s.addEffect(type); }); openEffect(s, e); }, move: (s, from, to) => moveEffect(s, from, to), effectMenu: (e, s, x) => effectMenu(e, s, x),
     changed: () => { moved = true; save(); }, lamps: () => { lamps(); save(); }, touch: () => host.touch(),
-    bus: list => list ? newBus(list) : busMarked(), effects: effectsMenu, send: sendTo, sendMenu, unsend: (s, x) => unsend([s], x.bus), close: b => deleteStrip(b), menu: (s, e, r) => menus.desk(s, e, r),
+    bus: list => list ? newBus(list) : busMarked(), effects: effectsMenu, send: sendTo, sendMenu, unsend: (s, x) => unsend([s], x.bus), close: b => deleteStrip(b), menu: (s, e, r) => menus.desk(s, e, r), fold: c => timeline.fold(c),
     master: {get: () => engine.main.strip.volume, set: v => { setMaster(v <= -60 ? 0 : 10 ** (v / 20)); save(); }}
   });
   function showMixer(on) { if (on === !!ui.console && !ui.stage) return; ui.console = on; ui.stage = false; if (ui.view === 'master') ui.view = 'effects'; render(); if (on) mixer.reveal(strip()); save(); }
@@ -830,7 +839,7 @@
   let below = ''; // what the bottom frame showed before a module's own panel came
   const play = DAW.play = new DAW.PlayView($('play-view'), $('play-panel'), {
     project, transport, engine, timeline, say, save, select: s => select(s), selected: strip, edit: fn => project.edit(fn),
-    changed: () => { timeline.sync(); mixer.dirty = true; play.look(); save(); }, menu: (s, e, r) => menus.desk(s, e, r), last: () => ui.module,
+    changed: () => { timeline.sync(); mixer.dirty = true; play.look(); save(); }, menu: (s, e, r) => menus.desk(s, e, r), last: () => ui.module, tracks: k => { mainView('tracks'); timeline.choose(k.id); timeline.build(); timeline.scroller.scrollLeft = Math.max(0, k.start * timeline.pps - 60); timeline.reveal(project.find(k.id).channel); }, block: (c, last) => blockOf(c, last),
     enter: () => { if (ui.main !== 'play') mainView('play'); },
     panel: (m, fresh) => {
       if (m) { ui.module = m.id; if (fresh) { if (ui.view !== 'play') below = ui.view; ui.view = 'play'; ui.console = ui.stage = false; } }
@@ -866,22 +875,23 @@
     const own = c?.clips.filter(k => k.kind === 'notes').sort((a, b) => a.start - b.start) ?? [], at = transport.heard;
     return own.find(k => k.id === timeline.selected) ?? own.find(k => k.id === last) ?? own.find(k => at >= k.start && at < k.start + k.length) ?? own[0] ?? null;
   }
-  function drawRoll() { const c = channel(); roll.show(c?.frozen ? null : blockOf(c, roll.id), c); }
-  const drums = new DAW.DrumView(project, transport, {
+  function drawRoll() { const c = channel(); roll.show(c?.frozen ? null : blockOf(c, roll.id), c, oneDrum()); }
+  const drums = DAW.drums = new DAW.DrumView(project, transport, {
     edit: fn => project.edit(fn), changed: () => { heard = heardNow(); project.changed(); }, // steps are read as they come up, so playback need not start again
-    save, say, busy: () => cold(channel()), library: () => drawLibrary(), bank: () => bankCard(), open: k => timeline.choose(k.id),
+    save, say, busy: () => cold(drums.channel), bank: () => bankCard(),
+    look: () => { timeline.sync(); mixer.dirty = true; play.look(); play.sync(); save(); }, select: s => select(s), fx: (s, e) => { if (e) openEffect(s, e); else { select(s); show('effects'); } }, freeze: c => freeze(c), selected: strip, menuOf: (s, e) => menus.desk(s, e, {}),
     hit: (note, vel = 100) => { press('drum', note, vel); setTimeout(() => release('drum'), 120); },
     show: (b, x) => openEffect(b, x),
     bus: p => {
-      const c = channel(), b = project.edit(() => { const b = project.addBus([], freeBus(p.name)); engine.send([b], c.to); p.out = b.id; c.source.reroute(); return b; });
+      const c = drums.channel, b = project.edit(() => { const b = project.addBus([], freeBus(p.name)); engine.send([b], c.to); p.out = b.id; c.source.reroute(); return b; });
       say(`${p.name} now plays into a bus of its own, past the effects of ${c.name}.`);
       return b;
     },
     send: (p, to) => {
-      const c = channel(), b = project.edit(() => { const b = to.startsWith('new ') ? project.addEffectsBus(to.slice(4)) : engine.bus(to); p.sends = [...p.sends, {to: b.id, level: DAW.SEND.def, pre: false}]; c.source.reroute(); return b; });
+      const c = drums.channel, b = project.edit(() => { const b = to.startsWith('new ') ? project.addEffectsBus(to.slice(4)) : engine.bus(to); p.sends = [...p.sends, {to: b.id, level: DAW.SEND.def, pre: false}]; c.source.reroute(); return b; });
       say(`${p.name} now sends to ${b.name}.`);
     },
-    unsend: (p, b) => { const c = channel(); project.edit(() => { p.sends = p.sends.filter(d => d.to !== b.id); c.source.reroute(); c.setLanes(c.lanes); }); say(`${p.name} no longer sends to ${b.name}. Undo brings it back.`); },
+    unsend: (p, b) => { const c = drums.channel; project.edit(() => { p.sends = p.sends.filter(d => d.to !== b.id); c.source.reroute(); c.setLanes(c.lanes); }); say(`${p.name} no longer sends to ${b.name}. Undo brings it back.`); },
     split: splitDrum, keep: keepKit,
     forget: async name => {
       $('sure-title').textContent = `Are you sure you want to delete the kit ${name}?`; $('sure-lost').textContent = 'Undo does not bring it back. Tracks that use it keep their drums.';
@@ -892,7 +902,7 @@
 
   /* Kits somebody has saved are listed on every drum machine, in every project. */
   DAW.kits = new DAW.Kits(project.pool);
-  DAW.kits.onchange = () => { if (drums.el.isConnected && channel()?.type === 'drums') drums.draw(); };
+  DAW.kits.onchange = () => { if (drums.channel?.kit.length) { play.sync(); if (drums.panel.isConnected) drums.drawSide(); } };
   const kitName = () => $('kit-name').value.trim(), builtIn = name => DAW.types.drums.kits.some(k => k.toLowerCase() === name.toLowerCase());
   function kitNote() {
     const name = kitName(), had = DAW.kits.find(name), taken = builtIn(name);
@@ -901,8 +911,8 @@
     $('kit-note').textContent = taken ? 'That is the name of a built-in kit. Choose another one.' : had ? `This replaces your kit ${had.name}.` : 'Saves the sound, volume, pan, pitch and decay of every drum, for all your projects in this browser. Steps, outputs and sends stay with this project.';
   }
   function keepKit() {
-    const s = source(), name = s.preset;
-    $('kit-name').value = !name ? channel().name : builtIn(name) ? `My ${name[0].toLowerCase()}${name.slice(1)}` : name;
+    const s = drums.source, name = s.preset;
+    $('kit-name').value = !name ? drums.channel.name : builtIn(name) ? `My ${name[0].toLowerCase()}${name.slice(1)}` : name;
     kitNote();
     $('kit').showModal(); $('kit-name').select();
   }
@@ -910,14 +920,14 @@
   $('kit-close').onclick = () => $('kit').close();
   $('kit-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const s = source(), name = kitName();
+    const s = drums.source, name = kitName();
     if (!name || builtIn(name)) return;
     $('kit-go').disabled = true;
     const kept = await DAW.kits.save(name, s);
     if (!kept) { $('kit-note').textContent = 'This browser window keeps no files, so the kit could not be saved. It stays in this project.'; $('kit-go').disabled = false; return; }
     s.preset = name;
     $('kit').close();
-    drums.draw(); save(); say(`Saved ${name}. It is under Yours in the list of kits.`);
+    play.sync(); if (drums.panel.isConnected) drums.drawSide(); save(); say(`Saved ${name}. It is under Yours in the list of kits.`);
   });
 
   const ABOUT = {
@@ -952,18 +962,19 @@
     if (rack() && effects) drawChain(); else { closeEffect(); lamps(); }
     play.sync();
     if (!c) return;
-    const type = c.type;
+    const type = channel()?.type ?? 'bus', cool = channel()?.frozen;
     document.body.dataset.type = type;
     DAW.tint(document.body, c);
     if (at === 'notes') drawRoll();
-    $('library').hidden = bus || !!c.frozen;
-    if (bus || c.frozen) $('save').hidden = $('synth-views').hidden = true;
+    $('library').hidden = bus || !!cool || type === 'drums';
+    if (bus || cool) $('save').hidden = $('synth-views').hidden = true;
     if (bus) { drawBus(c); return; }
-    if (c.frozen) { controls = []; when = []; render.for = ''; $('preset').textContent = c.name; $('about').textContent = ''; $('editor').replaceChildren(coldCard(c)); return; }
+    if (cool) { controls = []; when = []; render.for = ''; $('preset').textContent = c.name; $('about').textContent = ''; $('editor').replaceChildren(coldCard(channel())); return; }
+    if (type === 'drums') { $('save').hidden = $('synth-views').hidden = true; drawEditor(); return; }
     $('about').textContent = ABOUT[type];
-    $('search').hidden = type !== 'midi' && !(type === 'drums' && source().current.kind !== 'file');
+    $('search').hidden = type !== 'midi';
     if (render.for !== c.id + type) { $('search').value = ''; render.for = c.id + type; }
-    $('save').hidden = type === 'midi' || type === 'audio' || type === 'drums';
+    $('save').hidden = type === 'midi' || type === 'audio';
     drawLibrary();
     drawEditor();
     title();
@@ -1018,9 +1029,9 @@
       groups.get(p.cat).push(p);
     }
     $('list').replaceChildren(...[...groups].map(([cat, items]) => h('div', {role: 'group', 'aria-label': cat}, h('h3', {}, cat), items.map(p => h('div', {className: 'item'},
-      h('button', {type: 'button', 'data-name': p.name, onclick: () => { source().loadPreset(p); if (type === 'drums') { drawEditor(); drums.on.hit(source().current.note); } syncAll(); title(); labelParts(); save(); }}, p.name),
+      h('button', {type: 'button', 'data-name': p.name, onclick: () => { source().loadPreset(p); syncAll(); title(); labelParts(); save(); }}, p.name),
       p.own ? h('button', {type: 'button', className: 'remove', 'aria-label': `Delete preset ${p.name}`, onclick: () => { mine[type] = mine[type].filter(x => x.name !== p.name); keep(USER, mine); drawLibrary(); title(); }}, '×') : null)))));
-    if (!groups.size) $('list').append(h('p', {}, !find && type === 'drums' ? 'Sound files in this project are listed here.' : `No instrument matches “${$('search').value.trim()}”.`));
+    if (!groups.size) $('list').append(h('p', {}, `No instrument matches “${$('search').value.trim()}”.`));
     title();
     // bring the current one into view without moving the page
     const on = $('list').querySelector('[aria-pressed=true]');
@@ -1047,7 +1058,7 @@
   function drawEditor() {
     const s = source(), type = channel().type, groups = new Map();
     controls = []; when = [];
-    if (type === 'drums') { if (drums.el.parentNode !== $('editor')) $('editor').replaceChildren(drums.el); drums.show(channel(), blockOf(channel(), drums.clip?.id)); return; }
+    if (type === 'drums') { if (drums.panel.parentNode !== $('editor')) $('editor').replaceChildren(drums.panel); drums.show(channel(), blockOf(channel(), drums.clip?.id), oneDrum()); return; }
     const views = s.constructor.LINKS && ui.synth !== 'knobs';
     $('synth-views').hidden = !s.constructor.LINKS;
     if (!views) for (const p of s.constructor.schema) {
@@ -1092,7 +1103,7 @@
     changed() { lamps(); save(); },
     route: () => engine.route(),
     /* The channels an effect here can react to. */
-    tracks: () => engine.strips.filter(c => c !== rack()),
+    tracks: () => { const me = rack(); return [...engine.strips.filter(c => c !== me && c !== me.host), ...engine.drums.filter(d => d !== me && !d.host.frozen)]; },
     track: id => host.tracks().find(c => c.id === id),
     say,
     /* The Field of one track, which its EQ can show in place of the curve. */
@@ -1127,7 +1138,7 @@
   let drawn = null; // the strip whose chain is on screen
   function drawChain() {
     const c = rack(), list = c.effects, master = c === engine.main;
-    $('effects').dataset.type = master ? 'master' : c.type;
+    $('effects').dataset.type = master ? 'master' : c.host?.type ?? c.type;
     DAW.tint($('effects'), master ? null : c);
     const effect = list.find(e => e.id === chosen.get(c.id)) ?? list[0];
     const named = effectNames(c), at = list.indexOf(effect), move = (from, to) => moveEffect(c, from, to), kept = drawn === c ? $('chain').scrollTop : 0;
@@ -1135,7 +1146,7 @@
     const hold = () => $('chain').querySelector('.now .which')?.focus({preventScroll: true}); // the list is new: the keyboard goes on from the same effect
     $('chain').replaceChildren(
       h('h2', {}, c.name),
-      h('ol', {}, h('li', {className: 'end'}, master ? 'All tracks' : c.type === 'bus' ? (n => `${n} ${n === 1 ? 'track' : 'tracks'}`)(c.comers.length) : DAW.types[c.type].label),
+      h('ol', {}, h('li', {className: 'end'}, master ? 'All tracks' : c.type === 'bus' ? (n => `${n} ${n === 1 ? 'track' : 'tracks'}`)(c.comers.length) : c.type === 'drum' ? 'The drum’s sound' : DAW.types[c.type].label),
         list.map((e, i) => h('li', {'data-effect': e.id, className: e === effect ? 'now' : '', oncontextmenu: ev => effectMenu(ev, c, e)},
           h('button', {type: 'button', className: 'power', 'aria-label': `${named[i]} on`, onclick: () => switchEffect(e)}),
           h('button', {type: 'button', className: 'which', 'aria-pressed': e === effect, onkeydown: ev => { // the same by keyboard: Option and an arrow
@@ -1153,7 +1164,7 @@
     lamps();
     if (open?.effect === effect && effect) { open.view.sync(); return; }
     closeEffect();
-    if (!effect) { $('fx-view').append(h('p', {className: 'none'}, master ? 'The master has no effects. Add one to shape the whole mix.' : c.fx ? 'This effects bus has no effects, so nothing comes out of it. Add one.' : `This ${c.type === 'bus' ? 'bus' : 'channel'} has no effects. Its sound goes straight to pan and volume.`)); return; }
+    if (!effect) { $('fx-view').append(h('p', {className: 'none'}, master ? 'The master has no effects. Add one to shape the whole mix.' : c.fx ? 'This effects bus has no effects, so nothing comes out of it. Add one.' : `This ${c.type === 'bus' ? 'bus' : c.type === 'drum' ? 'drum' : 'channel'} has no effects. Its sound goes straight to pan and volume.`)); return; }
     open = {effect, view: DAW.effectViews[effect.constructor.type](effect, host)};
     $('fx-view').append(open.view.el);
   }
@@ -1618,6 +1629,14 @@
     if (ui.stage) stage.frame();
     if (seen() === 'notes') roll.frame();
     placementFrame();
+    if (!play.on) for (const [d, r] of timeline.drums) {
+      d.analyser.getFloatTimeDomainData(buf);
+      let m = 0;
+      for (let i = 1024; i < 2048; i++) m = Math.max(m, Math.abs(buf[i]));
+      r.peak = Math.max(m, (r.peak ?? 0) * .9);
+      const tall = Math.round(clamp((20 * Math.log10(r.peak + 1e-5) + 48) / 48, 0, 1) * 24);
+      if (tall !== r.shown) { r.shown = tall; r.level.style.height = tall / .24 + '%'; }
+    }
     if (!play.on) for (const r of timeline.rows.values()) {
       r.channel.analyser.getFloatTimeDomainData(buf);
       let m = 0;
@@ -1625,7 +1644,7 @@
       r.peak = Math.max(m, (r.peak ?? 0) * .9);
       r.level.style.height = clamp((20 * Math.log10(r.peak + 1e-5) + 48) / 48, 0, 1) * 100 + '%';
     }
-    if (seen() === 'sound') { scope(); if (channel()?.type === 'drums' && !channel().frozen) drums.frame(); else synths.frame(); }
+    if (seen() === 'sound') { if (channel()?.type !== 'drums') { scope(); synths.frame(); } }
   }
   function frame(now) {
     const {engine, transport, project} = live();

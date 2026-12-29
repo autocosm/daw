@@ -112,7 +112,9 @@
       return i; // the band that changed
     }
     function choose(i) { if (i === pick) return; pick = eq.pick = i; stale = true; if (listening) hear(); sync(); }
-    function hear() { eq.listen(listening ? pick : -1); for (const s of [main, ...rows.map(r => r.switches)]) s.sync(); }
+    function hear() { eq.listen(listening ? pick : -1); for (const s of [main, ...rows.map(r => r.switches)]) s.sync(); solo.place(); }
+    const solo = DAW.soloMark(plot, {at: () => nodes[pick], others: () => nodes, on: () => listening, set: on => { listening = on; hear(); }, name: () => nameOf(pick),
+      slide: (dx, key) => change({freq: fOf(xOf(eq.bands[pick].freq) + dx / plot.clientWidth), on: true}, key)});
 
     function sync() {
       if (eq.pick >= 0 && eq.pick !== pick) { pick = eq.pick; if (listening) hear(); }
@@ -200,6 +202,7 @@
         const by = Math.abs(y(a) - y(b)) < 22 ? Math.max(0, 32 - Math.abs(x)) / 2 : 0, way = x < 0 ? -1 : 1;
         nodes[i].style.translate = `${-by * way}px`; nodes[i + 6].style.translate = `${by * way}px`;
       }
+      solo.place();
     }
 
     // ---------- working on the graph
@@ -261,7 +264,7 @@
     function frame() {
       const k = devicePixelRatio, w = plot.clientWidth, hh = plot.clientHeight;
       if (!w || !hh) return;
-      if (w !== W || hh !== H || canvas.width !== Math.round(w * k)) { W = w; H = hh; canvas.width = Math.round(W * k); canvas.height = Math.round(H * k); stale = true; }
+      if (w !== W || hh !== H || canvas.width !== Math.round(w * k)) { W = w; H = hh; canvas.width = Math.round(W * k); canvas.height = Math.round(H * k); stale = true; solo.place(); }
       if (stale) {
         stale = false;
         // one curve, or one for each part once bands treat them differently

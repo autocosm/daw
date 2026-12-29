@@ -10,8 +10,8 @@ There are two versions, and they open and save the same projects.
 | --- | --- | --- |
 | **What it is** | The complete DAW, in the browser | The same DAW in C++, for macOS, Windows and Linux |
 | **Tracks, piano roll, Mixer, export** | Yes | Yes |
-| **[6 sound modules](docs/sounds/README.md), [18 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play, and have plain knobs |
-| **The Field (a visualizer of the mix), automation lanes, patch bay, drum grid, freeze** | Yes | Not yet |
+| **[6 sound modules](docs/sounds/README.md), [19 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the Noise Gate, and have plain knobs |
+| **The Field (a visualizer of the mix), automation lanes, patch bay, [Play](docs/README.md) with drum patterns and stunts, freeze** | Yes | Not yet |
 | **[Mastering view](docs/mastering.md), Stage cues, Ask Claude** | Yes | Not yet |
 | **Recording from a microphone or line input** | No | Planned |
 
@@ -77,7 +77,7 @@ As of December 27, 2026. The Chrome version is fully built out. The desktop app 
 | 2 | Engine: projects play and render as in Chrome | Done |
 | 3 | All instruments and effects | Done |
 | 4 | First version to work in: Tracks, block editing, piano roll, Mixer, export | Done |
-| 5 | The rest of the screens: draggable effect pictures, the Field, automation, Mastering, patch bay, drum grid, freeze, Stage, Ask Claude | Next, not started |
+| 5 | The rest of the screens: draggable effect pictures, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Stage, Ask Claude | Next, not started |
 | 6 | Recording from inputs, MIDI keyboards, and gear on stage | Planned |
 | 7 | Signed installers, and a user guide for the desktop app | Planned |
 

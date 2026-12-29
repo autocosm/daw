@@ -1,55 +1,79 @@
-/* The drum machine: a grid of steps on the left, the chosen drum on the right. */
-[data-type=drums] #desk{overflow:hidden;display:flex;flex-direction:column}
+/* Drums: one drum or the whole group in the Sound panel, the drums' rows in Tracks and strips in the Mixer, and the Drums module of Play. */
 [data-type=drums] #desk .head{display:none}
-[data-type=drums] #editor{flex:1;min-height:0;display:block}
-.machine{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:14px}
-.beat{display:flex;flex-direction:column;min-height:0}
-.beat .tools{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-bottom:5px;font-size:12px}
-.beat .tools label{display:flex;align-items:center;gap:5px}
-.beat .tools b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
-.beat .tools input{width:56px;height:20px;accent-color:var(--on)}.beat .tools output{min-width:4ch}
-.kits{display:flex;align-items:center;gap:4px}.kits .forget{border:0;padding:0 2px}.kits .forget svg{display:block;width:16px;height:16px}
-.beat .tools select{padding:0 3px;max-width:112px}
-.beat .tools button,.machine .more{min-height:24px;padding:1px 8px}
-.beat .tools .main{background:var(--on);color:var(--off);border-color:var(--on)}
-.acts{display:flex;gap:4px;margin-left:auto}.pages{display:flex}.pages button{border-radius:0;margin-left:-1.5px}.pages button:first-child{border-radius:7px 0 0 7px}.pages button:last-child{border-radius:0 7px 7px 0}
-.pages [aria-pressed=true],.flag[aria-pressed=true]{background:var(--on);color:var(--off)}
-.machine select,.drum .row>input:not(.file){height:25px;padding:0 6px;border:1.5px solid var(--on);border-radius:7px;background:var(--well);color:inherit;font:inherit}
-.field{position:relative;flex:0 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--on) 40%,#0000) transparent}
-.pad{display:grid;grid-template-columns:112px 21px 21px minmax(0,1fr);gap:2px 3px;height:20px;margin-bottom:2px;align-items:stretch}
-.pad button{min-height:0;padding:0;border-radius:5px;touch-action:none}
-.who-pad{border:0;text-align:left;padding:0 7px!important;overflow:hidden;text-overflow:ellipsis}
-.who-pad:hover{background:color-mix(in srgb,var(--on) 11%,#0000)}.who-pad[aria-pressed=true]{background:var(--on);color:var(--off)}
-.flag{font-size:10.5px;line-height:1;font-weight:700}
-.line{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px}
-.pad .cell{border:0;border-radius:3px;background:linear-gradient(var(--on),var(--on)) bottom/100% calc(var(--v,0)*100%) no-repeat color-mix(in srgb,var(--on) 21%,#0000)}
-.pad .cell.odd{background-color:color-mix(in srgb,var(--on) 11%,#0000)}.pad .cell.bar{box-shadow:-2px 0 0 var(--on)}
-.pad .cell:has(i){display:flex;align-items:flex-end;gap:1px;overflow:hidden}.pad .cell i{flex:1;min-width:0;height:calc(var(--v)*100%);background:var(--on)}
-.pad .cell:hover{outline:1.5px solid var(--on)}
-.quiet .cell,.quiet .who-pad{opacity:.45}
-.needle{position:absolute;left:0;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 0 1px #17161c;pointer-events:none}
-.machine .more{flex:none;align-self:flex-start;margin-top:3px}
-.drum{min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--on) 40%,#0000) transparent;border-left:2px solid var(--on);padding:0 4px 6px 12px;--cell:50px;--dial:38px}
-.drum .row{display:flex;align-items:center;gap:6px;margin-bottom:6px}.drum .row>input{flex:1;font-weight:700}
-.drum .drop{padding:0 6px;min-height:25px;border:0}.drum .drop svg{width:16px}
-.drum .choice{margin-bottom:6px}.drum .small{font-size:12px;gap:12px;margin-top:4px}.drum .small label{display:flex;align-items:center;gap:5px}
-.drum .which{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-.drum .knobs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px 0}
-.drum .knob{font-size:11.5px;line-height:1.15;white-space:nowrap}.drum .dial{width:var(--dial);height:var(--dial)}
-.drum .group{max-width:none;margin-top:8px}.drum .group .knobs{grid-template-columns:repeat(6,minmax(0,1fr))}.drum .top{flex-wrap:wrap}
-@container (max-width:760px){.machine{grid-template-columns:minmax(0,1fr) 250px}.pad{grid-template-columns:78px 19px 19px minmax(0,1fr)}.drum .knobs,.drum .group .knobs{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.drum .bank{margin-top:8px}
-/* the mixer in place of the steps: volume, pan, output, a column for each bus the drums send to, and one to add more */
-.desk-row{display:grid;grid-template-columns:88px 66px minmax(70px,140px) var(--sent,) minmax(56px,76px);gap:3px;min-width:0}
-.machine .desk-row select,.machine .taps select{height:20px;min-width:0;width:100%;padding:0 3px;border-width:1.5px;border-radius:4px;font-size:11.5px;font-weight:600}
-.machine select.add{background:none;border-style:dashed;border-color:color-mix(in srgb,var(--on) 45%,#0000)}
-.machine .tap{min-width:0}.machine .tap .dial{position:relative;width:20px;height:20px}
-.tap.value output{flex:1;min-width:0;padding-right:5px;font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;overflow:hidden}
+[data-type=drums] #editor{display:block}
+.drum-panel{display:flex;flex-wrap:wrap;gap:8px 18px;--cell:62px;--dial:clamp(34px,(100cqh - 100px)/2,46px)}
+.drum-panel .group{flex:0 0 auto;max-width:none;min-width:0}
+.drum-panel .group>.top{min-height:23px;margin-bottom:4px}
+.drum-panel .group .knobs{display:grid;grid-template-columns:repeat(var(--across,3),var(--cell));gap:6px 0;--n:1}
+.drum-panel .group[aria-label="All drums"]{--across:1}
+.drum-panel .what{width:292px}.drum-panel .what .choice{margin-bottom:6px}
+.drum-panel .pair{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:6px;margin-bottom:5px}
+.drum-panel select{height:26px;min-width:0;padding:0 6px;border:1.5px solid var(--on);border-radius:7px;background:var(--well);color:inherit;font:inherit}
+.drum-panel .row{display:flex;align-items:center;gap:6px;margin-bottom:6px}.drum-panel .which{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.drum-panel .forget{border:0;padding:0 2px}.drum-panel .forget svg{display:block;width:16px;height:16px}
+.drum-panel .main{background:var(--on);color:var(--off);border-color:var(--on)}
+.drum-panel .fx-list{width:216px}.drum-panel .fx-list p{margin:8px 0 0;font-size:12px;line-height:1.3}
+.drum-panel .goes{width:236px}.drum-panel .taps{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.drum-panel .taps .dial{position:relative;width:20px;height:20px}.drum-panel .add{border-style:dashed;background:none}
+.drum-chips{display:flex;flex-wrap:wrap;gap:5px}.drum-chips button{display:flex;align-items:center;gap:6px;min-height:26px;padding:1px 9px}
+.drum-chips i{width:11px;height:11px;border-radius:3px;box-shadow:0 0 0 1.5px var(--on)}.drum-chips .off{opacity:.5}.drum-chips .icon{width:13px;height:13px}
+.drum-panel .many{flex:1 1 320px}.drum-panel .bank{flex:1 1 300px;max-width:560px}
+/* a small knob with its value beside it */
+.tap.value output{flex:1;min-width:0;font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
 .tap.value .typed{flex:1;min-width:0;width:0;height:18px;padding:0 3px;border:0;font:inherit;font-size:11.5px}
-.machine .out-to{appearance:auto}.pad .none{display:flex;justify-content:flex-start;width:100%;align-items:center;gap:2px;border:1.5px dashed color-mix(in srgb,var(--on) 28%,#0000);border-radius:4px;background:none;font-size:11.5px;overflow:hidden;white-space:nowrap;opacity:.6;padding:0 3px 0 1px}
-.pad .none svg{flex:none;width:14px;height:14px}.pad .none:hover:enabled{opacity:1}.pad .none:disabled{visibility:hidden}
-.who-pad.away{font-style:italic}
-.drum .small{margin:0 0 4px;white-space:nowrap}.drum .small select{height:22px}.drum .small label{min-width:0;flex:0 1 auto}.drum .small label .out-to{width:128px;min-width:0}.drum .small .add{flex:0 1 80px;min-width:0}.drum .small button{min-height:22px;padding:0 9px}
-.drum .taps{flex-wrap:wrap;gap:4px}.drum .taps .tap{width:calc(33.3% - 3px)}
-.quiet .desk-row{opacity:.5}
+/* the arrow of a group, on its row and on its strip */
+.unfold{min-height:0;padding:0;border:0;display:grid;place-items:center;color:var(--ink)}.unfold .icon{width:16px;height:16px;transform:rotate(-90deg);transition:transform .12s}.unfold[aria-expanded=true] .icon{transform:none}
+.strip>.unfold{position:absolute;left:11px;bottom:4px;width:20px;height:20px;border-radius:5px}.unfold:hover{background:color-mix(in srgb,currentColor 16%,#0000)}
+.slim .channel[data-type=drums] .close{align-self:start;height:14px}.slim .strip>.unfold{bottom:1px;height:16px}
+.desk-strip .unfold{color:var(--on);width:16px;height:16px;margin-left:-2px}
+/* rows of single drums in Tracks */
+.drum-row{display:flex;height:28px;border-bottom:1.5px solid var(--line);scroll-margin:88px 0 8px}
+.strip.drum-strip{grid-template-columns:minmax(0,1fr) auto 57px 50px 7px;gap:5px;padding:2px 6px 2px 33px}
+.drum-strip::before{width:8px;left:8px}.drum-strip::after{content:"";position:absolute;inset:0 auto -1.5px 0;width:8px;background:var(--group);z-index:1}
+.on .drum-strip::before{width:10px}.drum-row .dye{left:8px}
+.picked .strip.drum-strip::after{inset:0 auto -1.5px 0;border:0}.drum-row.picked .drum-strip{box-shadow:inset 0 0 0 2.5px var(--ink)}
+.drum-strip .name{width:100%;font-weight:600}.drum-row.silent .name{opacity:.5}
+.drum-strip .keys>button{min-height:20px;height:20px}
+.drum-strip .tap{height:21px;background:none;box-shadow:none;gap:3px}.drum-strip .tap .knob{width:auto}.strip.drum-strip .tap .dial{position:relative;width:21px;height:21px;margin:0}
+.drum-strip .tap .cap{display:block}.drum-strip .tap .hand{display:none}
+@media(max-width:760px){.strip.drum-strip{display:flex;padding-left:26px}.drum-strip .tap{display:none}}
+/* a group in the Mixer */
+.kit-frame{flex:none;display:flex;gap:2px;height:100%;padding:3px;border-radius:6px;background:var(--paint)}.kit-frame>.desk-strip:not(:last-child){border-radius:3px}
+.kit-frame>.desk-strip:last-child{width:80px}
+/* the Drums module */
+.beat-stage{position:absolute;inset:0}.beat-stage>h2{position:absolute;left:0;top:0;width:186px;height:34px;margin:0;padding:0 11px;display:flex;align-items:center;font-size:13px;font-weight:700;background:var(--case);color:var(--ink);border-bottom:1.5px solid var(--line)}
+.beat-full{position:absolute;inset:34px 0 0;display:grid;grid-template:auto minmax(0,1fr)/186px minmax(0,1fr)}.beat-full[hidden]{display:none}
+.beat-stage::before{content:"";position:absolute;inset:0 auto 0 0;width:186px;background:var(--case)}
+.beat-side{position:relative;display:flex;flex-direction:column;padding:8px 9px 8px 17px;background:var(--case);color:var(--ink);border-bottom:1.5px solid var(--line)}
+.beat-title{display:flex;align-items:center;gap:7px;height:22px}.beat-title .slim-name{flex:0 1 auto;width:auto;field-sizing:content;max-width:104px;height:22px;font-weight:700;font-size:14px}.beat-title>span{color:var(--soft);font-size:12px;white-space:nowrap}.play-stage .beat-side{--soft:light-dark(#5b5e69,#a7a4b5)}
+.beat-title select{height:22px;min-width:0;border:1.5px solid var(--line);border-radius:5px;background:var(--case);color:inherit;font:inherit;font-weight:700}
+.beat-top{display:flex;gap:4px;margin:6px 0 auto}.beat-top button{width:26px;min-height:22px;height:22px;padding:0;border-color:var(--line);border-radius:5px;font-size:12px;font-weight:700}.beat-top .icon{width:14px;height:14px;margin:auto}
+.beat-top .lit{background:var(--ink);color:var(--case)}.beat-top .ice[aria-pressed=true]{background:#bfe3f5;color:#17161c}.beat-top .ice:disabled{opacity:.35}
+.beat-top .slim-level{position:absolute;right:7px;top:8px;height:52px}
+.plus{display:flex;align-items:center;gap:5px}.plus .icon{width:13px;height:13px}.beat-side .plus{align-self:flex-start;min-height:24px;padding:1px 9px;border-color:var(--line)}
+.beat-side .kits{display:flex;gap:4px;margin:5px 0}.beat-side .kits :is(select,button){min-height:24px;height:24px;border:1.5px solid var(--line);border-radius:7px;background:none;color:inherit;font:inherit;font-size:12.5px;font-weight:600}.beat-side .kits select{flex:1;min-width:0;padding:0 2px}.beat-side .kits option,.beat-side .kits optgroup{background:var(--case);color:var(--ink)}.beat-side .kits button{flex:none;padding:0 7px}.beat-side .kits .forget{border:0;padding:0}.beat-side .kits .forget svg{display:block;width:16px;height:16px}
+.beat-head{min-width:0;padding:6px 14px 0}
+.song-box{position:relative}.song-line{position:absolute;inset:0 auto 0 0;width:2px;background:#ff5a5f;pointer-events:none}.beat-song{display:block;width:100%;height:56px;cursor:pointer;touch-action:none}
+.beat-bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px 13px;padding:8px 0 7px;font-size:12.5px;color:var(--soft)}
+.beat-bar :is(label,.pair,.acts){display:flex;align-items:center;gap:6px;white-space:nowrap}.beat-bar .acts{margin-left:auto}
+.beat-bar :is(button,select){min-height:25px;height:25px;padding:0 9px;border:1.5px solid #57546a;border-radius:7px;background:none;color:#fff;font:inherit;font-weight:600}.beat-bar select{padding:0 4px;max-width:130px}.beat-bar option,.beat-bar optgroup{background:#23212c;color:#fff}
+.beat-bar button:hover{background:#ffffff1c}.beat-bar button:disabled{opacity:.4}
+.beat-bar input{width:74px;accent-color:#fff}.beat-bar output{min-width:4ch;color:#fff;font-weight:600}
+
+.pages{display:flex}.beat-bar .pages button{border-radius:0;margin-left:-1.5px}.beat-bar .pages :first-child{border-radius:7px 0 0 7px;margin-left:0}.beat-bar .pages :last-child{border-radius:0 7px 7px 0}.beat-bar .pages :only-child{border-radius:7px}
+.beat-bar .pages [aria-pressed=true]{background:#fff;color:#17161c;border-color:#fff}
+.bar-line{position:relative;height:19px;font-size:12px;color:#c9c7d4}.bar-line span{position:absolute;white-space:nowrap}.bar-line .whole{font-weight:700;color:#fff}
+.field{grid-column:1/3;position:relative;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#6d6a80 transparent}
+.pad{position:relative;display:grid;grid-template-columns:186px minmax(0,1fr);height:var(--row-high)}
+.pad .slim-row{border-right:1.5px solid var(--line)}
+.line{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:3px;margin:0 14px;padding:2px 0}
+.pad.now .line{background:#ffffff24;box-shadow:0 0 0 3px #0000,-6px 0 0 #ffffff24,6px 0 0 #ffffff24}
+.pad .cell{min-height:0;padding:0;border:0;border-radius:4px;touch-action:none;background:linear-gradient(var(--hit),var(--hit)) bottom/100% calc(var(--v,0)*100%) no-repeat #3a3848}
+.pad .cell.odd{background-color:#2c2a38}.pad .cell.bar{box-shadow:-2.5px 0 0 #6d6a80}
+.pad .cell:has(i){display:flex;align-items:flex-end;gap:1px;overflow:hidden}.pad .cell i{flex:1;min-width:0;height:calc(var(--v)*100%);border-radius:2px;background:var(--hit)}
+.pad .cell:hover{outline:1.5px solid #ffffffb0}
+.pad.quiet .line{opacity:.4}
+.needle{position:absolute;left:0;top:0;bottom:0;width:2px;background:#ff5a5f;pointer-events:none}
+.cold .field .line{opacity:.55}
+.beat-none{position:absolute;inset:34px 0 0 186px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}.beat-none[hidden]{display:none}.beat-none p{margin:0;font-size:15px}.beat-none .main{padding:5px 16px;background:#fff;color:#17161c}
 #kit{width:400px}#kit .choice{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:10px;margin:0}#kit input{height:29px;padding:0 8px;border:1.5px solid var(--line);border-radius:7px;background:none;color:inherit;font:inherit}#kit h2{margin-bottom:12px}#kit p{margin:10px 0;min-height:3.9em;font-size:13px;line-height:1.3}

@@ -71,6 +71,15 @@ const read = () => {
       if (p.under) out.push(`mono below ${Hz(p.under)}`);
       return out.length ? [out.join('; ')] : [];
     },
+    gate(C, p, full) {
+      const names = {gate: 'closes', expand: 'expander', duck: 'ducker'}, ms = v => v < .01 ? `${+(v * 1000).toFixed(1)} ms` : v < 1 ? `${Math.round(v * 1000)} ms` : `${v} s`;
+      const out = [`${names[full.mode]}${full.mode === 'duck' ? ', down' : ''} ${full.range === C.SILENT ? 'to silence' : `by ${full.mode === 'expand' ? 'up to ' : ''}${full.range} dB`}`, `threshold ${number({unit: 'dB'}, full.threshold)}`];
+      if (full.mode === 'expand') out.push(`ratio ${full.ratio}:1`);
+      out.push(`attack ${ms(full.attack)}`, ...full.mode === 'expand' ? [] : [`hold ${ms(full.hold)}`], `release ${ms(full.release)}`);
+      if (full.low > 20 || full.high < 20000) out.push(`reacts to ${between(full.low, full.high)}`);
+      if (p.ahead) out.push(`look-ahead ${ms(p.ahead)}`);
+      return out;
+    },
     graphic(C, p, full, plain) {
       const sliders = C.schema.filter(q => /^g\d/.test(q.id) && p[q.id]).map(q => `${q.label} ${dB(p[q.id])}`);
       return [...p.curve ? [`curve ${p.curve}`] : [], ...p.keep === 'on' ? ['loudness kept'] : [], ...sliders, ...plain.filter(x => !['Punchy', 'Broad', 'Kept'].includes(x))];
