@@ -8,7 +8,7 @@
   const {h, clamp, Blocks} = DAW, {end} = Blocks, {uid} = DAW;
   const MAC = DAW.system === 'mac', OTHER = MAC ? 'Meta' : 'Control', ALT = MAC ? 'Option' : 'Alt';
   const TOOLS = {
-    pointer: {text: 'Pointer', letter: 'T', icon: 'pointer', about: `Drag blocks to move them, their edges to trim, and their top corners to fade. ${ALT} copies, Shift selects several, and dragging over empty space frames blocks.`},
+    pointer: {text: 'Pointer', letter: 'T', icon: 'pointer', about: `Drag blocks to move them, their edges to trim, their top corners to fade, and the dB on an audio block to change its gain. ${ALT} copies, Shift selects several, and dragging over empty space frames blocks.`},
     pencil: {text: 'Pencil', letter: 'P', icon: 'pencil', spot: [5, 19], about: 'Drag on a track that plays notes to make an empty block.'},
     eraser: {text: 'Eraser', letter: 'E', icon: 'eraser', spot: [7, 18], about: 'Click a block to erase it, or drag across several.'},
     scissors: {text: 'Scissors', letter: 'I', icon: 'cut', spot: [19, 12], about: `Click a block to cut it there. With ${ALT} it is cut into equal pieces.`},

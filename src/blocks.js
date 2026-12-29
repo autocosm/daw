@@ -16,6 +16,7 @@
     end: k => k.start + k.length,
     rise: (x, bend = 0) => x <= 0 ? 0 : x >= 1 ? 1 : bend ? x ** 2 ** (-2 * bend) : x,
     gain: k => k.gain ? 10 ** (k.gain / 20) : 1,
+    sayGain: k => { const v = Math.round((k.gain ?? 0) * 10) / 10; return v ? (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) : '0'; },
     plain: k => !k.gain && !k.fadeIn && !k.fadeOut,
     /* How loud a block is `t` seconds after its start, as a gain. */
     level: (k, t) => Blocks.gain(k) * (t < k.fadeIn ? Blocks.rise(t / k.fadeIn, k.bendIn) : 1) * (k.length - t < k.fadeOut ? Blocks.rise((k.length - t) / k.fadeOut, k.bendOut) : 1),

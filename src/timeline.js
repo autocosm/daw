@@ -296,7 +296,8 @@
         if (!el) continue;
         el.style.left = k.start * this.pps + 'px';
         el.style.width = Math.max(4, k.length * this.pps) + 'px';
-        el.firstElementChild.textContent = k.name;
+        el.firstElementChild.lastChild.data = k.name;
+        if (k.kind === 'audio') this.showGain(el, k);
         el.setAttribute('aria-label', `${k.name}, ${k.kind === 'audio' ? 'audio' : `${k.notes.length} notes`}, starts at ${DAW.clock(k.start)}${k.mute ? ', muted' : ''}`);
         el.setAttribute('aria-pressed', this.chosen.has(k.id));
         el.classList.toggle('hushed', !!k.mute);
@@ -304,6 +305,14 @@
       }
       this.tools?.paint();
       this.dirty = true;
+    }
+
+    /* The gain of a block of audio, always in sight before its name. Dragging it up or down changes it. */
+    showGain(el, k) {
+      const wide = k.length * this.pps, grip = el.firstElementChild.firstElementChild, text = wide < 30 ? '' : Blocks.sayGain(k) + (wide < 74 ? '' : ' dB');
+      if (grip.textContent === text) return;
+      grip.textContent = text;
+      grip.classList.toggle('set', !!k.gain); grip.classList.toggle('short', wide < 74);
     }
 
     /* The handles for the fades of a block: one where each fade ends, and one on its curve that bends it. They are made once they are
@@ -388,7 +397,7 @@
     // ---------- clips
     makeClip(id) {
       const {project, on} = this, sound = project.find(id).clip.kind === 'audio', of = () => project.find(id);
-      const el = h('div', {className: 'clip', tabIndex: 0, role: 'button'}, h('span'), h('i', {className: 'edge l'}), h('i', {className: 'edge r'}));
+      const el = h('div', {className: 'clip', tabIndex: 0, role: 'button'}, h('span', {}, sound ? h('i', {className: 'loud'}) : null, document.createTextNode('')), h('i', {className: 'edge l'}), h('i', {className: 'edge r'}));
       el.dataset.id = id;
       if (sound) el.addEventListener('pointerenter', () => { const f = of(); if (f) this.placeGrips(el, f.clip); });
       let d = null, hit = ['body']; // what is being dragged, see `lift`, and what was pressed last
@@ -410,12 +419,13 @@
         if (!d || d.told) return;
         if (!d.moved) {
           const {x, y, part} = d, still = Math.abs(e.clientX - x) < 4;
-          if (part === 'bow' ? Math.abs(e.clientY - y) < 3 : still && (part !== 'body' || this.rowAt(e.clientY) === of().channel)) return;
+          if (part === 'bow' || part === 'loud' ? Math.abs(e.clientY - y) < 3 : still && (part !== 'body' || this.rowAt(e.clientY) === of().channel)) return;
           if (!this.lift(d)) { d.told = true; return; }
+          d.last = d.y; d.by = 0;
         }
-        if (d.part !== 'bow') this.nudge(e.clientX);
+        if (d.part !== 'bow' && d.part !== 'loud') this.nudge(e.clientX);
         const rows = () => d.items.map(x => this.rows.get(project.find(x.clip.id).channel.id)), touched = new Set(rows());
-        this[{body: 'carry', edge: 'trim', fade: 'stretch', bow: 'bow'}[d.part]](d, e);
+        this[{body: 'carry', edge: 'trim', fade: 'stretch', bow: 'bow', loud: 'ride'}[d.part]](d, e);
         for (const r of rows()) touched.add(r);
         for (const r of touched) this.placeClips(r);
         this.layout();
@@ -424,6 +434,7 @@
         if (!d) return;
         const {moved, told, x, t, area, items, part} = d;
         d = null;
+        clearTimeout(this.later);
         if (told) return;
         if (moved) {
           const full = [...new Set(items.filter(({clip, from}) => { const to = project.find(clip.id).channel; return to !== from && !project.adopt(clip, from, to); }).map(({clip}) => project.find(clip.id).channel.name))];
@@ -431,7 +442,7 @@
           if (full.length) on.say(`${full[0]} already has 16 instruments, so some notes now play its first one.`);
           return;
         }
-        if (e.type !== 'pointerup' || part === 'fade' || part === 'bow') return;
+        if (e.type !== 'pointerup' || part === 'fade' || part === 'bow' || part === 'loud') return;
         if (area) this.tools.setArea(null);
         this.choose(id);
         this.transport.seek(this.timeAt(x)); on.save(); // a plain press also places the playhead
@@ -442,12 +453,15 @@
       el.addEventListener('dblclick', e => {
         const {clip, channel} = of(), [part, side] = hit, key = side === 'l' ? 'In' : 'Out';
         if (this.tools.now !== 'pointer') return;
+        if (part === 'loud') { this.louder(-Infinity); return; }
         if (part !== 'fade' && part !== 'bow') { on.open(clip); return; }
         if (!channel.frozen && clip['fade' + key]) project.edit(() => Blocks.set(clip, part + key === 'bow' + key ? 'bend' + key : 'fade' + key, 0)); // a straight line, or no fade
       });
       el.addEventListener('keydown', e => {
         const s = {ArrowLeft: -1, ArrowRight: 1}[e.key];
         if (e.key === 'Enter') { e.preventDefault(); on.open(of().clip); }
+        const up = {ArrowUp: 1, ArrowDown: -1}[e.key];
+        if (up && e.altKey && !e.metaKey && !e.ctrlKey && sound) { e.preventDefault(); this.louder(up * (e.shiftKey ? .1 : 1)); return; }
         if (!s || e.metaKey || e.ctrlKey || e.altKey) return;
         e.preventDefault();
         const list = project.blocks(this.chosen).filter(x => !x.channel.frozen), {clip} = of();
@@ -527,6 +541,24 @@
       for (const {clip} of items) if (clip[side === 'l' ? 'fadeIn' : 'fadeOut']) Blocks.set(clip, key, bend);
       if (other && items.length === 1) Blocks.set(other[side === 'l' ? 0 : 1], side === 'l' ? 'bendOut' : 'bendIn', bend);
     }
+    /* Drags the gain up or down, that of all selected blocks by as much, until one of them can go no further. With Shift it moves slower. */
+    ride(d, e) {
+      const {min, max} = Blocks.GAIN, had = d.items.map(x => x.was.gain ?? 0);
+      d.by = clamp(d.by + (d.last - e.clientY) * (e.shiftKey ? .02 : .2), min - Math.min(...had), max - Math.max(...had));
+      d.last = e.clientY;
+      for (const {clip, was} of d.items) Blocks.set(clip, 'gain', (was.gain ?? 0) + Math.round(d.by * 10) / 10);
+      this.tellGain(d.items.map(x => x.clip), d.lead.clip);
+      clearTimeout(this.later); this.later = setTimeout(() => this.project.changed(), 180); // so that it is heard while dragging
+    }
+    /* Changes the gain of the selected blocks by some dB, or puts it back to 0 when `by` is -Infinity. */
+    louder(by) {
+      const {project} = this, all = project.blocks(this.chosen).filter(x => x.clip.kind === 'audio'), list = all.filter(x => !x.channel.frozen).map(x => x.clip);
+      if (!list.length) { if (all.length) this.on.cold(all[0].channel); return; }
+      if (by === -Infinity && !list.some(k => k.gain)) return;
+      project.edit(() => { for (const k of list) Blocks.set(k, 'gain', by === -Infinity ? 0 : (k.gain ?? 0) + by); });
+      this.tellGain(list, list.find(k => k.id === this.selected) ?? list[0]);
+    }
+    tellGain(list, k) { this.on.say(`Gain of ${k.name}: ${Blocks.sayGain(k)} dB${list.length > 1 ? `, and ${list.length - 1} more changed with it` : ''}`); }
     moveElement(lane, el, pointerId) { lane.append(el); try { el.setPointerCapture(pointerId); } catch { /* pointer already up */ } el.focus({preventScroll: true}); }
     rowAt(clientY) {
       for (const r of this.rows.values()) { const b = r.el.getBoundingClientRect(); if (clientY >= b.top && clientY < b.bottom) return r.channel; }

@@ -50,7 +50,11 @@ holds tracks, blocks or notes, whichever was copied last. `DAW.menu(event, items
   (`project.fuse`). Undo gives the pieces back.
 - **Reverse** makes a second sound from a file and points the block at it. Only the fact that it is reversed is stored
   (`{back: id}`), so it takes no space on disk, and reversing it again is the first file.
-- Handles are made once a block is pointed at or selected: with hundreds of audio blocks, four more elements on each made scrolling slower.
+- **The gain handle** (`i.loud`, in the block's label, before its name) is on every audio block all the time: `Timeline.showGain`. Dragging it
+  (`ride`) changes the gain of all selected blocks by as much, 0.2 dB a pixel or 0.02 with Shift, and is heard while dragging. Double-click
+  puts it back to 0. Option and up or down on a block does the same in steps of 1 dB, or 0.1 with Shift (`louder`). It is filled when the gain isn't 0.
+  Blocks under 74 pixels leave out "dB", those under 30 show no handle.
+- The handles for fades are made once a block is pointed at or selected: with hundreds of audio blocks, four more elements on each made scrolling slower.
 
 ## Stop
 
