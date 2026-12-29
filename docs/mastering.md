@@ -10,7 +10,7 @@ The last step. The mix becomes one song, and you give it its final tone, width a
 
 1. **Bounce.** The DAW plays the mix into one file, or into up to six stems that you can still balance.
 2. **Set the goal** in the meters.
-3. **Load a chain preset**, or add effects one by one. All [18 effects](effects/README.md) work here.
+3. **Load a chain preset**, or add effects one by one. All [19 effects](effects/README.md) work here.
 4. **Press Set to goal** in the [Maximizer](effects/maximizer.md). It measures the whole song and sets the loudness.
 5. **Compare.** Before and After play equally loud, because louder almost always seems better. A reference song can join them.
 6. **Export** as WAV or MP3.

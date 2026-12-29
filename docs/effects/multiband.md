@@ -38,6 +38,10 @@ At an Amount of 100%, a band never moves by more than its **Range**.
 - **Set thresholds**, pressed while the loudest part plays, puts each threshold where the band does about half of its Range.
 - **Match level** sets Output so that the effect is as loud as without it, for a fair comparison.
 
+## Hear one band
+
+Pick a band, and an **S** appears beside it in the picture. Click it to hear only that band as it comes out, after compression. Hold it down to listen for that long, and move sideways to sweep the band. **Listen** does the same, but when the band reacts to another range or another track, it plays what the band reacts to.
+
 ## Natural or linear phase
 
 Natural is instant, with soft edges. Linear has exact edges, but the sound comes 46, 93 or 186 ms later, and the other tracks wait.

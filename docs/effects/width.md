@@ -22,6 +22,8 @@ Sets how far the sound spreads between the speakers, in up to four bands beside 
 - **Set borders** listens for 5 seconds and puts the borders where the sound has the least, so that no instrument is cut in half.
 - **Make mono-safe** listens for 5 seconds and narrows the bands that lose too much in mono.
 
+To hear one band alone, click the **S** beside it in the picture, or hold it down for as long as you want to listen.
+
 ## Settings
 
 <!-- settings:width -->

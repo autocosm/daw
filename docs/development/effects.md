@@ -135,11 +135,32 @@ is left alone. All of a band's settings end in its number (`threshold3`), so tha
 - **Levels** come from one `DAW.Follower` per band (two for "L and R apart"). Its third argument puts a clip and a drawn table between the level and the compressor
   inside it, which is how upward and expanding bands are made out of a downward one. A band reacts to itself, to other frequencies (`from`, `to`) or to another track.
 - `ahead` delays the sound against the levels. `phase` and `ahead` are `fixed`: they change how late it is, so they can't be automated.
-- `change` sets several settings as one, so that an edge two bands share moves once. `listen(n)` plays one band alone, `moving(n)` is its gain now, `level(n)` its level.
+- `change` sets several settings as one, so that an edge two bands share moves once. `listen(n)` plays one band alone as it comes out, `listen(n, true)` what it reacts to, `moving(n)` is its gain now, `level(n)` its level.
 - **Set thresholds** listens for 5 seconds and puts each threshold where the band does about half of its range on what plays. **Match level** listens for 5 seconds and sets
   Output so that it is as loud as without the effect.
 - `heft` tells the load meter how heavy it is, by bands and phase. A band that can't do anything (range and gain at 0, or off) is not built.
 - Presets are written with `set` and `each`. Their levels were measured with made-up sounds, so that switching one on changes the loudness by less than 1 dB, but for "Quieter strings and frets", which is about 3.
+
+## Noise Gate
+
+Noise Gate (type `gate`) has three modes: `gate` is a switch, `expand` turns down the more the further a sound is below the threshold, and `duck` is the switch the other way round.
+
+- **The switch** has no code that runs for every sample. A `WaveShaper` marks every sample over the threshold, a convolver whose answer is all ones (`ones`, as long as Hold)
+  counts the marks of the last moments, and any at all mean open. What comes out goes back 128 samples late and turns the level up, which is how it closes lower than it opens (`close`, Hysteresis).
+- **The fade** is a `DAW.Follower` that gets the switch as its level: its attack opens and its release closes, in a straight line in decibels. `closing` turns seconds into the release to ask for,
+  as measured. The gain of an open gate is far too small for one table, so two share the way (`map`, `near`, with the fixed curves `FAR` and `NEAR`). `depth` scales it to Range, as a gain that glides. Attacks under 2 ms are too short for the detector, and come from the switch itself (`quick`).
+- **The expander** follows `Gate.law`, for the sound and the picture alike, and uses the detector as Multiband does.
+- **The sound** goes through no filter. What is to be taken away is subtracted (`raise`), so that an open gate changes no sample, and `range` 80 is silence.
+- It reacts to itself or to another track (`key`), between `low` and `high`, for both sides together or for each (`link`). `ahead` delays the sound against the levels and can't be automated.
+- `listen('key')` plays what it reacts to, `listen('taken')` what it takes away. `reduction` is how far it is turned down now.
+- A new Hold is built beside the old one, which goes on until the new one has heard as much. A new mode does the same for a tenth of a second. So does a jump of the expander's rule (`leaps`), which would click.
+- Range makes silence at 80 dB only; presets that need another track are in the group `Gate.OTHER`.
+
+## Solo beside a band
+
+`DAW.soloMark` (src/modulation-view.js) puts an S beside the picked node of a picture. A click keeps the solo on until the next click, holding it down plays it that long, and moving it sideways
+meanwhile moves the band. It goes to whichever side has room. EQ, Multiband, Width and the Noise Gate use it, together with their own Listen button. In Multiband S plays the band as it comes
+out (`listen(n)`); when the band reacts to something else, Listen plays that (`listen(n, true)`).
 
 ## Maximizer
 A limiter with the settings a master needs: `gain` (Loudness), `ceiling`, `ahead` (Look-ahead, 0 to 8 ms), `release`, `link` and a

@@ -4,7 +4,7 @@
 
 - [User guide](daw-user-guide.pdf) (PDF, [download](https://github.com/autocosm/daw/raw/main/docs/daw-user-guide.pdf)): every view, sound and effect of the Chrome version, with pictures and shortcuts
 - [Sound modules](sounds/README.md): what each one is for, its settings and presets
-- [Effects](effects/README.md): the same for all 18 effects
+- [Effects](effects/README.md): the same for all 19 effects
 - [Mastering](mastering.md): from mix to master, and the ready-made chains
 
 ![The Mixer](images/mixer.png)
