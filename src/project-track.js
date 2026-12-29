@@ -15,9 +15,10 @@
       this.more = h('button', {type: 'button', 'aria-label': 'Change the time signature at the playhead', onclick: () => this.addAt(project.meter.where(timeline.transport.heard).bar)}, DAW.icon('add'));
       this.lane = h('div', {id: 'signatures', role: 'group', 'aria-label': 'Time signature'});
       this.line = h('div', {className: 'track-line'}, h('div', {className: 'gutter'}, this.fold, this.brief, this.more), this.lane);
-      const stage = h('div', {id: 'cues'});
-      el.append(this.line, stage);
+      const stage = h('div', {id: 'cues'}), stunts = h('div', {id: 'stunts', className: 'track-line', hidden: true});
+      el.append(this.line, stage, stunts);
       this.cues = new DAW.CueLane(stage, timeline, on);
+      this.stunts = new DAW.StuntLane(stunts, timeline, on);
       timeline.placing(this.lane);
       this.lane.addEventListener('dblclick', e => { if (!e.target.closest('button')) this.addAt(project.meter.where(timeline.timeAt(e.clientX)).bar); });
       this.makeEditor();
@@ -32,6 +33,7 @@
     }
     place() {
       this.cues.place();
+      this.stunts.place();
       const {meter} = this.project, {pps} = this.timeline, {spans} = meter, want = new Set(spans.map(s => s.id));
       const n = spans.length - 1;
       this.brief.textContent = this.open ? 'Time signature' : n ? `${name(spans[0])}, then ${n} ${n === 1 ? 'change' : 'changes'}` : `${name(spans[0])} throughout`;

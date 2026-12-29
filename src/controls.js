@@ -46,6 +46,8 @@
       case 'vol': return v <= -60 ? '−∞ dB' : (v > .04 ? '+' : '') + n(Math.abs(v) < .05 ? 0 : v) + ' dB';
       case 'level': return v <= -60 ? '−∞' : (v > .04 ? '+' : '') + n(Math.abs(v) < .05 ? 0 : v); // decibels where there is no room to say so
       case 'pan': return Math.abs(v) < .005 ? 'Center' : `${Math.round(Math.abs(v) * 100)} ${v < 0 ? 'L' : 'R'}`;
+      case 'tone': return Math.abs(v) < .005 ? 'Off' : `${v > 0 ? 'Highs' : 'Lows'} ${Math.round(Math.abs(v) * 100)}%`;
+      case 'beats': return v < .005 ? 'Off' : +v.toFixed(2) + (Math.abs(v - 1) < .005 ? ' beat' : ' beats');
       case '×': return '×' + (+v.toFixed(1));
       case 'note': return DAW.noteName(v);
       default: return sign + n(v);
@@ -60,6 +62,7 @@
     if (p.unit === '%') v /= 100;
     if (p.unit === 's' && (/ms/.test(t) || (!/s/.test(t) && v > p.max))) v /= 1000;
     if (p.unit === 'pan') v = Math.abs(v) / 100 * (/l/.test(t) || (v < 0 && !/r/.test(t)) ? -1 : 1);
+    if (p.unit === 'tone') v = Math.abs(v) / 100 * (/l/.test(t) || v < 0 ? -1 : 1);
     if (p.step) v = Math.round(v / p.step) * p.step;
     return DAW.clamp(v, p.min, p.max);
   };

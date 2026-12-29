@@ -33,7 +33,11 @@
         sends: Object.fromEntries(c.sends.filter(x => x.bus).map((x, i) => [x.to, [sign(d.sends[i].level), !!x.pre, c.opens(x.bus)]])),
         drums: Object.fromEntries((c.routes ?? []).filter(x => x.bus).map(x => [x.to + ' ' + x.pad, [x.main ? '' : sign(x.level), !!x.pre, c.opens(x.bus), x.main]]))};
     }
-    return {bpm: project.bpm, bank: DAW.midiBank.current?.fileName ?? '', strips, main: chain(engine.main, project.steadied(engine.main, {strip: engine.main.strip, effects: engine.main.effects.map(e => e.toJSON())}))};
+    // stunts on the whole mix are under '', those on a track under its id
+    const stunts = {};
+    for (const {id, to, ...k} of project.stunts.list) for (const x of to.length ? to : ['']) (stunts[x] ??= []).push(k);
+    for (const x in stunts) stunts[x] = sign(stunts[x]);
+    return {bpm: project.bpm, bank: DAW.midiBank.current?.fileName ?? '', strips, stunts, main: chain(engine.main, project.steadied(engine.main, {strip: engine.main.strip, effects: engine.main.effects.map(e => e.toJSON())}))};
   }
 
   /* Whether anything at all comes out of a strip. */
@@ -86,6 +90,8 @@
     };
     const moved = (x, y, test) => [...new Set([...Object.keys(x.lanes), ...Object.keys(y.lanes)])].some(id => test(id) && x.lanes[id] !== y.lanes[id]);
     const automated = (x, y, list) => list.some(id => x.lanes[id] || y.lanes[id]);
+    const tricks = (id, text) => { if (was.stunts?.[id] !== now.stunts?.[id]) say(text); };
+    if (b.size) tricks('', 'Stunts on the mix');
     if (main) { effects(was.main, now.main, '', false); if (moved(was.main, now.main, id => id !== 'volume')) say('Automation on the master'); }
     for (const id of new Set([...a.keys(), ...b.keys()])) {
       const p = a.get(id), q = b.get(id), x = was.strips[id], y = now.strips[id], {name} = y ?? x;
@@ -103,6 +109,7 @@
         if (moved(x, y, k => k.startsWith(`snd.${y.type}.`))) say(`Automation on ${name}`, hears, name);
       }
       if (p.fx && q.fx) { effects(x, y, name, hears); if (moved(x, y, k => k.startsWith('fx.') && [...x.fx, ...y.fx].some(e => k.startsWith(`fx.${e[0]}.`)))) say(`Automation on ${name}`, hears, name); }
+      if (p.fx && q.fx) tricks(id, `Stunts on ${name}`);
       if (p.vol && q.vol) { if (x.level !== y.level && !automated(x, y, ['volume'])) say(`Volume of ${name}`); if (moved(x, y, k => k === 'volume')) say(`Automation on ${name}`); }
       if (p.pan && q.pan) { if (x.mode !== y.mode) say(`${name} is now ${y.mode === 'split' ? 'split in two' : `in ${y.mode}`}`); else if (x.pan !== y.pan && !automated(x, y, PLACES.slice(1))) say(`Pan of ${name}`); if (moved(x, y, k => PLACES.indexOf(k) > 0)) say(`Automation on ${name}`); }
       for (const bus of new Set([...a.keys()].filter(k => b.has(k) && now.strips[k].bus && !a.get(k).hears))) {
