@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="cues.css">
 <link rel="stylesheet" href="automation.css">
 <link rel="stylesheet" href="tools.css">
+<link rel="stylesheet" href="play.css">
 <link rel="stylesheet" href="mastering.css">
 <link rel="stylesheet" href="goal.css">
 <link rel="stylesheet" href="theme.css">
@@ -46,6 +47,7 @@
       <div class="join views" role="group" aria-label="Main area">
         <button id="view-tracks" class="toggle" aria-pressed="true">Tracks</button>
         <button id="view-mix" class="toggle" aria-pressed="false">Field</button>
+        <button id="view-play" class="toggle" aria-pressed="false">Play</button>
       </div>
       <div class="join handy" role="group" aria-label="Tools"><button id="tool" aria-haspopup="menu"></button><button id="tool-too" aria-haspopup="menu"></button></div>
       <div class="join edit" role="group" aria-label="Edit">
@@ -99,6 +101,7 @@
   </div>
   <div id="empty" hidden><p>Drop WAV, MP3 or MIDI files here</p><button id="example">Load an example</button><div id="empty-song" hidden><p></p><progress max="1" aria-label="Writing"></progress><button type="button"></button></div></div>
   <div id="mix" class="map" hidden></div>
+  <div id="play-view" aria-label="Play" role="group" hidden></div>
 </section>
 
 <div id="sizer" role="separator" aria-orientation="horizontal" aria-label="Resize the sound panel" tabindex="0"></div>
@@ -130,6 +133,7 @@
   <div id="chain"></div>
   <div id="fx-view"></div>
 </section>
+<section id="play-panel" role="tabpanel" aria-labelledby="tab-play" hidden></section>
 <section id="mixer" aria-label="Mixer" hidden></section>
 <section id="stage" aria-label="Stage" hidden></section>
 <section id="mastering" aria-label="Mastering" hidden></section>
@@ -257,6 +261,7 @@
 <script src="src/placement.js"></script>
 <script src="src/visualizer.js"></script>
 <script src="src/mixer.js"></script>
+<script src="src/play-view.js"></script>
 <script src="src/load-view.js"></script>
 <script src="src/desktop.js"></script>
 <script src="vendor/lamejs.js"></script>

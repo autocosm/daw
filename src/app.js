@@ -138,7 +138,7 @@
   $('write').onclick = () => {
     auto.writing = !auto.writing;
     if (!auto.writing) { for (const take of [...auto.takes.values()]) auto.release(take); transport.finishSteering(transport.heard); }
-    else if (!ui.lanes) { if (ui.mix) mainView(false); showLanes(true); } // so that what is recorded can be seen
+    else if (!ui.lanes) { mainView('tracks'); showLanes(true); } // so that what is recorded can be seen
     $('write').setAttribute('aria-pressed', auto.writing);
     say(auto.writing ? 'Press Play, then turn any knob, fader or wheel to record how it moves.' : 'Knobs and faders are no longer recorded.');
   };
@@ -803,8 +803,8 @@
     const b = list[(list.indexOf(document.activeElement) + d + list.length) % list.length];
     b.focus(); b.click();
   };
-  const VIEWS = {sound: 'Sound', notes: 'Piano roll', effects: 'Effects', master: 'Master effects'}; // the last has a tab only while it is open, from the master's strip in the Mixer
-  const tabs = Object.entries(VIEWS).map(([v, label]) => h('button', {type: 'button', role: 'tab', id: 'tab-' + v, 'aria-controls': {sound: 'panel', notes: 'roll'}[v] ?? 'effects', onclick: () => show(v)}, label));
+  const VIEWS = {sound: 'Sound', notes: 'Piano roll', effects: 'Effects', master: 'Master effects', play: 'Play'}; // the last two have a tab only while they are open: from the master's strip in the Mixer, and for a module of Play
+  const tabs = Object.entries(VIEWS).map(([v, label]) => h('button', {type: 'button', role: 'tab', id: 'tab-' + v, 'aria-controls': {sound: 'panel', notes: 'roll', play: 'play-panel'}[v] ?? 'effects', onclick: () => show(v)}, label));
   $('modules').append(...tabs);
   $('modules').addEventListener('keydown', e => arrows(e, tabs));
   function show(view) { ui.view = view; ui.console = ui.stage = false; render(); save(); }
@@ -824,6 +824,19 @@
   });
   function showMixer(on) { if (on === !!ui.console && !ui.stage) return; ui.console = on; ui.stage = false; if (ui.view === 'master') ui.view = 'effects'; render(); if (on) mixer.reveal(strip()); save(); }
   $('view-details').onclick = () => showMixer(false); $('view-mixer').onclick = () => showMixer(true);
+
+  // ---------- Play, in place of the blocks: a tab for each module, see play-view.js
+  let below = ''; // what the bottom frame showed before a module's own panel came
+  const play = DAW.play = new DAW.PlayView($('play-view'), $('play-panel'), {
+    project, transport, engine, timeline, say, save, select: s => select(s), selected: strip, edit: fn => project.edit(fn),
+    changed: () => { timeline.sync(); mixer.dirty = true; play.look(); save(); }, menu: (s, e, r) => menus.desk(s, e, r), last: () => ui.module,
+    enter: () => { if (ui.main !== 'play') mainView('play'); },
+    panel: (m, fresh) => {
+      if (m) { ui.module = m.id; if (fresh) { if (ui.view !== 'play') below = ui.view; ui.view = 'play'; ui.console = ui.stage = false; } }
+      else { if (play.on) ui.module = play.now; if (ui.view === 'play') ui.view = below in VIEWS && below !== 'play' && below !== 'master' ? below : 'sound'; }
+      render(); save();
+    }
+  });
 
   // ---------- the Stage, in the same place: lights, sign, set list and MIDI cues
   const stageOut = DAW.stageOut = new DAW.StageOut(project, transport);
@@ -928,10 +941,13 @@
     if (staging) stage.build();
     tabs.forEach(b => { const on = b.id === 'tab-' + ui.view; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
     $('tab-master').hidden = ui.view !== 'master';
+    $('tab-play').hidden = !play.module?.panel || !play.on; $('tab-play').textContent = play.label; $('play-panel').hidden = at !== 'play';
+    for (const id of ['tab-play', 'play-panel']) $(id).style.setProperty('--paint', play.color);
     document.body.classList.toggle('fx', effects);
     $('panel').hidden = at !== 'sound'; $('effects').hidden = !effects; $('roll').hidden = at !== 'notes';
     $('effects').setAttribute('aria-labelledby', 'tab-' + ui.view);
     if (rack() && effects) drawChain(); else { closeEffect(); lamps(); }
+    play.sync();
     if (!c) return;
     const type = c.type;
     document.body.dataset.type = type;
@@ -1143,20 +1159,32 @@
   const placement = DAW.placement = new DAW.Placement(engine);
   let moved = false; // knobs elsewhere need to catch up
   const mapEvents = {
-    selected: strip, say, menu: (c, e) => { if (c.type === 'bus') menus.desk(c, e, {}); else menus.strip(c, e); }, select(c) { if (ui.mix) timeline.choose(null); select(c); }, rebuilt: () => render(),
+    selected: strip, say, menu: (c, e) => { if (c.type === 'bus') menus.desk(c, e, {}); else menus.strip(c, e); }, select(c) { if (ui.main === 'field') timeline.choose(null); select(c); }, rebuilt: () => render(),
     begin: (c, key) => host.touch(key, [c.id]),
     changed: () => { moved = true; host.changed(); }
   };
   const mix = new DAW.MixView($('mix'), timeline, new DAW.SoundMap($('mix'), placement, {project, transport, on: mapEvents}));
   const space = new DAW.SoundMap(host.field.el, placement, {project, transport, on: mapEvents, single: true});
-  const mainView = on => { ui.mix = on; $('view-mix').setAttribute('aria-pressed', on); $('view-tracks').setAttribute('aria-pressed', !on); mix.show(on); if (on) { tools.setArea(null); timeline.choose(null); } save(); };
-  $('view-tracks').onclick = () => mainView(false); $('view-mix').onclick = () => mainView(true);
+  /* What the large frame shows: 'tracks', 'field' or 'play'. */
+  function mainView(what) {
+    const was = ui.main;
+    ui.main = what;
+    for (const [id, v] of [['view-tracks', 'tracks'], ['view-mix', 'field'], ['view-play', 'play']]) $(id).setAttribute('aria-pressed', v === what);
+    document.body.classList.toggle('in-play', what === 'play');
+    mix.show(what === 'field');
+    if (what === 'play') { if (!play.on) play.open(); } else play.close();
+    if (what !== 'tracks') tools.setArea(null);
+    if (what === 'field') timeline.choose(null);
+    if (was === 'play') timeline.dirty = true;
+    save();
+  }
+  $('view-tracks').onclick = () => mainView('tracks'); $('view-mix').onclick = () => mainView('field'); $('view-play').onclick = () => mainView('play');
   function placementFrame() {
     if (moved) { moved = false; timeline.sync(); mixer.dirty = true; open?.view.sync(); }
     const single = seen() === 'effects' && !!open?.view.field;
     space.eq = single ? open.effect : null;
-    placement.listen(ui.mix || single, transport.playing);
-    if (ui.mix) mix.frame();
+    placement.listen(ui.main === 'field' || single, transport.playing);
+    if (ui.main === 'field') mix.frame();
     if (single) space.frame();
   }
 
@@ -1382,6 +1410,7 @@
       return;
     }
     const text = inText(e), cmd = e.metaKey || e.ctrlKey, act = {z: () => undo(e.shiftKey), e: split, d: duplicate, c: copy, x: cut, v: () => paste(), l: () => setLoop(!project.loop.on), j: () => { if (!inRoll()) tools.join(); }}[e.key.toLowerCase()];
+    if (!text && !cmd && play.key(e, true)) { e.preventDefault(); return; }
     if (e.key === 'Escape' && !text && !transport.playing && tools.escape()) return;
     if (e.key === 'Escape') { letGo(); down.clear(); transport.pause(); engine.panic(); light(); return; }
     if (cmd && !text && !e.defaultPrevented && e.key.startsWith('Arrow')) { // as in Logic: Command and the arrows zoom
@@ -1390,14 +1419,14 @@
       if (wide) it.zoom(it.pps * by); else if (it === roll) roll.setKey(roll.key * by); else timeline.zoomRows(timeline.row * by);
       return;
     }
-    if (cmd && e.key === 'a' && !text) { e.preventDefault(); if (inRoll()) roll.selectAll(); else if (!ui.mix) tools.selectAll(); return; }
+    if (cmd && e.key === 'a' && !text) { e.preventDefault(); if (inRoll()) roll.selectAll(); else if (ui.main === 'tracks') tools.selectAll(); return; }
     if (cmd && /^[cx]$/i.test(e.key) && !getSelection().isCollapsed) return; // text marked in the window is copied as text
     if (cmd && act && !text) { e.preventDefault(); if (!e.repeat) act(); return; }
     if (e.code === 'Space' && !text) { e.preventDefault(); if (!e.repeat) { if (e.shiftKey) halt(); else playPause(); } return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && !text) { e.preventDefault(); remove(e.shiftKey); return; }
     if (e.code === 'KeyR' && !text && !cmd && !e.altKey) { e.preventDefault(); if (!e.repeat) record(); return; }
-    if (e.code === 'KeyA' && !text && !cmd && !e.altKey && !ui.typing && !ui.mix) { e.preventDefault(); if (!e.repeat) showLanes(!ui.lanes); return; } // as in Logic
-    if (e.code === 'KeyT' && !text && !cmd && !e.altKey && !ui.typing && !ui.mix) { e.preventDefault(); if (!e.repeat) tools.menu(null, 'tool'); return; } // as in Logic, where a letter then picks the tool
+    if (e.code === 'KeyA' && !text && !cmd && !e.altKey && !ui.typing && ui.main === 'tracks') { e.preventDefault(); if (!e.repeat) showLanes(!ui.lanes); return; } // as in Logic
+    if (e.code === 'KeyT' && !text && !cmd && !e.altKey && !ui.typing && ui.main === 'tracks') { e.preventDefault(); if (!e.repeat) tools.menu(null, 'tool'); return; } // as in Logic, where a letter then picks the tool
     if (e.code === 'KeyX' && !text && !cmd && !e.altKey && !ui.typing) { e.preventDefault(); if (!e.repeat) showMixer(!ui.console); return; } // as in Logic
     if (!ui.typing || e.metaKey || e.ctrlKey || e.altKey || inText(e)) return;
     const hand = HANDS[e.code];
@@ -1414,6 +1443,7 @@
   const fingers = new Set(); // which of those are down
   const lift = code => { if (fingers.delete(code)) HANDS[code](false); };
   addEventListener('keyup', e => {
+    if (play.key(e, false)) { e.preventDefault(); return; }
     lift(e.code);
     if (e.code === 'Space' && !inText(e)) e.preventDefault(); // or a focused button is pressed too
     if (e.key === 'Meta') releaseAll(); // macOS drops key-ups while Command is down
@@ -1579,13 +1609,13 @@
   /* All that moves while the mix is open. */
   function drawMix(now) {
     follow(now);
-    timeline.frame();
+    if (play.on) play.frame(); else timeline.frame();
     open?.view.frame();
     if (ui.console) mixer.frame();
     if (ui.stage) stage.frame();
     if (seen() === 'notes') roll.frame();
     placementFrame();
-    for (const r of timeline.rows.values()) {
+    if (!play.on) for (const r of timeline.rows.values()) {
       r.channel.analyser.getFloatTimeDomainData(buf);
       let m = 0;
       for (let i = 1024; i < 2048; i++) m = Math.max(m, Math.abs(buf[i]));
@@ -1619,7 +1649,7 @@
 
   // ---------- panel height
   /* The sound panel and the effects panel each keep their own height. */
-  const PANELS = {sound: ['panel', '--panel', 'panel'], notes: ['rollPanel', '--roll-panel', 'roll'], mixer: ['mixPanel', '--mix-panel', 'mixer'], stage: ['stagePanel', '--stage-panel', 'stage'], effects: ['fxPanel', '--fx-panel', 'effects'], master: ['fxPanel', '--fx-panel', 'effects']};
+  const PANELS = {sound: ['panel', '--panel', 'panel'], notes: ['rollPanel', '--roll-panel', 'roll'], mixer: ['mixPanel', '--mix-panel', 'mixer'], stage: ['stagePanel', '--stage-panel', 'stage'], play: ['playPanel', '--play-panel', 'play-panel'], effects: ['fxPanel', '--fx-panel', 'effects'], master: ['fxPanel', '--fx-panel', 'effects']};
   const size = v => {
     const room = innerHeight - $('timeline').getBoundingClientRect().top - $('shelf').offsetHeight - document.querySelector('footer').offsetHeight - 170;
     const [key, prop] = PANELS[seen()];
@@ -1649,7 +1679,7 @@
     if (!project.channels.length && !old) for (const t of ORDER) project.addChannel(t);
     if (!project.strip(ui.channel)) ui.channel = strip()?.id ?? '';
     if (ui.view === 'space') ui.field = true; // the Field had a tab of its own
-    if (!(ui.view in VIEWS) || ui.view === 'master') ui.view = 'effects';
+    if (!(ui.view in VIEWS) || ui.view === 'master') ui.view = 'effects'; else if (ui.view === 'play') ui.view = 'sound';
     if (strip()?.type === 'bus' && ui.view === 'notes') ui.view = 'sound';
     setMaster(project.volume);
     files.draw();
@@ -1658,7 +1688,8 @@
     timeline.build(); timeline.globals.show(ui.project); showLanes(!!ui.lanes); timeline.zoomRows(ui.row); render(); showLoop(); editButtons(); states();
     setVelocity(ui.velocity);
     drawPiano(); drawHands();
-    mainView(!!ui.mix);
+    ui.main ??= ui.mix ? 'field' : 'tracks'; delete ui.mix; // there were only two before
+    mainView(ui.main);
     ready = true;
     await DAW.midiBank.restore();
     DAW.desktop.start();
