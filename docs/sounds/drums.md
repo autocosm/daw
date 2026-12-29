@@ -12,7 +12,7 @@ Open **Play**, then **Drums**, or double-click a block of drums in Tracks.
 
 - The strip on top shows the blocks in the song. Blocks that play the same have the same letter. Click one to open it, right-click it to repeat, delete or find it in Tracks. **+** makes a new pattern.
 - Click a step for a hit. Drag sideways to paint, and up or down for how hard it hits.
-- A change goes to every block with the same letter. Choose **Only this block** to make a variation, which gets a letter of its own.
+- A change goes to every block with the same letter. Choose **Only this block** to make a variation, which gets a letter of its own. While the song plays, the steps follow it, but not while you work on them.
 - **Grid** sets the length of a step: 1/8, 1/16, 1/32 or triplets.
 - **A click makes** one hit, or a roll of 2, 3, 4, 6 or 8, even, louder or softer. With the pointer on a step, the keys 1, 2, 3, 4, 6 and 8 do the same.
 - **Swing** moves every second sixteenth later. At 100% it is a triplet feel.

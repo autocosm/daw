@@ -47,6 +47,7 @@
       this.panel = h('div', {className: 'drum-panel'});
       this.rows.addEventListener('pointerdown', e => this.down(e));
       this.rows.addEventListener('pointermove', e => this.move(e));
+      this.rows.addEventListener('pointermove', () => { this.held = performance.now(); }); // somebody is at work here, so it does not turn to the block that plays
       for (const n of ['pointerup', 'pointercancel']) this.rows.addEventListener(n, () => this.up());
       this.rows.addEventListener('click', e => { const c = e.target.closest('.cell'); if (c && !e.detail && !on.busy()) { const p = this.source.pads[c.dataset.row]; this.edit(() => this.put(p, +c.dataset.step, !this.at(p, +c.dataset.step).length)); this.focus(c.dataset.row, c.dataset.step); } }); // Enter
       this.rows.addEventListener('keydown', e => this.arrows(e));
@@ -82,17 +83,22 @@
     land() { if (this.draft) { this.channel.clips.push(this.clip); this.sketched = null; } }
 
     // ---------- patterns
-    /* Every notes block of the group with the letter of its pattern, in order: [{clip, letter}]. A block that is called "Drums C" has the C, if it is still free. */
+    /* Every notes block of the group with the letter of its pattern, in order: [{clip, letter}]. A pattern has the C when most of the blocks called "Drums C" play it, so a variation gets another letter. */
     get patterns() {
       const {revision} = this.project, {channel} = this, had = this.lettered;
       if (had?.revision === revision && had.channel === channel) return had.list;
       const seen = new Map(), near = v => Math.round(v * 1e4) / 1e4;
       const letters = [], own = k => /(?:^|\s)([A-Z])$/.exec(k.name ?? '')?.[1], free = () => { for (let n = 0; ; n++) { const l = String.fromCharCode(65 + n % 26) + (n > 25 ? Math.floor(n / 26) + 1 : ''); if (!letters.includes(l)) return l; } };
-      const list = channel.clips.filter(k => k.kind === 'notes').sort((a, b) => a.start - b.start).map(clip => {
+      const votes = new Map(); // letter -> how many of the blocks called by it play which pattern
+      const blocks = channel.clips.filter(k => k.kind === 'notes').sort((a, b) => a.start - b.start).map(clip => {
         const key = JSON.stringify([near(clip.length), clip.notes.filter(n => n.t >= clip.offset - 1e-6 && n.t < clip.offset + clip.length - 1e-6).map(n => [near(n.t - clip.offset), n.note, n.vel, n.roll ?? 0]).sort((a, b) => a[0] - b[0] || a[1] - b[1])]);
-        if (!seen.has(key)) { const l = own(clip); seen.set(key, l && !letters.includes(l) ? l : null); if (seen.get(key)) letters.push(l); }
+        const l = own(clip);
+        seen.set(key, null);
+        if (l) { if (!votes.has(l)) votes.set(l, new Map()); const v = votes.get(l); v.set(key, (v.get(key) ?? 0) + 1); }
         return {clip, key};
-      }).map(({clip, key}) => {
+      });
+      for (const [l, v] of votes) { const [key] = [...v].reduce((a, b) => b[1] > a[1] ? b : a); if (!seen.get(key)) { seen.set(key, l); letters.push(l); } }
+      const list = blocks.map(({clip, key}) => {
         if (!seen.get(key)) { const l = free(); letters.push(l); seen.set(key, l); }
         return {clip, letter: seen.get(key)};
       });
@@ -103,7 +109,7 @@
     /* The other blocks with the same pattern as the one on show. */
     get twins() { const {letter} = this; return this.patterns.filter(x => x.letter === letter && x.clip !== this.clip).map(x => x.clip); }
     /* Changes the steps, here and in the twins. */
-    edit(fn) { const twins = this.alone ? [] : this.twins; this.on.edit(() => { this.land(); fn(); this.spread(twins); }); }
+    edit(fn) { this.held = performance.now(); const twins = this.alone ? [] : this.twins; this.on.edit(() => { this.land(); fn(); this.spread(twins); }); }
     spread(twins) {
       const {clip} = this, mine = clip.notes.filter(n => n.t >= clip.offset - 1e-6 && n.t < clip.offset + clip.length - 1e-6);
       for (const k of twins) k.notes = [...k.notes.filter(n => n.t < k.offset - 1e-6 || n.t >= k.offset + k.length - 1e-6), ...mine.map(n => ({...structuredClone(n), t: n.t - clip.offset + k.offset}))].sort((a, b) => a.t - b.t);
