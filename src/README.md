@@ -47,6 +47,7 @@ Paths are from the top of the repository.
 - `src/width.js`, `src/width-view.js`: the Width effect and its picture
 - `src/chain-presets.js`, `src/chain-presets-view.js`: presets for the whole mastering chain
 - `src/loudness.js`: measures loudness (LUFS) and true peak, and brings a mix to a mastering level
+- `src/goal.js`: the loudness goal, its ranges, its slider and its button; styles in `goal.css`
 - `src/colors.js`: the track colors; `src/menu.js`: right-click menus; `src/clipboard.js`: copies of tracks and blocks
 - The font is Excon by Indian Type Foundry, loaded from the Fontshare API by a link in `index.html` (`excon@1` is the variable font, every weight in one file). Its license does not allow the font file in a public repository, so don't add it. Offline the app uses Helvetica Neue or Arial. Canvases use `DAW.FONT`
 - `src/desktop.js`: what only the installed app can do (icon, window, reading the Mac's instruments), and saving files

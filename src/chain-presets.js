@@ -6,7 +6,7 @@
    - `effects` are as in a project (see Effect.toJSON), without ids and without other tracks they react to.
    - `at` is how loud the bounce was that it was made for, in LUFS. What a compressor or a saturation does depends on the level, so `fit` turns another
      song up or down to it first, with a Gain Stage at the start. null when that makes no difference.
-   - `goal` is one of DAW.GOALS, 'keep' to leave the Maximizer as it was saved, or null for whatever goal is set.
+   - `goal` is a loudness in LUFS (see goal.js), 'keep' to leave the Maximizer as it was saved, or null for whatever goal is set.
    The ready-made ones also have `text`, and `does`: what each effect is there for. */
 {
   const {clamp} = DAW, KEY = 'chains', KIND = 'homemade-daw-chain', AT = -18, MOST = 24; // effects in a file
@@ -26,7 +26,7 @@
       ['eq', , {...cut(25), 2: bell(280, -.6, .7), 6: {freq: 11000, gain: .8}}, 'Takes out rumble, opens the top a little'],
       ['compressor', 'Glue for the master', {threshold: -20, ratio: 1.5, makeup: 0}, 'About 1 dB in loud parts'],
       ['maximizer', 'Gentle master', , 'Brings it to the goal, slowly and cleanly']]],
-    ['Streaming all-round', 'stream', 'The common chain, in the usual order: balance, glue, warmth, width, loudness. Fits most songs that go to streaming services.', [
+    ['Streaming all-round', -14, 'The common chain, in the usual order: balance, glue, warmth, width, loudness. Fits most songs that go to streaming services.', [
       ['eq', 'Gentle master lift', cut(28), 'Fuller lows, less mud, more air'],
       ['compressor', 'Smooth bus glue', {threshold: -22, makeup: 0}, 'Holds the mix together'],
       ['saturation', 'Master warmth', , 'A touch of tape'],
@@ -38,20 +38,20 @@
       ['saturation', 'Warm tape', {drive: 5, tone: 16000, mix: .75}, 'Tape rounds off the edges'],
       ['width', 'Gentle master', , 'Mono lows, slightly wider highs'],
       ['maximizer', 'Gentle master', , 'Brings it to the goal without an edge']]],
-    ['Loud and punchy', 'loud', 'Dense and up front, while drums still hit. For CDs, downloads and DJ sets. Streaming services turn it down.', [
+    ['Loud and punchy', -10, 'Dense and up front, while drums still hit. For CDs, downloads and DJ sets. Streaming services turn it down.', [
       ['eq', , {...cut(30), 2: bell(260, -1, .8), 5: bell(4200, .8, .7), 6: {freq: 11000, gain: 1}}, 'Makes room below, adds bite'],
       ['multiband', 'Glue in four bands', {amount: .6, output: 2}, 'Evens out each range by itself'],
       ['compressor', 'Smooth bus glue', {threshold: -20, attack: .03, release: .1, makeup: 0}, 'Lets the hits through, then holds on'],
       ['saturation', 'Hard ceiling', {drive: 7, level: -2}, 'Cuts off the highest peaks, so that the limiter has less to do'],
       ['width', 'Wide master', , 'Mono lows, open highs'],
       ['maximizer', 'Punchy master', , 'Loud, with the drums in front']]],
-    ['Hip-hop and electronic, big lows', 'loud', 'Heavy, steady lows in the middle, and wide above. For music that lives on kick and bass.', [
+    ['Hip-hop and electronic, big lows', -10, 'Heavy, steady lows in the middle, and wide above. For music that lives on kick and bass.', [
       ['eq', , {...cut(25, 24), 1: {freq: 62, gain: 1.5}, 2: bell(320, -1.2, .8), 6: {freq: 10000, gain: 1.2}}, 'Deeper lows, less mud, crisp top'],
       ['multiband', 'Kick and bass apart', , 'Keeps kick and bass steady without touching the rest'],
       ['saturation', 'Tube glow', {drive: 5, tone: 16000, mix: .35}, 'Overtones, so that small speakers show the bass'],
       ['width', 'Modern and wide', , 'Lows in the middle, the rest wide'],
       ['maximizer', 'Electronic, hard and loud', , 'Hard and loud']]],
-    ['Pop, bright and wide', 'stream', 'Shine and space, with highs that never sting. For pop, synths and layered voices.', [
+    ['Pop, bright and wide', -14, 'Shine and space, with highs that never sting. For pop, synths and layered voices.', [
       ['eq', , {...cut(30), 2: bell(300, -1, .8), 4: bell(1100, -.5, .7), 6: {freq: 10500, gain: 1.4}}, 'Cleaner low middle, more air'],
       ['multiband', 'Sparkle that never hurts', {threshold1: -34}, 'Lifts the top, and holds it back when it gets sharp'],
       ['compressor', 'Glue for the master', {threshold: -20, makeup: 0}, 'Holds the mix together'],
@@ -63,7 +63,7 @@
       ['saturation', 'Iron preamp', {drive: 5, mix: .6}, 'Weight from a transformer'],
       ['width', 'Wide master', , 'Mono lows, open cymbals'],
       ['maximizer', 'Punchy master', , 'Loud, with the drums in front']]],
-    ['Acoustic and open', 'open', 'Keeps quiet parts quiet and loud parts loud. For acoustic, classical, jazz and film music.', [
+    ['Acoustic and open', -16, 'Keeps quiet parts quiet and loud parts loud. For acoustic, classical, jazz and film music.', [
       ['eq', , {...cut(28, 12), 2: bell(240, -.8, .8), 6: {freq: 12000, gain: 1}}, 'Less boom, a little air'],
       ['compressor', 'Opto vocal', {threshold: -19, ratio: 1.6, knee: 20, makeup: 0, color: .3, mix: .7}, 'Hardly there, only in the loudest parts'],
       ['maximizer', 'Acoustic and open', , 'Only as much limiting as the goal needs']]],
@@ -98,7 +98,7 @@
     const effects = d.effects.slice(0, MOST).filter(e => DAW.effects[e?.type]).flatMap(e => DAW.effects[e.type].update?.(e) ?? [e]).filter(e => e.type === 'eq' ? Array.isArray(e.bands) : e.params && typeof e.params === 'object').map(({id, key, show, ...e}) => structuredClone(e));
     if (!effects.length) return null;
     const last = effects.filter(e => DAW.effects[e.type].last).slice(-1); // one Maximizer, at the end
-    return {name: d.name.trim().slice(0, 60), at: Number.isFinite(d.at) ? clamp(d.at, -60, 0) : null, goal: d.goal === 'keep' || DAW.GOALS.some(([id]) => id === d.goal) ? d.goal : null, effects: [...effects.filter(e => !DAW.effects[e.type].last), ...last]};
+    return {name: d.name.trim().slice(0, 60), at: Number.isFinite(d.at) ? clamp(d.at, -60, 0) : null, goal: d.goal === 'keep' ? 'keep' : DAW.Goal.clean(d.goal, null), effects: [...effects.filter(e => !DAW.effects[e.type].last), ...last]};
   };
 
   class Chains {

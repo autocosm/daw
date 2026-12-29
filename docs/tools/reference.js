@@ -100,7 +100,7 @@ const read = () => {
     settings: Object.fromEntries([...Object.entries(DAW.types), ...Object.entries(DAW.effects)].map(([type, C]) => [type, settings(C)])),
     sounds: Object.fromEntries(Object.entries(DAW.types).map(([type, C]) => [type, (C.presets ?? []).map(p => [p.cat, p.name])])),
     presets: Object.fromEntries(Object.entries(DAW.effects).map(([type, C]) => [type, C.presets.map(([name, p, use]) => [use ?? '', name, changes(C, p)])])),
-    chains: new DAW.Chains().built.map(c => [c.name, c.goal === null ? 'Your goal' : c.goal ? DAW.GOALS.find(g => g[0] === c.goal)?.slice(1).join(' ').replace('-', '−') ?? 'None added' : 'None added', c.text, c.effects.map(e => DAW.effects[e.type].label).join(', ')]),
+    chains: new DAW.Chains().built.map(c => [c.name, c.goal === null ? 'Your goal' : typeof c.goal === 'number' ? DAW.Goal.text(c.goal) : 'None added', c.text, c.effects.map(e => DAW.effects[e.type].label).join(', ')]),
     kits: D.kits.map(k => [k, D.inKit(k).map(d => `${d.name} (${{synth: 'synth', file: 'file'}[d.kind] ?? 'MIDI'}, ${pan(d.pan)})`).join(', ')])
   };
 };

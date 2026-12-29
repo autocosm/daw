@@ -429,13 +429,6 @@ main:has(>#library[hidden]){grid-template-columns:minmax(0,1fr)}
 .swatches button:focus-visible{outline:2px solid var(--ink);outline-offset:1.5px}
 .channel{scroll-margin:88px 0 8px}
 /* the mastering level of an export */
-.levels-pick{display:grid;border:1.5px solid var(--line);border-radius:8px;overflow:hidden}
-.levels-pick>b{padding:5px 10px;font-size:13px;border-bottom:1.5px solid var(--line)}
-.levels-pick label{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:1px 8px;padding:6px 10px;cursor:pointer}
-.levels-pick label+label{border-top:1.5px solid light-dark(#dfe0e5,#42444f)}
-.levels-pick input{margin:2px 0 0;accent-color:var(--ink)}.levels-pick span{font-weight:600;font-variant-numeric:tabular-nums}
-.levels-pick small{grid-column:2/-1;font-size:12px;line-height:1.35;color:var(--soft)}
-.levels-pick label:has(:checked){background:light-dark(#e9e9ed,#42444f)}.levels-pick label:has(:focus-visible){outline:3px solid light-dark(#1447e6,#fff);outline-offset:-3px}.levels-pick input:focus-visible{outline:0}
 #export-about{margin:0}
 /* Excon's figures differ in width, so each one in the display stands in a cell of its own and nothing shifts while time runs */
 .figures{display:inline-flex}.figures i{font-style:normal;width:.66em;text-align:center}.figures .dot{width:.32em}

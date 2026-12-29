@@ -9,22 +9,22 @@
 
   DAW.effectViews.maximizer = DAW.knobView((effect, host) => {
     const C = effect.constructor, schema = id => C.schema.find(p => p.id === id), p = () => effect.params, show = id => DAW.format(schema(id), p()[id]), label = DAW.pictureLabel;
-    const goal = host.goal ?? {get: () => effect.goal, set: v => { effect.goal = v; host.changed(); }}, goalOf = () => DAW.GOALS.find(([id]) => id === goal.get()) ?? DAW.GOALS[1];
+    const goal = host.goal ?? {get: () => effect.goal, set: v => { effect.goal = v; host.changed(); }}, {Goal} = DAW;
     const note = h('p', {className: 'phase-note', role: 'status'}), out = new DAW.Ear(effect.ctx, effect.output);
     let marks = null, done = null, finding = null, told = '';
     const say = text => { note.textContent = told = text; };
 
     // ---------- Set to goal
-    const pick = DAW.choice({id: 'goal', label: 'Goal', group: 'Maximizer', options: DAW.GOALS.map(([id, name, lufs]) => [id, `${name} ${minus(lufs)}`])}, () => goal.get(), v => { goal.set(v); advise(); });
+    const aim = DAW.goalButton(() => goal.get(), v => { goal.set(v); advise(); }), pick = h('div', {className: 'goal-row'}, h('span', {}, 'Goal'), aim);
     pick.hidden = !!host.goal; // the meters have it
     const button = h('button', {type: 'button', className: 'toggle', onclick: () => find()}, 'Set to goal');
     const same = h('button', {type: 'button', className: 'toggle', 'aria-pressed': false, 'aria-label': 'Same loudness: hear the limiting without the added volume. Exports stay loud', onclick: () => { effect.hearSame(!effect.same); sync(); }}, 'Same loudness');
     const lower = h('button', {type: 'button', className: 'toggle', hidden: true, onclick: () => { host.touch(); effect.set('ceiling', -2); done(); say('The ceiling is now −2 dB.'); advise(); }}, 'Ceiling −2 dB');
     /* Spotify asks for more room above a master that is this loud, because its files are made smaller. */
-    const advise = () => { const loud = goalOf()[2] > LOUD && p().ceiling > -1.95; lower.hidden = !loud; if (loud && !told) note.textContent = 'Spotify advises a ceiling of −2 dB for masters this loud.'; else if (!told) note.textContent = ''; };
+    const advise = () => { const loud = goal.get() > LOUD && p().ceiling > -1.95; lower.hidden = !loud; if (loud && !told) note.textContent = 'Spotify advises a ceiling of −2 dB for masters this loud.'; else if (!told) note.textContent = ''; };
     async function find(stop = !!finding) {
       if (stop) { finding?.stop?.(); finding = null; button.setAttribute('aria-pressed', false); say('Stopped'); return; }
-      const me = finding = {}, [, name, lufs] = goalOf();
+      const me = finding = {}, lufs = goal.get();
       button.setAttribute('aria-pressed', true);
       const stopped = () => finding !== me, end = text => { if (stopped()) return; finding = null; button.setAttribute('aria-pressed', false); say(text); advise(); };
       const take = gain => { host.touch(); effect.set('gain', clamp(Math.round(gain * 10) / 10, schema('gain').min, schema('gain').max)); done(); };
@@ -34,7 +34,7 @@
           const got = await host.reach(effect, lufs, {stopped, progress: x => { if (!stopped()) say(`Listening to the song, ${Math.min(99, Math.round(x * 100))}%`); }});
           if (stopped() || !got) return;
           take(got.gain);
-          end(`${got.short ? `The song reaches ${minus(got.lufs.toFixed(1))} LUFS, as loud as it goes without being crushed.` : `The song is now at ${minus(got.lufs.toFixed(1))} LUFS.`} The limiter takes off up to ${got.most.toFixed(1)} dB.${got.more ?? ''}`);
+          end(`${got.short ? `The song reaches ${minus(got.lufs.toFixed(1))} LUFS, ${Goal.least(lufs)}.` : `The song is now at ${minus(got.lufs.toFixed(1))} LUFS.`} The limiter takes off up to ${got.most.toFixed(1)} dB.${got.more ?? ''}`);
         } catch (e) { console.error(e); end('The song could not be measured. Try again.'); }
         return;
       }
@@ -51,7 +51,7 @@
         if (heard < LISTEN) return;
         const [i, o] = sums.map(s => DAW.lufs(s / heard));
         take(round ? p().gain + (lufs - o - (effect.same ? p().gain : 0)) * 1.15 : lufs - i);
-        if (round++) { me.stop(); end(`What played is now about as loud as ${name}, ${minus(lufs)} LUFS. Play the loudest part while it listens for the best result.`); return; }
+        if (round++) { me.stop(); end(`What played is now about at the goal, ${minus(lufs)} LUFS. Play the loudest part while it listens for the best result.`); return; }
         heard = 0; sums = [0, 0]; rest = 400;
       }, 60);
     }
@@ -87,7 +87,7 @@
     }
 
     const place = v => .5 - Math.sign(v) * (v > 0 ? v / 24 : -v / 24) * .4, unplace = y => clamp((.5 - y) / .4 * 24, -12, 24);
-    function sync() { marks?.place(); pick.sync(); same.setAttribute('aria-pressed', effect.same); advise(); }
+    function sync() { marks?.place(); aim.sync(); same.setAttribute('aria-pressed', effect.same); advise(); }
     return {
       five: true, // knobs in a row
       label: 'How far the song is turned up, what the limiter took off its peaks in the last seconds, and how it turns down around a peak',
@@ -104,10 +104,10 @@
         sync();
       },
       sync,
-      close() { finding?.stop?.(); finding = null; out.close(); if (effect.same) effect.hearSame(false); },
+      close() { finding?.stop?.(); finding = null; aim.close(); out.close(); if (effect.same) effect.hearSame(false); },
       draw(g, W, H) {
         measure();
-        const bright = effect.on ? 1 : .35, a = Math.round(FROM * W), b = Math.round(TO * W), foot = Y1 * H, C0 = p().ceiling, [, name, aim] = goalOf();
+        const bright = effect.on ? 1 : .35, a = Math.round(FROM * W), b = Math.round(TO * W), foot = Y1 * H, C0 = p().ceiling, target = goal.get();
         g.globalAlpha = bright;
         // how far it turns up
         const kx = LEFT * W, ky = place(p().gain) * H, zero = place(0) * H;
@@ -125,7 +125,7 @@
           if (c.taken > .05) { g.fillStyle = TAKEN; g.fillRect(x, top, 2, Math.max(1, kept - top)); }
         }
         for (const db of [0, -6, -12, -18, -24, -30]) label(g, minus(db), a + 5, yOf(db) * H - 3, INK);
-        const goalY = Math.round(yOf(aim) * H) + .5;
+        const goalY = Math.round(yOf(target) * H) + .5;
         g.strokeStyle = UP + 'b0'; g.lineWidth = 1; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(a, goalY); g.lineTo(b, goalY); g.stroke();
         const cy = Math.round(yOf(C0) * H) + .5;
         g.strokeStyle = TAKEN; g.lineWidth = 1.5; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(a, cy); g.lineTo(b, cy); g.stroke(); g.setLineDash([]);
@@ -134,7 +134,7 @@
         g.stroke();
         const now = past.at(-1), loud = now?.loud ?? -Infinity;
         label(g, loud > -70 ? `Last 3 s ${minus(loud.toFixed(1))} LUFS` : 'Loudness', a + 6, H - 6, '#fff');
-        label(g, `${name} ${minus(aim)}`, b - 6, goalY - 5, UP, 'right');
+        label(g, Goal.text(target), b - 6, goalY - 5, UP, 'right');
         label(g, `Taken off ${(now?.taken ?? 0).toFixed(1)} dB${b - a > 170 ? `, most ${most.toFixed(1)}` : ''}`, a + 6, 14, TAKEN);
         if (b - a > 210) label(g, `Ceiling ${minus(C0.toFixed(1))} dB`, b - 6, H - 6, TAKEN, 'right');
         // one peak

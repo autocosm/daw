@@ -78,9 +78,9 @@
         check(); bar.value = 1; tell('Saving…');
         const saved = await DAW.desktop.save(`${file}.${set.format}`, data, place);
         if (stopped()) return;
-        const [, name, aim] = DAW.GOALS.find(([id]) => id === mastering.goal), off = got.lufs - aim, over = dB(got.peak) > .05 && (mp3 || set.bits !== 32);
+        const {goal} = mastering, off = got.lufs - goal, over = dB(got.peak) > .05 && (mp3 || set.bits !== 32);
         me.done = {lufs: got.lufs, peak: dB(got.peak)};
-        tell(h('b', {}, saved.text), ` Its loudness is ${minus(got.lufs)} LUFS${Math.abs(off) < .15 ? `, right on ${name}` : `, ${Math.abs(off).toFixed(1)} LU ${off > 0 ? 'over' : 'under'} ${name}`}, and its peak ${minus(dB(got.peak))} dB.${tail?.on ? ` The limiter took up to ${(-dB(1 - Math.min(.9999, most))).toFixed(1)} dB off the peaks.` : ''}${over ? ' That is over the limit, so the loudest moments are distorted.' : ''}`,
+        tell(h('b', {}, saved.text), ` Its loudness is ${minus(got.lufs)} LUFS${Math.abs(off) < .15 ? ', right on the goal' : `, ${Math.abs(off).toFixed(1)} LU ${off > 0 ? 'over' : 'under'} the goal of ${minus(goal)}`}, and its peak ${minus(dB(got.peak))} dB.${tail?.on ? ` The limiter took up to ${(-dB(1 - Math.min(.9999, most))).toFixed(1)} dB off the peaks.` : ''}${over ? ' That is over the limit, so the loudest moments are distorted.' : ''}`,
           ...saved.show ? [h('button', {type: 'button', onclick: () => saved.show().catch(() => {})}, 'Show in folder')] : []);
       } catch (e) { if (!(e instanceof Stopped) && !stopped()) { console.error(e); tell(h('b', {}, 'The master was not exported. '), e.message || 'Something went wrong while saving.'); } }
       finally { clearInterval(tick); if (run === me) { run = null; draw(); } }

@@ -16,7 +16,7 @@ Makes a song as loud as its goal and keeps every peak under a ceiling. The last 
 
 ## Set to goal
 
-In Mastering it measures the whole song and sets Loudness. In the mix it listens for about ten seconds, so play the loudest part. It stops at 12 dB of limiting and says so. The goals are Open −16, Streaming −14 and Loud −9 LUFS.
+In Mastering it measures the whole song and sets Loudness. In the mix it listens for about ten seconds, so play the loudest part. It stops at 12 dB of limiting and says so, or at 24 dB when the goal is in the Smashed range. The goal is any loudness from −18 to −8 LUFS, see [the goals](../mastering.md#the-goals).
 
 ## Settings
 

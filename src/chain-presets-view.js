@@ -1,6 +1,6 @@
 'use strict';
 /* The two windows for chain presets in Mastering: one to look through them and use one, and one to save the chain as it is.
-   DAW.chainPresets({mastering, host, say, use}) returns {chains, browse(), keep()}. `use(chain, goal)` loads one; `goal` is '' to leave the Maximizer as it was saved. */
+   DAW.chainPresets({mastering, host, say, use}) returns {chains, browse(), keep()}. `use(chain, goal)` loads one; `goal` is null to leave the Maximizer as it was saved. */
 {
   const {h} = DAW, $ = id => document.getElementById(id);
   /* The settings of an effect in a few words, where it has no preset. */
@@ -13,9 +13,13 @@
     }[e.type]?.() ?? 'Your own setting';
   };
   DAW.chainPresets = ({mastering, host, say, use}) => {
-    const chains = new DAW.Chains(), box = $('chains'), list = $('chains-list'), about = $('chains-about'), note = $('chains-note'), wants = $('chains-goal'), saving = $('chain-save'), field = $('chain-name');
-    const main = () => mastering.desk.chain, mine = c => chains.list.includes(c), goalText = id => { const g = DAW.GOALS.find(([x]) => x === id); return `${g[1]} ${String(g[2]).replace('-', '−')}`; };
-    let picked = null;
+    const chains = new DAW.Chains(), box = $('chains'), list = $('chains-list'), about = $('chains-about'), note = $('chains-note'), saving = $('chain-save'), field = $('chain-name');
+    const main = () => mastering.desk.chain, mine = c => chains.list.includes(c), goalText = DAW.Goal.text;
+    let picked = null, sets = true, goal = DAW.Goal.DEF; // `sets`: the Maximizer is set to `goal` after loading
+    const aim = DAW.goalButton(() => goal, v => { goal = v; }), asIs = h('span', {}, 'The Maximizer stays as it was saved.');
+    const wants = DAW.choice({id: 'sets', label: 'Set the loudness', group: 'Set the loudness', options: [[false, 'Off'], [true, 'On']]}, () => sets, v => { sets = v; ask(); });
+    const ask = () => { wants.sync(); aim.sync(); aim.hidden = !sets; asIs.hidden = sets; };
+    $('chains-goal').append(wants, aim, asIs);
 
     // ---------- to look through them
     const loud = c => c.effects.at(-1)?.type === 'maximizer';
@@ -26,10 +30,10 @@
       about.hidden = !c;
       if (!c) return;
       $('chains-name').textContent = c.name;
-      $('chains-text').textContent = c.text ?? `${c.goal && c.goal !== 'keep' ? `Saved with the goal ${goalText(c.goal)}` : 'One of yours'}${c.at === null ? '.' : `, for a song that comes in at ${c.at.toFixed(1).replace('-', '−')} LUFS.`}`;
+      $('chains-text').textContent = c.text ?? `${typeof c.goal === 'number' ? `Saved with the goal ${goalText(c.goal)}` : 'One of yours'}${c.at === null ? '.' : `, for a song that comes in at ${c.at.toFixed(1).replace('-', '−')} LUFS.`}`;
       $('chains-effects').replaceChildren(...c.effects.map((e, i) => h('li', {}, h('b', {}, DAW.effects[e.type].label), h('span', {}, [e.on === false && 'Off', c.does?.[i] ?? (e.preset || told(e))].filter(Boolean).join(', ')))));
-      wants.parentElement.hidden = !loud(c);
-      wants.value = c.goal === 'keep' ? '' : c.goal ?? mastering.goal;
+      $('chains-goal').parentElement.hidden = !loud(c);
+      sets = c.goal !== 'keep'; goal = typeof c.goal === 'number' ? c.goal : mastering.goal; ask();
       $('chains-own').hidden = !mine(c);
     }
     function fill(want) {
@@ -38,7 +42,6 @@
       list.replaceChildren(h('h3', {}, 'Yours'), ...own.length ? own.map(row) : [h('p', {}, 'Nothing saved yet. Save keeps the chain you have now.')], h('h3', {}, 'Ready-made'), ...built.map(row));
       show(want && chains.find(want) || now || own[0] || built[1]);
     }
-    wants.append(...DAW.GOALS.map(([id]) => h('option', {value: id}, goalText(id))), h('option', {value: ''}, 'As saved, without measuring'));
     list.addEventListener('keydown', e => {
       if (e.key === 'Enter' && e.target.chain) { e.preventDefault(); show(e.target.chain); go(); return; }
       const all = [...list.querySelectorAll('button')], at = all.indexOf(document.activeElement), to = {ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1}[e.key];
@@ -54,7 +57,7 @@
       fill(); box.showModal();
       list.querySelector('[aria-selected=true]')?.focus({preventScroll: true});
     }
-    function go() { if (!picked) return; const c = picked, goal = loud(c) ? wants.value : ''; box.close(); use(c, goal); }
+    function go() { if (!picked) return; const c = picked; box.close(); use(c, loud(c) && sets ? goal : null); }
     $('chains-form').addEventListener('submit', e => { e.preventDefault(); go(); });
     $('chains-close').onclick = () => box.close();
     $('chains-delete').onclick = async () => {

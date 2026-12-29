@@ -6,11 +6,11 @@
   const FLOOR = -42, dB = x => 20 * Math.log10(Math.max(x, 1e-6));
 
   DAW.masterMeters = ({mastering, say}) => {
-    const goal = h('select', {'aria-label': 'Goal', onchange: () => { goal.blur(); mastering.goal = goal.value; }}, DAW.GOALS.map(([id, name, lufs]) => h('option', {value: id}, `${name} ${minus(lufs, 0)}`)));
+    const goal = DAW.goalButton(() => mastering.goal, v => { mastering.goal = v; });
     const whole = h('b'), state = h('span', {className: 'state', role: 'status'}), canvas = h('canvas', {role: 'img', 'aria-label': 'Level of both sides, loudness against the goal, and how the sound is spread between left and right'});
     const row = name => { const value = h('dd'); return {value, el: h('div', {}, h('dt', {}, name), value)}; }, rows = {last: row('Last 3 seconds'), peak: row('True peak'), range: row('Range'), mono: row('Mono match'), limiter: row('Limiter')};
     const advice = h('p');
-    const el = h('aside', {className: 'm-meters', 'aria-label': 'Loudness'}, h('label', {className: 'm-goal'}, 'Goal', goal), h('div', {className: 'm-whole'}, h('span', {}, 'Whole song'), h('div', {}, whole, h('small', {}, 'LUFS')), state), canvas, h('dl', {}, Object.values(rows).map(r => r.el)), advice);
+    const el = h('aside', {className: 'm-meters', 'aria-label': 'Loudness'}, h('div', {className: 'm-goal'}, 'Goal', goal), h('div', {className: 'm-whole'}, h('span', {}, 'Whole song'), h('div', {}, whole, h('small', {}, 'LUFS')), state), canvas, h('dl', {}, Object.values(rows).map(r => r.el)), advice);
     const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
     let ear = null, told = 0, mono = [0, 0, 0], levels = [FLOOR, FLOOR], dots = [], most = 0, wake = 0, other = false; // `other`: it listens to the reference
 
@@ -25,7 +25,7 @@
     }
     function sync() {
       if (ear && other !== (mastering.hears === 'reference')) { open(); return; }
-      goal.value = mastering.goal;
+      goal.sync();
       const t = total(), {making, stale} = mastering, playing = mastering.desk?.transport.playing;
       el.classList.toggle('stale', !!t && stale); el.classList.toggle('empty', !t);
       if (!t) { put(whole, '–'); put(rows.peak.value, '–'); put(rows.range.value, '–'); put(advice, ''); }
@@ -36,7 +36,7 @@
         put(advice, quiet ? 'The song is silent.' : t.peakDb > .05 ? `Peaks go ${t.peakDb.toFixed(1)} dB over the limit and would distort. ${t.limited ? 'Turn the master volume down.' : 'Add the Maximizer to catch them.'}` : verdict(t));
       }
       if (stale) put(state, making ? making.part ? `Measuring, ${Math.round(making.part * 100)}%` : playing ? 'Measures when it stops' : 'Measuring' : 'Measuring');
-      else if (t) { const [, , aim] = DAW.GOALS.find(([id]) => id === mastering.goal), off = t.lufs - aim; put(state, !Number.isFinite(off) ? '' : Math.abs(off) < .15 ? 'On the goal' : `${Math.abs(off).toFixed(1)} LU ${off > 0 ? 'over' : 'under'} the goal`); }
+      else if (t) { const off = t.lufs - mastering.goal; put(state, !Number.isFinite(off) ? '' : Math.abs(off) < .15 ? 'On the goal' : `${Math.abs(off).toFixed(1)} LU ${off > 0 ? 'over' : 'under'} the goal`); }
     }
     function open() { close(); const {desk} = mastering; other = mastering.hears === 'reference'; ear = new DAW.Ear(desk.ctx, other ? mastering.reference.out : desk.chain.tap); mono = [0, 0, 0]; levels = [FLOOR, FLOOR]; dots = []; most = 0; sync(); }
     function close() { ear?.close(); ear = null; }
@@ -66,14 +66,14 @@
       draw(three, playing);
     }
     function draw(three, playing) {
-      const r = devicePixelRatio, W = canvas.clientWidth, H = canvas.clientHeight, g = canvas.getContext('2d'), [, , aim] = DAW.GOALS.find(([id]) => id === mastering.goal);
+      const r = devicePixelRatio, W = canvas.clientWidth, H = canvas.clientHeight, g = canvas.getContext('2d'), aim = mastering.goal;
       if (canvas.width !== Math.round(W * r) || canvas.height !== Math.round(H * r)) { canvas.width = Math.round(W * r); canvas.height = Math.round(H * r); }
       g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H);
       const top = 4, foot = H - 14, y = v => foot - clamp((v - FLOOR) / (3 - FLOOR), 0, 1) * (foot - top), bar = (x, w, v, color, name) => { g.fillStyle = '#ffffff1a'; g.fillRect(x, top, w, foot - top); g.fillStyle = color; g.fillRect(x, y(v), w, foot - y(v)); g.fillStyle = INK; g.font = `600 10.5px ${DAW.FONT}`; g.textAlign = 'center'; g.fillText(name, x + w / 2, H - 2); };
       levels.forEach((v, c) => { bar(c * 13, 10, v, '#a4a7bd', 'LR'[c]); if (v > 0) { g.fillStyle = HOT; g.fillRect(c * 13, y(v), 10, y(0) - y(v)); } });
       bar(31, 26, playing && Number.isFinite(three) ? Math.max(FLOOR, three) : FLOOR, three > aim + .5 ? WARM : GOOD, 'LUFS');
       const line = Math.round(y(aim)) + .5;
-      g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(29, line); g.lineTo(63, line); g.stroke(); g.textAlign = 'left'; g.fillStyle = '#fff'; g.fillText(minus(aim, 0), 66, line + 4);
+      g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(29, line); g.lineTo(63, line); g.stroke(); g.textAlign = 'left'; g.fillStyle = '#fff'; g.fillText(minus(aim, aim % 1 ? 1 : 0), 66, line + 4);
       // left and right as a cloud: upright is mono, lying down is out of phase
       const R = Math.min((foot - top) / 2, (W - 100) / 2), cx = W - R - 1, cy = (top + foot) / 2;
       g.strokeStyle = '#ffffff30'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();

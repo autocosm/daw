@@ -19,7 +19,7 @@
     }
     while (mastering.stale && mastering.run && !stopped()) await new Promise(r => setTimeout(r, 200)); // the numbers for the whole song are on their way
     if (stopped()) return null;
-    const {stats} = mastering, volume = 20 * Math.log10(board.volume || 1e-6), {refs, text} = M.describe(board, heard, volume), add = stats?.fixed ? volume : 0, ref = mastering.reference.now, goal = DAW.GOALS.find(([id]) => id === mastering.goal);
+    const {stats} = mastering, volume = 20 * Math.log10(board.volume || 1e-6), {refs, text} = M.describe(board, heard, volume), add = stats?.fixed ? volume : 0, ref = mastering.reference.now, {goal} = mastering;
     if (!stems.length) for (const r of Object.keys(refs)) if (/^T/.test(r)) delete refs[r];
     const lines = [
       stats ? `The whole song after the chain: ${n1(stats.lufs + add)} LUFS, true peak ${n1(20 * Math.log10(stats.peak + 1e-9) + add)} dB, loudness range ${n1(stats.range)} LU.` : '',
@@ -37,7 +37,7 @@ ${j.ask ? `\nThe musician asks:\n<request>\n${j.ask}\n</request>\n` : ''}
 ${j.context}
 </song>
 
-The goal is ${j.goal[1]}: ${j.goal[2]} LUFS for the whole song, with peaks under -1 dB.${j.reference ? ' Use the musician’s finished song as a direction for balance and width, not as something to copy exactly.' : ''}
+The goal is ${j.goal} LUFS for the whole song, with peaks under -1 dB.${j.reference ? ' Use the musician’s finished song as a direction for balance and width, not as something to copy exactly.' : ''}
 
 Mastering is small moves: EQ of 0.5 to 2 dB with a wide Q, one or two dB of compression, nothing that changes the character of the mix. Do only what the numbers or the request give a reason for. A good order is EQ, compression, saturation, width, and the maximizer last. ${j.stems ? 'Work on M first. Change a single stem only when the trouble is in that one, such as muddy lows or a sound that sticks out. ' : ''}Use what is in the chain before adding a second effect of the same kind. ${j.limiter ? '' : 'There is no maximizer yet. Add one on M, unless the request says otherwise. '}Leave its "gain" alone: the DAW measures the whole song and sets that so the goal is reached.
 

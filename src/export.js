@@ -174,15 +174,6 @@
     return new Blob([...body, ...index, pack([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, size], [4, at], [2, 0]])]);
   };
 
-  /* How loud to make a finished mix, and what each level is good for. Services' levels as published or measured in 2026. */
-  const LEVELS = [
-    ['open', 'Open', -16, 'Quiet and loud parts stay far apart. Apple Music plays at this level. Suits acoustic, classical, jazz and film music.'],
-    ['stream', 'Streaming', -14, 'What Spotify, YouTube, Tidal and SoundCloud turn everything to, so they leave it as it is. The usual choice for a release.'],
-    ['loud', 'Loud', -9, 'Holds its own beside other records where nothing evens them out: CDs, downloads and DJ sets. Streaming services turn it down.'],
-    ['mix', 'As mixed', null, 'Leaves the volume alone. For more work later, or for a mastering engineer.']
-  ];
-  /* The ones to aim for: [id, name, LUFS]. */
-  DAW.GOALS = LEVELS.filter(l => l[2]).map(l => l.slice(0, 3));
   const minus = (v, places = 1) => v.toFixed(places).replace('-', '−'), dB = v => minus(20 * Math.log10(v));
   /* `text` as a file name. */
   const clean = DAW.fileName = (text, other) => (text.trim() || other).replace(/[\/\\:*?"<>|\x00-\x1f]/g, '-').replace(/^\.+/, '').slice(0, 80) || other;
@@ -190,14 +181,11 @@
   /* The Export window. */
   DAW.exporter = ({project, transport, volume, name, remember}) => {
     const {h} = DAW, $ = id => document.getElementById(id), box = $('export');
-    const set = {format: 'wav', bits: 24, kbps: 320, rate: 44100, range: 'song', level: 'mix', files: 'mix', effects: 'on', ...remember()};
-    if (!LEVELS.some(([id]) => id === set.level)) set.level = 'mix'; // an older choice
+    const set = {format: 'wav', bits: 24, kbps: 320, rate: 44100, range: 'song', loud: false, goal: null, files: 'mix', effects: 'on', ...remember()};
+    if (set.goal === null && DAW.Goal.clean(set.level, null) !== null) { set.loud = true; set.goal = set.level; } // the choice of three levels there was before
+    set.goal = DAW.Goal.clean(set.goal); delete set.level;
     let run = null, named = null; // the export under way, and the name that was last offered
     const pick = (id, label, options) => DAW.choice({id, label, group: 'Export', options}, () => set[id], v => { set[id] = v; remember(set); draw(); });
-    const levels = LEVELS.map(([id, label, lufs, use]) => {
-      const input = h('input', {type: 'radio', name: 'level', value: id, onchange: () => { set.level = id; remember(set); }});
-      return h('label', {}, input, h('b', {}, label), h('span', {}, lufs ? `${minus(lufs, 0)} LUFS` : ''), h('small', {}, use));
-    });
     const rows = {
       files: pick('files', 'Files', [['mix', 'One mix'], ['buses', 'One for each bus']]),
       format: pick('format', 'Format', [['wav', 'WAV'], ['mp3', 'MP3']]),
@@ -207,7 +195,8 @@
       range: pick('range', 'Length', [['song', 'Whole song'], ['loop', 'Loop range']]),
       effects: pick('effects', 'Effects', [['on', 'Apply all'], ['off', 'Bypass all']])
     };
-    const level = h('div', {className: 'levels-pick', role: 'radiogroup', 'aria-labelledby': 'level-title'}, h('b', {id: 'level-title'}, 'Mastering level'), levels);
+    const loud = pick('loud', 'Set the loudness', [[false, 'Off'], [true, 'On']]), slider = DAW.goalSlider(() => set.goal, v => { set.goal = v; remember(set); });
+    const asIs = h('p', {}, 'The mix keeps its own level. For more work later, or for a mastering engineer.'), level = h('div', {className: 'loudness'}, loud, asIs, slider);
     const about = h('p', {id: 'export-about'});
     $('export-options').append(...Object.values(rows), level, about);
     const looped = () => project.loop.end - project.loop.start >= .1, some = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
@@ -224,7 +213,7 @@
       about.textContent = !buses.length ? 'This project has no buses yet. Add one in the Mixer with the + beside the master.'
         : `${some(plan().length, 'file')}: ${new Intl.ListFormat('en').format(plan().map(p => p.name))}. They keep the levels of the mix and start together. The master’s effects are left out${inner.length ? '' : ', so played together they add up to the mix'}.${inner.map(b => ` ${b.name} plays into ${project.strip(b.to).name}, so it is in both files.`).join('')}`;
       for (const r of Object.values(rows)) r.sync();
-      for (const l of levels) l.firstChild.checked = l.firstChild.value === set.level;
+      loud.sync(); asIs.hidden = set.loud; slider.hidden = !set.loud;
       $('export-options').disabled = $('export-go').hidden = !!run;
       $('export-go').disabled = !project.end || (each && !buses.length);
       $('export-bar').hidden = !run;
@@ -273,7 +262,7 @@
           const lists = new Intl.ListFormat('en');
           note = `${files.length === 1 ? 'It holds' : 'They are'} ${lists.format(files)}.${silent.length ? ` ${lists.format(silent)} ${silent.length === 1 ? 'is' : 'are'} silent and left out.` : ''}${hot.length ? ` ${lists.format(hot)} ${hot.length === 1 ? 'goes' : 'go'} over the limit, so the loudest moments are distorted. Turn the bus down, or choose 32-bit float.` : ''}${left(missing)}`;
         } else {
-          const goal = LEVELS.find(([id]) => id === set.level)[2], share = goal ? mp3 ? .4 : .7 : mp3 ? .5 : .95, then = goal ? share + (mp3 ? .15 : .25) : share;
+          const goal = set.loud ? set.goal : null, share = goal ? mp3 ? .4 : .7 : mp3 ? .5 : .95, then = goal ? share + (mp3 ? .15 : .25) : share;
           tell('Mixing…');
           const mix = await DAW.renderMix(project, {...options, progress: x => { bar.value = x * share; }});
           if (!mix.peak) throw new Error('The mix is silent, so there is nothing to export. Check for muted tracks.');
@@ -284,8 +273,8 @@
             await wait(30);
             const m = await DAW.master(mix, {lufs: goal, stopped, progress: x => { bar.value = share + x * (then - share); }});
             check();
-            told = `Its loudness is ${minus(m.lufs)} LUFS and its peak ${dB(m.peak)} dB.${m.limited > .1 ? ` The limiter took up to ${m.limited.toFixed(1)} dB off the peaks.` : ''}${m.short ? ` That is as loud as it goes without being crushed. To reach ${minus(goal, 0)}, even out the peaks in the mix first, with a compressor on the drums or the master.` : ''}`;
-          } else told = `Its peak is ${dB(mix.peak)} dB.${over(mix.peak) ? ' That is over the limit, so the loudest moments are distorted. Turn the master down, or choose one of the mastering levels.' : ''}`;
+            told = `Its loudness is ${minus(m.lufs)} LUFS and its peak ${dB(m.peak)} dB.${m.limited > .1 ? ` The limiter took up to ${m.limited.toFixed(1)} dB off the peaks.` : ''}${m.short ? ` That is ${DAW.Goal.least(goal)}. To reach ${minus(goal)}, even out the peaks in the mix first, with a compressor on the drums or the master.` : ''}`;
+          } else told = `Its peak is ${dB(mix.peak)} dB.${over(mix.peak) ? ' That is over the limit, so the loudest moments are distorted. Turn the master down, or turn on Set the loudness.' : ''}`;
           tell(mp3 ? 'Making the MP3…' : 'Making the WAV…');
           await wait(30);
           const data = await encode(mix, x => { bar.value = then + x * (1 - then); });
@@ -312,7 +301,7 @@
       else tell();
       if (!looped()) set.range = 'song';
       if (named !== name() || !$('export-name').value) $('export-name').value = named = name(); // a name typed here stays until the project's changes
-      draw();
+      draw(); slider.open();
       box.showModal();
     };
   };
