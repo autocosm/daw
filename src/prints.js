@@ -104,7 +104,7 @@
     }
     /* All that a channel plays: [{start, end, text}], and for notes `from`, where a recording must begin for the note to be right. */
     events(c) {
-      const tape = c.tape.filter(k => !k.mute), {joined, plain} = DAW.Blocks, say = k => (plain(k) ? '' : JSON.stringify([k.gain, k.fadeIn, k.fadeOut, k.bendIn, k.bendOut])) + (tape.some(x => joined(x, k)) ? '<' : '') + (tape.some(x => joined(k, x)) ? '>' : '');
+      const tape = c.tape.filter(k => !k.mute), {joined, plain} = DAW.Blocks, say = k => (plain(k) ? '' : JSON.stringify([k.gain, k.fadeIn, k.fadeOut, k.bendIn, k.bendOut, ...k.curve ? [k.curve.map(p => [near(p[0]), p[1]])] : []])) + (tape.some(x => joined(x, k)) ? '<' : '') + (tape.some(x => joined(k, x)) ? '>' : '');
       const out = tape.map(k => ({start: k.start, end: k.start + k.length, text: [k.fileId, near(k.start), near(k.offset), near(k.length)].join() + say(k)}));
       if (!c.frozen) for (const k of c.clips) if (k.kind === 'notes' && !k.mute) for (const n of k.notes) {
         if (n.t < k.offset - 1e-6 || n.t >= k.offset + k.length) continue;
