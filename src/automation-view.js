@@ -1,9 +1,10 @@
 'use strict';
 /* The automation lanes in Tracks: a row for every setting that moves, below its track, and at the end those of the buses and the master.
    The pedal and the wheels of the keyboard have lanes too. What is in those belongs to the blocks of notes, so it is drawn inside them.
+   The gain of audio blocks has a lane as well, `GainLine`, which takes the place of the lines on the blocks (see timeline.js).
    A press puts a point where the pointer is and drags it, a double-click takes one away, and Shift draws a frame around several. */
 {
-  const {h, clamp} = DAW, {Lanes, Ctl} = DAW, NEAR = 8, HAND = 'ctl.'; // NEAR: pixels around a point that count as the point
+  const {h, clamp} = DAW, {Lanes, Ctl, Blocks} = DAW, GAIN = 'block.gain', GAP = .005, NEAR = 8, HAND = 'ctl.'; // NEAR: pixels around a point that count as the point
   const RED = '#ff5a5f';
 
   /* One lane on show. A `part` of it is a stretch with points of its own, [seconds in the song, value]: all of the song, or a block. */
@@ -28,6 +29,8 @@
       return this.clips.map(k => ({key: k.id, from: k.start, to: k.start + k.length, first: Ctl.value(this.kind, k.ctl?.[this.kind] ?? [], k.offset),
         points: (k.ctl?.[this.kind] ?? []).filter(([t]) => t >= k.offset - 1e-6 && t <= k.offset + k.length).map(([t, v]) => [t + k.start - k.offset, v])}));
     }
+    /* Where a point is drawn. */
+    dot(part, i) { return this.x(part.points[i][0]); }
     find(key) { return this.parts.find(p => p.key === key); }
     /* What the setting is at a time in the song. Null where there is no block. */
     at(t, part = this.parts.findLast(p => t >= p.from && t < p.to)) {
@@ -75,7 +78,7 @@
     hit(e) {
       const r = this.canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, p = this.spec;
       let best = null, least = NEAR;
-      for (const part of this.parts) part.points.forEach(([t, v], i) => { const d = Math.hypot(this.x(t) - x, this.y(p, v) - y); if (d <= least) { least = d; best = {part, i}; } });
+      for (const part of this.parts) part.points.forEach(([, v], i) => { const d = Math.hypot(this.dot(part, i) - x, this.y(p, v) - y); if (d <= least) { least = d; best = {part, i}; } });
       return {x, y, best};
     }
 
@@ -94,6 +97,7 @@
           this.drag = {frame: [x, y, x, y], key: this.parts.findLast(q => t >= q.from && t < q.to)?.key};
           return;
         }
+        if (!best && this.grab?.(e, y, t)) return;
         const part = best?.part ?? this.parts.findLast(q => t >= q.from && t < q.to);
         if (!part) { view.on.say(`Draw this inside a block of notes: the pedal and the wheels are kept with the notes.`); return; }
         if (!this.free()) return;
@@ -114,6 +118,7 @@
       canvas.addEventListener('pointermove', e => {
         const d = this.drag;
         if (!d) return;
+        if (d.whole) { this.pull(d, e); return; }
         const r = canvas.getBoundingClientRect(), p = this.spec;
         if (d.frame) {
           d.frame[2] = e.clientX - r.left; d.frame[3] = e.clientY - r.top;
@@ -138,7 +143,8 @@
       canvas.addEventListener('pointerup', up);
       canvas.addEventListener('pointercancel', up);
       canvas.addEventListener('dblclick', e => {
-        const {best} = this.hit(e);
+        const {best, y} = this.hit(e);
+        if (!best && this.extra?.(e, y)) return;
         if (!best || performance.now() - (this.made ?? 0) < 900) return; // that was the press that made it
         this.pick(best.part.key, [best.i]);
         this.remove();
@@ -148,7 +154,7 @@
         if (best && !(best.part.key === this.part && this.picked.has(best.i))) this.pick(best.part.key, [best.i]);
         const n = this.picked.size, some = n > 1 ? `${n} points` : 'point', held = view.held;
         DAW.menu(e, [{text: `Copy ${some}`, key: '⌘C', off: !n, run: () => this.copy()}, {text: 'Paste at the playhead', key: '⌘V', off: !held, run: () => this.paste()}, held && {text: 'Paste here', run: () => this.paste(timeline.snap(t, e))}, '-',
-          {text: 'Select all points', key: '⌘A', run: () => this.all(t)}, {text: `Delete ${some}`, key: '⌫', off: !n, run: () => this.remove()}, '-', {text: 'Delete the lane', run: () => view.drop(this)}], this.spec.text);
+          {text: 'Select all points', key: '⌘A', run: () => this.all(t)}, {text: `Delete ${some}`, key: '⌫', off: !n, run: () => this.remove()}, ...this.id === GAIN ? [] : ['-', {text: 'Delete the lane', run: () => view.drop(this)}]], this.spec.text);
       });
       canvas.addEventListener('blur', () => { this.dirty = true; });
       canvas.addEventListener('focus', () => { this.dirty = true; });
@@ -178,6 +184,7 @@
         if (i && !this.picked.has(i - 1)) low = Math.max(low, points[i - 1][0] - points[i][0]);
         if (points[i + 1] && !this.picked.has(i + 1)) top = Math.min(top, points[i + 1][0] - points[i][0]);
       }
+      if (this.id === GAIN) { low += GAP; top -= GAP; if (mine[0] === 0 || mine.at(-1) === points.length - 1) by = 0; } // points on one spot would be a jump, and those at the edges stay there
       by = clamp(by, Math.min(low, 0), Math.max(top, 0));
       this.put(d.key, points.map(([t, x], i) => !this.picked.has(i) ? [t, x] : [t + by, i === d.i ? v : p.options ? mine.length > 1 ? x : v : Lanes.valueAt(p, Lanes.posOf(p, x) + rise)]));
     }
@@ -263,8 +270,8 @@
         g.fillStyle = paint; g.globalAlpha = .38; g.fill(); g.globalAlpha = 1;
         g.beginPath(); way(); g.strokeStyle = css.ink; g.lineWidth = 1.75; g.lineJoin = 'round'; g.stroke();
         let last = -99;
-        part.points.forEach(([t, v], i) => {
-          const x = this.x(t), on = part.key === this.part && this.picked.has(i);
+        part.points.forEach(([, v], i) => {
+          const x = this.dot(part, i), on = part.key === this.part && this.picked.has(i);
           if (x < -8 || x > W + 8) return;
           const small = !on && x - last < 7; // where they crowd, a dot will do
           last = x;
@@ -272,6 +279,7 @@
           g.fillStyle = on || small ? css.ink : css.case; g.fill();
           if (!small) { g.lineWidth = 1.75; g.strokeStyle = css.ink; g.stroke(); }
         });
+        this.label?.(g, part, a, b, css);
         g.restore();
       }
       const take = !this.kind && auto.takes.get(`${this.chain.id} ${this.id}`); // what is being recorded
@@ -292,7 +300,7 @@
       const d = this.drag;
       if (d?.frame) { const [a, b, c, e] = d.frame; g.strokeStyle = css.ink; g.lineWidth = 1; g.setLineDash([4, 3]); g.strokeRect(Math.min(a, c) + .5, Math.min(b, e) + .5, Math.abs(c - a), Math.abs(e - b)); g.setLineDash([]); }
       else if (d?.shown) { // what the point in hand says
-        const q = this.find(d.key)?.points[d.i];
+        const part = this.find(d.key), q = d.whole ? part && [d.t, this.at(d.t, part)] : part?.points[d.i];
         if (q) {
           const text = `${p.options ? p.options.find(o => o[0] === q[1])?.[1] : DAW.format(p, q[1])}, ${project.meter.say(q[0]).toLowerCase()}`;
           g.font = `500 11.5px ${DAW.FONT}`;
@@ -304,6 +312,84 @@
       if (focus) { g.strokeStyle = css.ink; g.lineWidth = 1.5; g.strokeRect(1, 1, W - 2, H - 2); }
     }
   }
+
+  /* The gain of the audio blocks of a track. Its points are those of the blocks, `Blocks.corners`, with one at each edge that only goes up and
+     down. Dragging the line itself moves the whole of it, on all selected blocks, and a double-click on it adds a point. */
+  class GainLine extends Line {
+    constructor(view, chain) {
+      super(view, chain, GAIN);
+      this.kind = 'gain';
+      this.close.style.visibility = 'hidden'; // it is there as long as there are blocks
+      this.canvas.addEventListener('pointermove', e => {
+        if (this.drag || e.buttons) return;
+        const {best, y} = this.hit(e), edge = best && (best.i === 0 || best.i === best.part.points.length - 1);
+        this.canvas.style.cursor = best && !edge ? 'move' : best || this.over(e, y) ? 'ns-resize' : '';
+      });
+    }
+    get spec() { return SPEC; }
+    get clips() { return this.chain.clips.filter(k => k.kind === 'audio').sort((a, b) => a.start - b.start); }
+    get parts() { return this.clips.map(k => { const points = Blocks.corners(k).map(p => [p.t - k.offset + k.start, p.v]); return {key: k.id, clip: k, from: k.start, to: k.start + k.length, first: points[0][1], points}; }); }
+    at(t, part = this.parts.findLast(p => t >= p.from && t < p.to)) { return part ? Blocks.db(part.clip, t - part.from) : null; }
+    dot(part, i) { const x = this.x(part.points[i][0]), room = (part.to - part.from) * this.view.timeline.pps / 2; return i === 0 ? x + Math.min(8, room) : i === part.points.length - 1 ? x - Math.min(8, room) : x; } // or those of two blocks that meet would hide each other
+    free() { return !this.view.on.cold(this.chain); }
+    begin() { this.view.project.mark(); }
+    done() { clearTimeout(this.view.timeline.later); this.view.project.changed(); }
+    put(key, points) {
+      const {clip: k, from, to} = this.find(key), {timeline} = this.view, shift = k.offset - k.start, near = .003;
+      const rest = Blocks.points(k).filter(([t]) => t < k.offset - near || t > k.offset + k.length + near); // what lies outside the block stays for when it is made longer
+      let last = -Infinity;
+      const mine = points.map(([t, v], i) => { t = i && i < points.length - 1 ? clamp(t, Math.max(from, last) + GAP, to - GAP) : t; last = t; return [t + shift, v]; });
+      if (!points.length && !rest.length) { delete k.curve; Blocks.set(k, 'gain', 0); } else Blocks.line(k, [...rest, ...mine]);
+      this.changed();
+      timeline.soon();
+    }
+    changed() { const {timeline, project} = this.view, r = timeline.rows.get(this.chain.id); project.revision++; if (r) timeline.placeClips(r); this.dirty = true; }
+    /* The part whose line is at a height, away from its points. */
+    over(e, y) { const t = this.view.timeline.timeAt(e.clientX), part = this.parts.findLast(p => t >= p.from && t < p.to); return part && Math.abs(this.y(SPEC, this.at(t, part)) - y) <= 5 ? part : null; }
+    /* A press on the line: takes hold of all of it. */
+    grab(e, y, t) {
+      const {timeline} = this.view, part = this.over(e, y);
+      if (!timeline.chosen.has((part ?? this.parts.findLast(p => t >= p.from && t < p.to))?.key)) timeline.choose((part ?? this.parts.findLast(p => t >= p.from && t < p.to))?.key ?? null);
+      if (!part) return false;
+      if (!this.free()) return true;
+      this.canvas.setPointerCapture(e.pointerId);
+      this.pick(part.key, []);
+      this.drag = {whole: true, key: part.key, t, v: this.at(t, part), y: e.clientY, last: e.clientY, by: 0};
+      return true;
+    }
+    pull(d, e) {
+      const {timeline, project} = this.view;
+      if (!d.begun) {
+        if (Math.abs(e.clientY - d.y) < 3) return;
+        d.begun = d.shown = true;
+        this.begin();
+        d.items = project.blocks(timeline.chosen).filter(x => x.clip.kind === 'audio' && !x.channel.frozen).map(({clip}) => ({clip, was: {...clip}}));
+      }
+      d.by += (d.last - e.clientY) * (e.shiftKey ? .15 : 1); d.last = e.clientY;
+      const v = Lanes.valueAt(SPEC, Lanes.posOf(SPEC, d.v) + d.by / (this.high - 10)), to = Math.abs(Lanes.posOf(SPEC, v) - Lanes.posOf(SPEC, 0)) * (this.high - 10) < 1 ? 0 : Math.round(v * 10) / 10;
+      timeline.liftLines(d.items, to - d.v, this.find(d.key).clip);
+      for (const r of timeline.rows.values()) timeline.placeClips(r);
+      this.dirty = true;
+    }
+    extra(e, y) {
+      const part = this.over(e, y), t = this.view.timeline.timeAt(e.clientX);
+      if (!part || !this.free()) return false;
+      const i = part.points.filter(q => q[0] < t).length;
+      this.edit(points => points.toSpliced(i, 0, [t, this.at(t, part)]), part);
+      this.pick(part.key, [i]);
+      return true;
+    }
+    /* The gain of a selected block, in its lower left corner, or above when the line runs there. */
+    label(g, part, a, b, css) {
+      if (!this.view.timeline.chosen.has(part.key) || b - a < 84) return;
+      const text = `${Blocks.sayGain(part.clip)} dB`;
+      g.font = `500 11px ${DAW.FONT}`;
+      const w = g.measureText(text).width + 10, {pps} = this.view.timeline, low = [18, 18 + w].some(x => this.y(SPEC, Blocks.db(part.clip, a / pps + (this.view.timeline.scroller.scrollLeft + x) / pps - part.from)) > this.high - 22), top = low ? 3 : this.high - 17;
+      g.fillStyle = css.ink; g.beginPath(); g.roundRect(a + 18, top, w, 14, 3); g.fill();
+      g.fillStyle = css.case; g.fillText(text, a + 23, top + 11);
+    }
+  }
+  const SPEC = {...Blocks.GAIN, text: 'Gain', place: Blocks.place, from: Blocks.from};
 
   /* on: {select(strip), selected(), say(text), cold(channel) -> whether it is frozen, changed(chain, inBlocks), bend() -> how far the wheel reaches} */
   DAW.LanesView = class {
@@ -375,7 +461,7 @@
       const hands = !chain.clips ? [] : Object.keys(Ctl.KINDS).filter(k => chain.type !== 'audio' && used(k)).map(k => HAND + k);
       const ids = new Set(chain.lanes.map(l => l.id));
       for (const take of this.auto.takes.values()) if (take.chain === chain && take.write) ids.add(take.id);
-      return [...hands, ...[...ids].filter(id => Lanes.spec(chain, id) && !this.elsewhere(chain, id))];
+      return [...chain.clips?.some(k => k.kind === 'audio') ? [GAIN] : [], ...hands, ...[...ids].filter(id => Lanes.spec(chain, id) && !this.elsewhere(chain, id))];
     }
     /* The pedal and wheels being recorded now. */
     get steer() { const {recording, steering} = this.transport; return recording?.steer ?? steering; }
@@ -393,7 +479,7 @@
     fill(s) {
       const {chain, el, foot, own} = s, ids = this.shown(chain);
       for (const id of s.lines.keys()) if (!ids.includes(id)) s.lines.delete(id);
-      for (const id of ids) { if (!s.lines.has(id)) s.lines.set(id, new Line(this, chain, id)); s.lines.get(id).sync(); }
+      for (const id of ids) { if (!s.lines.has(id)) s.lines.set(id, id === GAIN ? new GainLine(this, chain) : new Line(this, chain, id)); s.lines.get(id).sync(); }
       const rows = ids.map(id => s.lines.get(id).el), want = own ? [...rows, foot] : [foot, ...rows];
       DAW.arrange(el, want);
       s.title.textContent = chain.name;
@@ -419,7 +505,7 @@
       if (tell) this.told = now;
       let css = null;
       for (const s of this.slots.values()) for (const x of s.lines.values()) {
-        const live = transport.playing && (x.kind ? !!(transport.recording ?? transport.steering) : auto.takes.has(`${x.chain.id} ${x.id}`));
+        const live = transport.playing && (x.id === GAIN ? false : x.kind ? !!(transport.recording ?? transport.steering) : auto.takes.has(`${x.chain.id} ${x.id}`));
         if (live !== !!x.live) { x.live = live; x.dirty = true; }
         if (dirty) x.dirty = true;
         if (!x.dirty && !live && !tell) continue;

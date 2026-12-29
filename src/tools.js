@@ -8,7 +8,7 @@
   const {h, clamp, Blocks} = DAW, {end} = Blocks, {uid} = DAW;
   const MAC = DAW.system === 'mac', OTHER = MAC ? 'Meta' : 'Control', ALT = MAC ? 'Option' : 'Alt';
   const TOOLS = {
-    pointer: {text: 'Pointer', letter: 'T', icon: 'pointer', about: `Drag blocks to move them, their edges to trim, and their top corners to fade. ${ALT} copies, Shift selects several, and dragging over empty space frames blocks.`},
+    pointer: {text: 'Pointer', letter: 'T', icon: 'pointer', about: `Drag blocks to move them, their edges to trim, their top corners to fade, and the gain line of an audio block up or down. Double-click the line to add a point. ${ALT} copies, Shift selects several, and dragging over empty space frames blocks.`},
     pencil: {text: 'Pencil', letter: 'P', icon: 'pencil', spot: [5, 19], about: 'Drag on a track that plays notes to make an empty block.'},
     eraser: {text: 'Eraser', letter: 'E', icon: 'eraser', spot: [7, 18], about: 'Click a block to erase it, or drag across several.'},
     scissors: {text: 'Scissors', letter: 'I', icon: 'cut', spot: [19, 12], about: `Click a block to cut it there. With ${ALT} it is cut into equal pieces.`},
@@ -388,6 +388,7 @@
       this.on.say(done ? `Crossfaded over ${seconds(least)}. Drag its handles to make it longer or shorter.` : 'Neither file goes on past the cut, so they can’t fade into each other.');
     }
     unfade() { if (this.ready()) this.edit(got => { for (const {clip} of got) for (const key of ['fadeIn', 'fadeOut']) Blocks.set(clip, key, 0); }); }
+    level() { if (this.ready()) this.edit(got => { for (const {clip} of got) delete clip.curve; }); }
     normalize() {
       const {project} = this;
       if (!this.ready(k => k.kind === 'audio', 'Only audio blocks have a gain.')) return;
@@ -480,7 +481,7 @@
         n > 1 && {text: `Join ${count(n)}`, key: '⌘J', off: off || !same, run: () => this.join()},
         {text: n > 1 ? `Mute ${count(n)}` : 'Mute', on: all.every(x => x.clip.mute), off, run: () => this.hush()}, '-',
         sound && {text: 'Gain and fades…', off, run: () => this.settings(id)}, sound && n > 1 && {text: 'Crossfade', off: !this.pairs.length, run: () => this.cross()},
-        sound && faded && {text: 'Remove fades', off, run: () => this.unfade()}, sound && {text: 'Normalize', off, run: () => this.normalize()}, sound && {text: 'Reverse', off, run: () => this.reverse()}, '-',
+        sound && all.some(x => x.clip.curve) && {text: 'Remove gain points', off, run: () => this.level()}, sound && faded && {text: 'Remove fades', off, run: () => this.unfade()}, sound && {text: 'Normalize', off, run: () => this.normalize()}, sound && {text: 'Reverse', off, run: () => this.reverse()}, '-',
         {text: 'Rename…', off: !!channel.frozen, run: () => this.rename(id)},
         channel.clips.length > 1 && {text: 'Select all from here on', run: () => this.selectAfter(id)},
         {text: n > 1 ? 'Loop these blocks' : 'Loop this block', run: () => this.loop()}

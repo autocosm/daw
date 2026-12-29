@@ -3,37 +3,80 @@
    of a block when it would do nothing:
      mute              true: it is not heard
      gain              decibels, on audio
+     curve             [[t, dB], ...], on audio: points of the gain line. Between them it is straight as it is drawn, as in the automation lanes (`place`). `t` is a time in the file, so
+                       that the line stays with the sound when a block is cut, trimmed or slipped. The dB come on top of `gain`, and the
+                       first point has 0, so `gain` is the level there
      fadeIn, fadeOut   seconds, on audio, measured from the edges of the block
      bendIn, bendOut   the shape of a fade: 0 is a straight line, up to 1 rises early, down to -1 rises late. At .5 the power
                        of two sounds that fade into each other stays level
    A crossfade is two blocks that overlap, where the fades of both are as long as the overlap (`crossed`). */
 {
   const {clamp, uid} = DAW;
-  const LEAST = .002, SAME = 1e-4, LONGEST = 600, POINTS = 257; // LEAST: no fade is shorter; SAME: two times this close are one
+  const LEAST = .002, SAME = 1e-4, LONGEST = 600, POINTS = 257, NEAR = .003; // LEAST: no fade is shorter; SAME: two times this close are one; NEAR: a point this close to an edge is on it
   const Blocks = DAW.Blocks = {
     GAIN: {id: 'gain', group: 'Block', label: 'Gain', def: 0, min: -36, max: 24, unit: 'dB', bipolar: true},
     EVEN: .5,
     end: k => k.start + k.length,
     rise: (x, bend = 0) => x <= 0 ? 0 : x >= 1 ? 1 : bend ? x ** 2 ** (-2 * bend) : x,
     gain: k => k.gain ? 10 ** (k.gain / 20) : 1,
-    plain: k => !k.gain && !k.fadeIn && !k.fadeOut,
+    sayDb: v => { v = Math.round(v * 10) / 10; return v ? (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) : '0'; },
+    /* The gain of a block in words, or how far its line goes. */
+    sayGain: k => { const all = Blocks.corners(k).map(p => p.v), [lo, hi] = [Math.min(...all), Math.max(...all)].map(Blocks.sayDb); return lo === hi ? lo : `${lo} to ${hi}`; },
+    /* Where a gain in dB lies on the scale that the line is drawn and heard on, with more room for small changes, and back. */
+    place: db => Math.asinh(db / 6),
+    from: x => 6 * Math.sinh(x),
+    /* The gain line, in dB, at a time after the start of the block. */
+    db(k, t) {
+      const {curve: c, gain = 0} = k;
+      if (!c) return gain;
+      t += k.offset;
+      if (t <= c[0][0]) return gain + c[0][1];
+      for (let i = 1; i < c.length; i++) if (t < c[i][0]) { const [a, v] = c[i - 1], [b, w] = c[i], x = Blocks.place(gain + v); return v === w ? gain + v : Blocks.from(x + (Blocks.place(gain + w) - x) * (t - a) / (b - a)); }
+      return gain + c.at(-1)[1];
+    },
+    /* The points of the line with their whole gain, those outside the block too. */
+    points: k => (k.curve ?? []).map(([t, v]) => [t, v + (k.gain ?? 0)]),
+    /* What can be taken hold of on the line: {t, v, edge}, `t` in the file. There is always one at each edge, a point or not. */
+    corners(k) {
+      const a = k.offset, b = k.offset + k.length, on = Blocks.points(k).filter(([t]) => t > a + NEAR && t < b - NEAR).map(([t, v]) => ({t, v}));
+      return [{t: a, v: Blocks.db(k, 0), edge: 'l'}, ...on, {t: b, v: Blocks.db(k, k.length), edge: 'r'}];
+    },
+    /* Gives the line other points, [[t, whole gain], ...]. A flat line needs none, unless there are points between its ends. */
+    line(k, points) {
+      const {min, max} = Blocks.GAIN, all = points.map(([t, v]) => [t, clamp(v, min, max)]).sort((a, b) => a[0] - b[0]), first = all[0]?.[1] ?? k.gain ?? 0;
+      delete k.curve;
+      Blocks.set(k, 'gain', first);
+      if (all.length > 2 || all.some(p => Math.abs(p[1] - first) > .005)) k.curve = all.map(([t, v]) => [t, Math.round((v - (k.gain ?? 0)) * 100) / 100]);
+    },
+    /* The points of the line with one at `t`, and its place among them. The first point on a flat line comes with one at each edge. */
+    withPoint(k, t) {
+      const list = Blocks.points(k), put = t => { if (!list.some(p => Math.abs(p[0] - t) <= NEAR)) list.push([t, Blocks.db(k, t - k.offset)]); };
+      if (!list.length) { put(k.offset); put(k.offset + k.length); }
+      put(t);
+      list.sort((a, b) => a[0] - b[0]);
+      return {list, i: list.findIndex(p => Math.abs(p[0] - t) <= NEAR)};
+    },
+    plain: k => !k.gain && !k.curve && !k.fadeIn && !k.fadeOut,
     /* How loud a block is `t` seconds after its start, as a gain. */
-    level: (k, t) => Blocks.gain(k) * (t < k.fadeIn ? Blocks.rise(t / k.fadeIn, k.bendIn) : 1) * (k.length - t < k.fadeOut ? Blocks.rise((k.length - t) / k.fadeOut, k.bendOut) : 1),
+    level: (k, t) => (k.curve ? 10 ** (Blocks.db(k, t) / 20) : Blocks.gain(k)) * (t < k.fadeIn ? Blocks.rise(t / k.fadeIn, k.bendIn) : 1) * (k.length - t < k.fadeOut ? Blocks.rise((k.length - t) / k.fadeOut, k.bendOut) : 1),
     /* Has a gain follow that, for `length` seconds of a block, beginning `from` seconds in, at clock time `when`. */
     ride(param, k, from, length, when) {
       const end = from + length, z = k.length - (k.fadeOut ?? 0), at = t => when + t - from;
-      const leg = (a, b, bend) => {
-        if (b - a < SAME) return;
-        if (!bend) { param.linearRampToValueAtTime(Blocks.level(k, b), at(b)); return; }
+      const leg = (a, b) => {
+        const mid = (a + b) / 2, bend = mid < k.fadeIn ? k.bendIn ?? 0 : mid > z ? k.bendOut ?? 0 : null, slope = Math.abs(Blocks.db(k, b) - Blocks.db(k, a)) > 1e-6;
+        if (bend === null && !slope) return;
+        if (a > from) param.setValueAtTime(Blocks.level(k, a), at(a));
+        if (!bend && !slope) { param.linearRampToValueAtTime(Blocks.level(k, b), at(b)); return; }
         param.setValueCurveAtTime(Float32Array.from({length: POINTS}, (_, i) => Blocks.level(k, a + (b - a) * i / (POINTS - 1))), at(a), b - a - 1e-6); // a hair short, since nothing may be set while a curve runs
       };
       param.value = Blocks.level(k, from);
       param.setValueAtTime(param.value, when);
-      if (from < k.fadeIn) leg(from, Math.min(k.fadeIn, end), k.bendIn);
-      if (k.fadeOut && end > z) { const a = Math.max(from, z); if (a > from) param.setValueAtTime(Blocks.level(k, a), at(a)); leg(a, end, k.bendOut); }
+      const cuts = [k.fadeIn ?? 0, z, ...(k.curve ?? []).map(p => p[0] - k.offset)].filter(t => t > from + SAME && t < end - SAME).sort((a, b) => a - b);
+      let a = from;
+      for (const b of [...cuts, end]) if (b - a >= SAME) { leg(a, b); a = b; }
     },
     /* Whether `b` goes on exactly where `a` ends, so that nothing should be heard of the cut between them. */
-    joined: (a, b) => a.kind === 'audio' && b.kind === 'audio' && a.fileId === b.fileId && Math.abs(Blocks.end(a) - b.start) < SAME && Math.abs(a.offset + a.length - b.offset) < SAME && !a.mute && !b.mute && !a.fadeOut && !b.fadeIn && (a.gain ?? 0) === (b.gain ?? 0),
+    joined: (a, b) => a.kind === 'audio' && b.kind === 'audio' && a.fileId === b.fileId && Math.abs(Blocks.end(a) - b.start) < SAME && Math.abs(a.offset + a.length - b.offset) < SAME && !a.mute && !b.mute && !a.fadeOut && !b.fadeIn && (a.gain ?? 0) === (b.gain ?? 0) && JSON.stringify(a.curve) === JSON.stringify(b.curve),
     /* Sets one of the fields above. One that does nothing is taken out. */
     set(k, key, v) {
       if (key === 'mute') v = !!v;
@@ -50,6 +93,11 @@
       for (const key of ['gain', 'fadeIn', 'fadeOut', 'bendIn', 'bendOut']) if (key in k && (k.kind !== 'audio' || !Number.isFinite(k[key]))) delete k[key];
       if ('mute' in k) Blocks.set(k, 'mute', k.mute === true);
       if (k.gain) Blocks.set(k, 'gain', k.gain);
+      if ('curve' in k) {
+        const all = k.kind === 'audio' && Array.isArray(k.curve) ? k.curve.filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)).sort((a, b) => a[0] - b[0]).filter((p, i, l) => !i || p[0] - l[i - 1][0] > SAME) : [];
+        delete k.curve;
+        if (all.length) k.curve = all.map(([t, v]) => [t, clamp(v, -60, 60)]);
+      }
       for (const key of ['fadeIn', 'fadeOut']) if (key in k) Blocks.set(k, key, clamp(k[key], 0, LONGEST));
       for (const key of ['bendIn', 'bendOut']) if (key in k) Blocks.set(k, key, k[key]);
       return k;
@@ -63,12 +111,12 @@
       if (b < Blocks.end(k)) Blocks.set(out, 'fadeOut', 0);
       return Blocks.fit(out);
     },
-    /* The highest sample that a block of audio plays, before its gain. */
-    peak(k, item) {
+    /* The highest sample that a block of audio plays, before its gain, or with its gain line. */
+    peak(k, item, shaped = false) {
       if (!item?.buffer) return 0;
       const per = item.buffer.sampleRate / DAW.PEAK_BLOCK, a = Math.floor(k.offset * per), b = Math.ceil((k.offset + k.length) * per);
       let top = 0;
-      for (const {lo, hi} of item.peaks) for (let i = a; i < Math.min(b, hi.length); i++) top = Math.max(top, hi[i], -lo[i]);
+      for (const {lo, hi} of item.peaks) for (let i = a; i < Math.min(b, hi.length); i++) top = Math.max(top, Math.max(hi[i], -lo[i]) * (shaped ? 10 ** (Blocks.db(k, i / per - k.offset) / 20) : 1));
       return top;
     }
   };
@@ -177,8 +225,16 @@
     /* How far, and which way, the content of a block can be moved inside it: its least and its greatest `offset`. */
     slack(k) { return [0, k.kind === 'audio' ? Math.max(k.offset, (this.pool.get(k.fileId)?.buffer?.duration ?? 0) - k.length) : Math.max(k.offset, ...k.notes.map(n => n.t))]; },
     /* Brings the highest peak of a block to 0 dB with its gain. False if it is silent. */
-    normalize(k) { const top = Blocks.peak(k, this.pool.get(k.fileId)); if (top < 1e-4) return false; Blocks.set(k, 'gain', -20 * Math.log10(top)); return true; },
+    normalize(k) {
+      const item = this.pool.get(k.fileId);
+      if (Blocks.peak(k, item) < 1e-4) return false;
+      Blocks.set(k, 'gain', (k.gain ?? 0) - 20 * Math.log10(Blocks.peak(k, item, true)));
+      return true;
+    },
     /* Plays a block backward, `item` being its file backward (Pool.reverse). What it plays stays the same part. */
-    reverse(k, item) { k.offset = Math.max(0, item.buffer.duration - k.offset - k.length); k.fileId = item.id; }
+    reverse(k, item) {
+      if (k.curve) Blocks.line(k, Blocks.points(k).map(([t, v]) => [item.buffer.duration - t, v]));
+      k.offset = Math.max(0, item.buffer.duration - k.offset - k.length); k.fileId = item.id;
+    }
   });
 }

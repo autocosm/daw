@@ -63,10 +63,10 @@
     if (p.step) v = Math.round(v / p.step) * p.step;
     return DAW.clamp(v, p.min, p.max);
   };
-  const toPos = (p, v) => p.curve === 'fader' ? 1 - Math.sqrt((p.max - v) / (p.max - p.min)) : p.curve === 'log' ? Math.log(v / p.min) / Math.log(p.max / p.min) : (v - p.min) / (p.max - p.min);
+  const toPos = (p, v) => p.place ? (p.place(v) - p.place(p.min)) / (p.place(p.max) - p.place(p.min)) : p.curve === 'fader' ? 1 - Math.sqrt((p.max - v) / (p.max - p.min)) : p.curve === 'log' ? Math.log(v / p.min) / Math.log(p.max / p.min) : (v - p.min) / (p.max - p.min);
   const toVal = (p, x) => {
     x = DAW.clamp(x, 0, 1);
-    const v = p.curve === 'fader' ? p.max - (p.max - p.min) * (1 - x) ** 2 : p.curve === 'log' ? p.min * (p.max / p.min) ** x : p.min + x * (p.max - p.min);
+    const v = p.place ? p.from(p.place(p.min) + x * (p.place(p.max) - p.place(p.min))) : p.curve === 'fader' ? p.max - (p.max - p.min) * (1 - x) ** 2 : p.curve === 'log' ? p.min * (p.max / p.min) ** x : p.min + x * (p.max - p.min);
     return p.step ? Math.round(v / p.step) * p.step : v;
   };
   const arc = (from, to) => {

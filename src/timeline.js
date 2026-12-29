@@ -7,6 +7,10 @@
 {
   const {h, clamp, VOLUME, PAN, Blocks} = DAW, {end} = Blocks, INK = '#17161c';
   const frost = hex => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * .38 + [222, 238, 247][i >> 1] * .62).toString(16).padStart(2, '0')).join(''); // the paint of a frozen track
+  /* Where a gain lies in a block `high` tall, and back: +24 dB at the top, −36 dB at the bottom, and 0 dB a little above the middle. */
+  const {min: LOW, max: TOP} = Blocks.GAIN, BASE = Blocks.place(LOW), SPAN = Blocks.place(TOP) - BASE, room = high => Math.max(4, high - 26);
+  const gainY = (db, high) => { return 21 + (1 - (Blocks.place(clamp(db, LOW, TOP)) - BASE) / SPAN) * room(high); };
+  const gainAt = (y, high) => { return Math.abs(y - gainY(0, high)) < 1 ? 0 : clamp(Blocks.from((1 - (y - 21) / room(high)) * SPAN + BASE), LOW, TOP); };
   const LABEL = 16; // height kept clear for the clip's name
 
   DAW.Timeline = class {
@@ -297,6 +301,7 @@
         el.style.left = k.start * this.pps + 'px';
         el.style.width = Math.max(4, k.length * this.pps) + 'px';
         el.firstElementChild.textContent = k.name;
+        if (k.kind === 'audio') this.showGain(el, k);
         el.setAttribute('aria-label', `${k.name}, ${k.kind === 'audio' ? 'audio' : `${k.notes.length} notes`}, starts at ${DAW.clock(k.start)}${k.mute ? ', muted' : ''}`);
         el.setAttribute('aria-pressed', this.chosen.has(k.id));
         el.classList.toggle('hushed', !!k.mute);
@@ -305,6 +310,28 @@
       this.tools?.paint();
       this.dirty = true;
     }
+
+    /* The gain of a selected block of audio in dB, in its lower left corner. Dragging it up or down changes it, as dragging the line does. */
+    showGain(el, k) {
+      const wide = k.length * this.pps, had = el.querySelector('.amount');
+      if (!this.chosen.has(k.id) || this.lanes?.open || wide < 60) { had?.remove(); return; }
+      const box = had ?? h('i', {className: 'amount'}, h('b', {className: 'loud'})), text = Blocks.sayGain(k) + (wide < 84 ? '' : ' dB');
+      if (box.firstChild.textContent !== text) box.firstChild.textContent = text;
+      if (!had) el.append(box);
+    }
+
+    /* What of the gain line is at a place on a block: ['point', which corner], ['line'] or null. It is only drawn, without elements of its own. */
+    onLine(el, k, e) {
+      const wide = k.length * this.pps;
+      if (k.kind !== 'audio' || wide < 12 || this.lanes?.open) return null;
+      const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, high = r.height;
+      let best = null, least = 8;
+      if (wide >= 48) for (const p of Blocks.corners(k)) { const at = this.cornerX(k, p), d = Math.hypot(at - x, gainY(Blocks.db(k, at / this.pps), high) - y); if (d < least) { least = d; best = p; } }
+      if (best) return ['point', best];
+      return Math.abs(gainY(Blocks.db(k, x / this.pps), high) - y) <= 4 ? ['line'] : null;
+    }
+    /* The points at the edges are drawn a little inside, beside the handles that trim. */
+    cornerX(k, p) { const wide = k.length * this.pps; return clamp((p.t - k.offset) * this.pps, 12, wide - 12); }
 
     /* The handles for the fades of a block: one where each fade ends, and one on its curve that bends it. They are made once they are
        needed, since hundreds of blocks with handles would make scrolling slower. */
@@ -374,10 +401,11 @@
       const next = new Set(ids);
       if (next.size && this.tools?.area) this.tools.setArea(null);
       if (this.selected === last && next.size === this.chosen.size && [...next].every(id => this.chosen.has(id))) return;
-      this.selected = last; this.chosen = next;
+      this.selected = last; this.chosen = next; this.dirty = true;
       for (const r of this.rows.values()) for (const k of r.channel.clips) {
         const el = r.clips.get(k.id), on = next.has(k.id);
         el?.setAttribute('aria-pressed', on);
+        if (el && k.kind === 'audio') this.showGain(el, k);
         if (el && on && k.kind === 'audio' && next.size < 20) this.placeGrips(el, k);
       }
       this.on.clip();
@@ -391,18 +419,25 @@
       const el = h('div', {className: 'clip', tabIndex: 0, role: 'button'}, h('span'), h('i', {className: 'edge l'}), h('i', {className: 'edge r'}));
       el.dataset.id = id;
       if (sound) el.addEventListener('pointerenter', () => { const f = of(); if (f) this.placeGrips(el, f.clip); });
+      if (sound) el.addEventListener('pointermove', e => {
+        if (d || e.buttons) return;
+        const {clip, channel} = of(), on = this.tools.now === 'pointer' && !channel.frozen && (e.target === el) && !this.tools.covers(channel, this.timeAt(e.clientX)) ? this.onLine(el, clip, e) : null;
+        el.style.cursor = !on ? '' : on[1] && !on[1].edge ? 'move' : 'ns-resize';
+      });
       let d = null, hit = ['body']; // what is being dragged, see `lift`, and what was pressed last
       el.addEventListener('pointerdown', e => {
         const {channel} = of(), t = this.timeAt(e.clientX);
         if (DAW.forMenu(e)) { on.select(channel); if (!this.chosen.has(id) && !this.tools.covers(channel, t)) this.choose(id); this.focusClip(el); return; }
         if (e.button) return;
-        const area = this.tools.covers(channel, t), [part, side] = area || e.target === el ? ['body'] : e.target.classList;
+        const area = this.tools.covers(channel, t), [part, side] = area ? ['body'] : e.target === el ? this.onLine(el, of().clip, e) ?? ['body'] : e.target.classList;
         hit = [part, side];
         e.preventDefault();
         on.select(channel);
         if (e.shiftKey && part === 'body') { this.alsoChoose(id); this.focusClip(el); return; }
+        const had = this.chosen.has(id);
+        if (e.shiftKey && part === 'line' && !had) this.alsoChoose(id);
         el.setPointerCapture(e.pointerId);
-        d = {id, el, part, side, area, t, x: e.clientX, y: e.clientY, copy: e.altKey, moved: false};
+        d = {had, shift: e.shiftKey, id, el, part, side, area, t, x: e.clientX, y: e.clientY, copy: e.altKey, moved: false};
         if (!area && !this.chosen.has(id)) this.choose(id);
         this.focusClip(el);
       });
@@ -410,20 +445,22 @@
         if (!d || d.told) return;
         if (!d.moved) {
           const {x, y, part} = d, still = Math.abs(e.clientX - x) < 4;
-          if (part === 'bow' ? Math.abs(e.clientY - y) < 3 : still && (part !== 'body' || this.rowAt(e.clientY) === of().channel)) return;
+          if (part === 'point' ? Math.hypot(e.clientX - x, e.clientY - y) < 3 : part === 'bow' || part === 'loud' || part === 'line' ? Math.abs(e.clientY - y) < 3 : still && (part !== 'body' || this.rowAt(e.clientY) === of().channel)) return;
           if (!this.lift(d)) { d.told = true; return; }
+          d.last = d.y; d.by = 0;
         }
-        if (d.part !== 'bow') this.nudge(e.clientX);
+        if (['body', 'edge', 'fade'].includes(d.part)) this.nudge(e.clientX);
         const rows = () => d.items.map(x => this.rows.get(project.find(x.clip.id).channel.id)), touched = new Set(rows());
-        this[{body: 'carry', edge: 'trim', fade: 'stretch', bow: 'bow'}[d.part]](d, e);
+        this[{body: 'carry', edge: 'trim', fade: 'stretch', bow: 'bow', loud: 'ride', line: 'slide', point: 'shape'}[d.part]](d, e);
         for (const r of rows()) touched.add(r);
         for (const r of touched) this.placeClips(r);
         this.layout();
       });
       const done = e => {
         if (!d) return;
-        const {moved, told, x, t, area, items, part} = d;
+        const {moved, told, x, t, area, items, part, had, shift} = d;
         d = null;
+        clearTimeout(this.later); this.riding = null; this.dirty = true;
         if (told) return;
         if (moved) {
           const full = [...new Set(items.filter(({clip, from}) => { const to = project.find(clip.id).channel; return to !== from && !project.adopt(clip, from, to); }).map(({clip}) => project.find(clip.id).channel.name))];
@@ -431,7 +468,8 @@
           if (full.length) on.say(`${full[0]} already has 16 instruments, so some notes now play its first one.`);
           return;
         }
-        if (e.type !== 'pointerup' || part === 'fade' || part === 'bow') return;
+        if (e.type !== 'pointerup' || part === 'fade' || part === 'bow' || part === 'loud' || part === 'point') return;
+        if (part === 'line' && shift) { if (had) this.alsoChoose(id); return; }
         if (area) this.tools.setArea(null);
         this.choose(id);
         this.transport.seek(this.timeAt(x)); on.save(); // a plain press also places the playhead
@@ -442,12 +480,16 @@
       el.addEventListener('dblclick', e => {
         const {clip, channel} = of(), [part, side] = hit, key = side === 'l' ? 'In' : 'Out';
         if (this.tools.now !== 'pointer') return;
+        if (part === 'loud') { this.louder(-Infinity); return; }
+        if (part === 'line' || part === 'point') { this.dot(clip, channel, part === 'line' ? this.timeAt(e.clientX) - clip.start + clip.offset : side.t, part === 'point'); return; }
         if (part !== 'fade' && part !== 'bow') { on.open(clip); return; }
         if (!channel.frozen && clip['fade' + key]) project.edit(() => Blocks.set(clip, part + key === 'bow' + key ? 'bend' + key : 'fade' + key, 0)); // a straight line, or no fade
       });
       el.addEventListener('keydown', e => {
         const s = {ArrowLeft: -1, ArrowRight: 1}[e.key];
         if (e.key === 'Enter') { e.preventDefault(); on.open(of().clip); }
+        const up = {ArrowUp: 1, ArrowDown: -1}[e.key];
+        if (up && e.altKey && !e.metaKey && !e.ctrlKey && sound) { e.preventDefault(); this.louder(up * (e.shiftKey ? .1 : 1)); return; }
         if (!s || e.metaKey || e.ctrlKey || e.altKey) return;
         e.preventDefault();
         const list = project.blocks(this.chosen).filter(x => !x.channel.frozen), {clip} = of();
@@ -472,7 +514,7 @@
       if (channel.frozen) { this.on.cold(channel); return false; }
       project.mark();
       let list = d.area ? project.isolate(tools.tracks(), tools.area.from, tools.area.to) : project.blocks(this.chosen).filter(x => !x.channel.frozen);
-      if (d.part === 'fade' || d.part === 'bow') list = list.filter(x => x.clip.kind === 'audio');
+      if (d.part !== 'body' && d.part !== 'edge') list = list.filter(x => x.clip.kind === 'audio' && (d.part !== 'point' || x.clip.id === d.id));
       d.pairs = this.crossings(list);
       d.items = list.map(({channel, clip}) => ({clip, from: channel, at: project.channels.indexOf(channel), was: {...clip}}));
       d.lead = d.items.find(x => d.area ? x.from === channel && x.was.start <= d.t && end(x.was) >= d.t : x.clip.id === d.id) ?? d.items[0];
@@ -527,6 +569,64 @@
       for (const {clip} of items) if (clip[side === 'l' ? 'fadeIn' : 'fadeOut']) Blocks.set(clip, key, bend);
       if (other && items.length === 1) Blocks.set(other[side === 'l' ? 0 : 1], side === 'l' ? 'bendOut' : 'bendIn', bend);
     }
+    /* Drags the gain up or down, that of all selected blocks by as much, until one of them can go no further. With Shift it moves slower. */
+    ride(d, e) {
+      const {min, max} = Blocks.GAIN, had = d.items.flatMap(x => Blocks.corners(x.was).map(p => p.v));
+      d.by = clamp(d.by + (d.last - e.clientY) * (e.shiftKey ? .02 : .2), min - Math.min(...had), max - Math.max(...had));
+      d.last = e.clientY;
+      for (const {clip, was} of d.items) Blocks.set(clip, 'gain', (was.gain ?? 0) + Math.round(d.by * 10) / 10);
+      this.tellGain(d.items.map(x => x.clip), d.lead.clip);
+      this.soon();
+    }
+    soon() { clearTimeout(this.later); this.later = setTimeout(() => this.project.changed(), 180); } // so that it is heard while dragging
+    /* The gain that a point of a line gets when it is dragged from `v`. In low rows it moves slower than the pointer. */
+    pulled(d, e, v) {
+      const high = Math.max(70, this.row - 7);
+      d.by += (e.clientY - d.last) * (e.shiftKey ? .15 : 1); d.last = e.clientY;
+      return Math.round(gainAt(gainY(v, high) + d.by, high) * 10) / 10;
+    }
+    /* Drags the whole gain line, that of all selected blocks by as much. */
+    slide(d, e) {
+      const {lead, items, t} = d, at = clamp(t - lead.was.start, 0, lead.was.length), v = Blocks.db(lead.was, at), by = this.pulled(d, e, v) - v;
+      this.riding = {id: d.id, t: at + lead.was.offset};
+      this.liftLines(items, by, lead.clip);
+    }
+    /* Moves the gain lines of some blocks by as much, until one can go no further. */
+    liftLines(items, by, lead) {
+      const all = items.flatMap(x => Blocks.corners(x.was).map(p => p.v));
+      by = clamp(by, LOW - Math.min(...all), TOP - Math.max(...all));
+      for (const {clip, was} of items) Blocks.set(clip, 'gain', (was.gain ?? 0) + by);
+      this.tellGain(items.map(x => x.clip), lead);
+      this.soon();
+    }
+    /* Drags one point of a gain line. Those at the edges only go up and down. */
+    shape(d, e) {
+      const {clip, was} = d.lead, {t, edge, v} = d.side, {list, i} = Blocks.withPoint(was, t), a = was.offset, gap = .005;
+      let to = list[i][0];
+      if (!edge && (d.sideways ||= Math.abs(e.clientX - d.x) > 4)) to = clamp(this.snap(was.start + t - a + (e.clientX - d.x) / this.pps, e) - was.start + a, Math.max(a, list[i - 1]?.[0] ?? a) + gap, Math.min(a + was.length, list[i + 1]?.[0] ?? Infinity) - gap);
+      list[i] = [to, this.pulled(d, e, v)];
+      Blocks.line(clip, list);
+      this.riding = {id: d.id, t: to};
+      this.on.say(`Gain at ${this.project.meter.say(was.start + to - a)}: ${Blocks.sayDb(list[i][1])} dB`);
+      this.soon();
+    }
+    /* Adds a point to a gain line, or takes one out. */
+    dot(clip, channel, t, out) {
+      if (channel.frozen) { this.on.cold(channel); return; }
+      const {list, i} = Blocks.withPoint(clip, t);
+      if (out && !Blocks.points(clip).some(p => p[0] === list[i][0])) return; // the end of a line that has no point there
+      this.project.edit(() => Blocks.line(clip, out ? list.toSpliced(i, 1) : list));
+      this.on.say(out ? 'Removed the gain point.' : 'Added a gain point. Drag it up, down or sideways, and double-click it to remove it.');
+    }
+    /* Changes the gain of the selected blocks by some dB, or puts it back to 0 when `by` is -Infinity. */
+    louder(by) {
+      const {project} = this, all = project.blocks(this.chosen).filter(x => x.clip.kind === 'audio'), list = all.filter(x => !x.channel.frozen).map(x => x.clip);
+      if (!list.length) { if (all.length) this.on.cold(all[0].channel); return; }
+      if (by === -Infinity && !list.some(k => k.gain || k.curve)) return;
+      project.edit(() => { for (const k of list) { if (by === -Infinity) delete k.curve; Blocks.set(k, 'gain', by === -Infinity ? 0 : (k.gain ?? 0) + by); } });
+      this.tellGain(list, list.find(k => k.id === this.selected) ?? list[0]);
+    }
+    tellGain(list, k) { this.on.say(`Gain of ${k.name}: ${Blocks.sayGain(k)} dB${list.length > 1 ? `, and ${list.length - 1} more changed with it` : ''}`); }
     moveElement(lane, el, pointerId) { lane.append(el); try { el.setPointerCapture(pointerId); } catch { /* pointer already up */ } el.focus({preventScroll: true}); }
     rowAt(clientY) {
       for (const r of this.rows.values()) { const b = r.el.getBoundingClientRect(); if (clientY >= b.top && clientY < b.bottom) return r.channel; }
@@ -613,9 +713,32 @@
       g.fillStyle = paint;
       g.fillRect(a, top, b - a, high);
       g.fillStyle = c && !c.frozen ? DAW.inkOn(c) : INK;
-      if (k.kind === 'audio') { this.drawWave(g, k, x0, a, b, top + LABEL, high - LABEL - 2, stereo); this.drawFades(g, k, x0, top, high); }
+      if (k.kind === 'audio') { this.drawWave(g, k, x0, a, b, top + LABEL, high - LABEL - 2, stereo); this.drawFades(g, k, x0, top, high); this.drawGain(g, k, x0, a, b, top, high); }
       else this.drawNotes(g, k, x0, a, b, top + LABEL + 2, high - LABEL - 7, c?.type === 'midi' && c.source.parts.length > 1 ? c : null);
       g.restore();
+    }
+    /* The gain line of a block with its points. White with a dark rim, so that it can be seen on any color and over any wave. */
+    drawGain(g, k, x0, a, b, top, high) {
+      const wide = k.length * this.pps;
+      if (wide < 12 || this.lanes?.open) return; // with automation on show it has a lane of its own
+      const {fillStyle, globalAlpha} = g, all = Blocks.corners(k), line = k.curve ? new Path2D() : null, dots = new Path2D(), Y = db => top + gainY(db, high), flat = Y(all[0].v);
+      if (line) for (const p of all) line.lineTo(x0 + (p.t - k.offset) * this.pps, Y(p.v));
+      if (wide >= 48) for (const p of all) { const x = this.cornerX(k, p), y = line ? Y(Blocks.db(k, x / this.pps)) : flat; if (x0 + x > a - 6 && x0 + x < b + 6) { dots.moveTo(x0 + x + 3.2, y); dots.arc(x0 + x, y, 3.2, 0, 7); } }
+      if (!k.gain && !k.curve) g.globalAlpha = globalAlpha * .75;
+      g.lineJoin = 'round';
+      g.strokeStyle = g.fillStyle = '#17161c'; g.lineWidth = 3.5; if (line) g.stroke(line); else g.fillRect(a, flat - 1.75, b - a, 3.5); // most lines are flat, and a rectangle is quicker
+      g.lineWidth = 3; g.stroke(dots);
+      g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 1.5; if (line) g.stroke(line); else g.fillRect(a, flat - .75, b - a, 1.5);
+      g.fill(dots);
+      g.globalAlpha = globalAlpha;
+      if (this.riding?.id === k.id) { // what it is set to, beside the pointer
+        const t = this.riding.t - k.offset, text = Blocks.sayDb(Blocks.db(k, t)) + ' dB', y = clamp(Y(Blocks.db(k, t)) - 8, top + 1, top + high - 17);
+        g.font = `600 11px ${DAW.FONT}`;
+        const w = g.measureText(text).width + 10, x = x0 + t * this.pps + (x0 + t * this.pps + w + 14 > b ? -w - 10 : 10);
+        g.fillStyle = '#17161c'; g.beginPath(); g.roundRect(x, y, w, 16, 3); g.fill();
+        g.fillStyle = '#fff'; g.fillText(text, x + 5, y + 12);
+      }
+      g.fillStyle = fillStyle;
     }
     /* The curves of a block's fades, with what they take away shaded. */
     drawFades(g, k, x0, top, high, shade = true) {
@@ -639,6 +762,7 @@
       g.fillStyle = '#17161c24'; g.fillRect(from, top, to - from, high);
       g.fillStyle = c.frozen ? INK : DAW.inkOn(c);
       for (const k of [a, b]) if (!k.mute) { g.globalAlpha = full * .55; this.drawWave(g, k, X(k.start), from, to, top + LABEL, high - LABEL - 2, c.strip.stereo); g.globalAlpha = full; this.drawFades(g, k, X(k.start), top, high, false); }
+      for (const k of [a, b]) this.drawGain(g, k, X(k.start), from, to, top, high);
       g.restore();
     }
     /* `mixed` is the channel when it has several instruments. */
@@ -688,7 +812,7 @@
             else for (let j = Math.floor(s0) - first, e = Math.min(N - first, Math.max(j + 2, Math.ceil(s1) - first)); j < e; j++) { if (d[j] < lo) lo = d[j]; if (d[j] > hi) hi = d[j]; }
           }
           if (hi < lo) lo = hi = 0;
-          if (shaped) { const t = (x - x0) / this.pps, by = t < k.fadeIn || k.length - t < k.fadeOut ? Blocks.level(k, t) : gain; lo *= by; hi *= by; }
+          if (shaped) { const t = (x - x0) / this.pps, by = k.curve || t < k.fadeIn || k.length - t < k.fadeOut ? Blocks.level(k, t) : gain; lo *= by; hi *= by; }
           const y = mid - clamp(hi, -1, 1) * amp, tall = (clamp(hi, -1, 1) - clamp(lo, -1, 1)) * amp;
           g.rect(x, y - .4, px, Math.max(.8, tall + .8));
         }

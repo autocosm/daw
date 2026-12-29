@@ -418,7 +418,7 @@
       if (a.type !== 'audio' || b.type !== 'audio' || [...x, ...y].some(k => k.kind !== 'audio')) return 'Only audio tracks can be joined as left and right.';
       if (!x.length || !y.length) return `${(x.length ? b : a).name} has no audio yet.`;
       if (x.length !== y.length || x.some((k, i) => Math.abs(k.start - y[i].start) > .005 || Math.abs(k.offset - y[i].offset) > .005)) return 'The blocks on these two tracks do not start together. Line them up first.';
-      if (x.some((k, i) => ['mute', 'gain', 'fadeIn', 'fadeOut', 'bendIn', 'bendOut'].some(key => (k[key] ?? 0) !== (y[i][key] ?? 0)))) return 'The blocks on these two tracks have different gains or fades. Make them the same first.';
+      if (x.some((k, i) => ['mute', 'gain', 'fadeIn', 'fadeOut', 'bendIn', 'bendOut'].some(key => (k[key] ?? 0) !== (y[i][key] ?? 0)) || JSON.stringify(k.curve) !== JSON.stringify(y[i].curve))) return 'The blocks on these two tracks have different gains or fades. Make them the same first.';
       return '';
     }
     /* Makes the stereo sounds for `join`: a map from "left id+right id" to an item. */
