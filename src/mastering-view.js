@@ -316,11 +316,11 @@
     }
     /* The loudness of the finished master over time, with the goal, and where the limiter works. */
     function drawLoudness(g, W, H, of) {
-      const {stats} = mastering, at = v => H - 4 - clamp((v + 36) / 36, 0, 1) * (H - 10), goal = DAW.GOALS.find(([id]) => id === mastering.goal), low = H < 60;
-      const dash = Math.round(at(goal[2])) + .5;
+      const {stats} = mastering, at = v => H - 4 - clamp((v + 36) / 36, 0, 1) * (H - 10), {goal} = mastering, low = H < 60;
+      const dash = Math.round(at(goal)) + .5;
       g.strokeStyle = of('--goal'); g.lineWidth = 1; g.setLineDash([3, 4]); g.beginPath(); g.moveTo(0, dash); g.lineTo(W, dash); g.stroke(); g.setLineDash([]);
       g.font = `600 11px ${DAW.FONT}`; g.fillStyle = of('--goal'); g.textAlign = 'right';
-      const name = `${goal[1]} ${minus(goal[2])}`; g.save(); g.lineWidth = 3; g.strokeStyle = of('--ground'); g.lineJoin = 'round'; g.strokeText(name, W - 6, dash - 4); g.fillText(name, W - 6, dash - 4); g.restore(); g.textAlign = 'left';
+      const name = DAW.Goal.text(goal); g.save(); g.lineWidth = 3; g.strokeStyle = of('--ground'); g.lineJoin = 'round'; g.strokeText(name, W - 6, dash - 4); g.fillText(name, W - 6, dash - 4); g.restore(); g.textAlign = 'left';
       if (!stats) return;
       const add = stats.fixed ? 20 * Math.log10(board().volume || 1e-6) : 0, {short, taken} = stats, p = pps(), each = 512 / project.mastering.bounce.rate;
       g.globalAlpha = mastering.stale ? .4 : 1;
@@ -525,20 +525,20 @@
       const {lanes} = chain(), lines = mastering.desk.auto.lines(chain());
       DAW.menu(ev, lanes.map(l => ({text: `Remove from ${lines.find(x => x.id === l.id)?.spec.text ?? 'a setting'}`, run: () => edit(() => chain().setLanes(chain().lanes.filter(x => x !== l)))})), 'Automation');
     };
-    /* Puts a chain in place of the one on the master, as one undo step. `goal` is '' to leave the Maximizer as it was saved. */
+    /* Puts a chain in place of the one on the master, as one undo step. `goal` is null to leave the Maximizer as it was saved. */
     const presets = DAW.chainPresets({mastering, host, say, use: async (c, goal) => {
       const v = mastering.version, main = mastering.desk.chain, key = mastering.key(true);
       say(`Loading ${c.name}…`);
       const lufs = await mastering.plain(() => false).catch(() => NaN);
       if (!mastering.on || mastering.version !== v || mastering.key(true) !== key) return;
-      const {effects, by} = presets.chains.fit(c, lufs, !goal), aims = goal && goal !== mastering.goal;
+      const {effects, by} = presets.chains.fit(c, lufs, goal === null), aims = goal !== null && goal !== mastering.goal;
       choose('');
       edit(() => { main.setEffects([]); for (const e of effects) main.addEffect(e.type, e); });
       if (aims) mastering.goal = goal;
       chosen = chain().effects[0]?.id ?? ''; draw();
-      const made = `Loaded ${c.name}.${by ? ` A Gain Stage turns the song ${by < 0 ? 'down' : 'up'} ${Math.abs(by).toFixed(1)} dB first, to the level the chain was made for.` : ''}${aims ? ` The goal is now ${DAW.GOALS.find(([id]) => id === goal)[1]}.` : ''} One Undo brings the old chain back.`;
+      const made = `Loaded ${c.name}.${by ? ` A Gain Stage turns the song ${by < 0 ? 'down' : 'up'} ${Math.abs(by).toFixed(1)} dB first, to the level the chain was made for.` : ''}${aims ? ` The goal is now ${DAW.Goal.text(goal)}.` : ''} One Undo brings the old chain back.`;
       say(made);
-      if (goal && mastering.tail?.on) await toGoal(made);
+      if (goal !== null && mastering.tail?.on) await toGoal(made);
     }});
     presets.chains.onchange = () => { if (mastering.on && !el.hidden) draw(); };
     /* The name of the preset, as long as the chain is still the same. */
@@ -659,7 +659,7 @@
     };
     const quit = () => { job?.stop?.(); job = null; told(); };
     function hope() {
-      $('wish-text').textContent = `Claude measures ${mastering.stems.length ? 'the song and its stems' : 'the song'} and suggests what to add or change for ${DAW.GOALS.find(([id]) => id === mastering.goal)[1]}. You tick what to keep.${ref.now?.bands ? ' The reference is measured too, as a direction.' : ''}`;
+      $('wish-text').textContent = `Claude measures ${mastering.stems.length ? 'the song and its stems' : 'the song'} and suggests what to add or change for ${DAW.Goal.text(mastering.goal)} LUFS. You tick what to keep.${ref.now?.bands ? ' The reference is measured too, as a direction.' : ''}`;
       $('wish-note').textContent = '';
       wish.showModal();
     }
@@ -709,11 +709,11 @@
     /* Has the Maximizer at the end bring the song to the goal, as part of the last undo step. `made` says what has just been done. */
     async function toGoal(made) {
       const {tail} = mastering;
-      const [, name, lufs] = DAW.GOALS.find(([id]) => id === mastering.goal), key = mastering.key(true), v = mastering.version, same = () => mastering.on && mastering.version === v && mastering.tail === tail && mastering.key(true) === key;
-      const got = await aim(tail, lufs, {stopped: () => !same(), progress: x => { if (same()) say(`${made} Setting the Maximizer to ${name}, ${Math.round(x * 100)}%`); }}).catch(e => { console.error(e); return null; });
+      const lufs = mastering.goal, key = mastering.key(true), v = mastering.version, same = () => mastering.on && mastering.version === v && mastering.tail === tail && mastering.key(true) === key;
+      const got = await aim(tail, lufs, {stopped: () => !same(), progress: x => { if (same()) say(`${made} Setting the Maximizer to ${minus(lufs)} LUFS, ${Math.round(x * 100)}%`); }}).catch(e => { console.error(e); return null; });
       if (!got || !same()) return;
       tail.set('gain', got.gain); mastering.changed(); open?.view.sync(); lamps();
-      say(`${made} The song is at ${minus(got.lufs.toFixed(1))} LUFS${got.short ? `, as loud as it goes without being crushed` : ''}.${got.more ?? ''}`);
+      say(`${made} The song is at ${minus(got.lufs.toFixed(1))} LUFS${got.short ? `, ${DAW.Goal.least(lufs)}` : ''}.${got.more ?? ''}`);
     }
 
     // ---------- keys, and every frame

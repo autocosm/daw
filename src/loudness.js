@@ -150,16 +150,15 @@
     return low;
   };
 
-  const HARDEST = 12; // decibels: the most the limiter may take off
   /* Changes `mix` in place so that it is as loud as `lufs`, with no peak over `ceiling` decibels.
-     Resolves {lufs, peak, limited, short}: what came out, how far the limiter went, and whether the goal would have taken more. */
+     How far the limiter may go depends on the goal, see DAW.Goal.most. Resolves {lufs, peak, limited, short}: what came out, how far the limiter went, and whether the goal would have taken more. */
   DAW.master = async (mix, {lufs, ceiling = -1, progress = () => {}, stopped = () => false}) => {
-    const {left, right, rate} = mix, top = db(ceiling), was = await DAW.loudness(mix);
+    const {left, right, rate} = mix, top = db(ceiling), hardest = DAW.Goal.most(lufs), was = await DAW.loudness(mix);
     if (was === -Infinity) return {lufs: was, peak: 0, limited: 0, short: true};
     progress(.2);
-    let gain = lufs - was, peaks = await peaksOf(mix, top / db(gain + 14)), low = 1, now = lufs, short = false;
+    let gain = lufs - was, peaks = await peaksOf(mix, top / db(gain + hardest + 2)), low = 1, now = lufs, short = false;
     progress(.5);
-    const curve = new Float32Array(left.length), roof = ceiling + HARDEST - toDb(most(peaks)); // turned up no further than this
+    const curve = new Float32Array(left.length), roof = ceiling + hardest - toDb(most(peaks)); // turned up no further than this
     if (gain > roof) { gain = roof; short = true; }
     const room = db(-.05) * top;
     for (let i = 0; i < 9; i++) {
@@ -170,7 +169,7 @@
       progress(.5 + .45 * (i + 1) / 9);
       const off = lufs - now;
       if (i === 8 || Math.abs(off) < .05 || (off > 0 && gain >= roof)) break;
-      gain = Math.min(roof, gain + off * (off > 0 && low < .9 ? 1.5 : 1)); // a working limiter eats some of what is added
+      gain = Math.min(roof, gain + off * (off > 0 && low < .9 ? low < .2 ? 2.2 : 1.5 : 1)); // a working limiter eats some of what is added, and more the harder it works
     }
     short = now < lufs - .3;
     const k = db(gain);

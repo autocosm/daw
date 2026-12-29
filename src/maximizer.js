@@ -32,7 +32,7 @@
       ['Drums hit harder', {kind: 'punchy', gain: 5, ahead: .0005, release: .04, link: .7}],
       ['Rough edge, no look-ahead', {kind: 'punchy', gain: 6, ahead: 0, release: .02}]
     ];
-    goal = 'stream'; // the loudness `Set to goal` is after, see DAW.GOALS
+    goal = DAW.Goal.DEF; // the loudness `Set to goal` is after, in LUFS
     same = false;    // turned back down by as much as Loudness turns up, to hear what the limiting does. Only for listening, so it is not saved
     constructor(ctx) {
       super(ctx);
@@ -85,7 +85,7 @@
     }
     get reduction() { return this.used && this.plugged ? -this.now()[0] : 0; }
     toJSON() { return {...super.toJSON(), goal: this.goal}; }
-    fromJSON(d) { if (['open', 'stream', 'loud'].includes(d.goal)) this.goal = d.goal; super.fromJSON(d); }
+    fromJSON(d) { this.goal = DAW.Goal.clean(d.goal, this.goal); super.fromJSON(d); }
     dispose() { super.dispose(); this.gone = true; this.stop?.(); for (const s of this.set_) s.stop(); }
   });
 }

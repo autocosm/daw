@@ -19,11 +19,18 @@ If the mix changes later, the view says what changed and makes only those stems 
 
 ## The goals
 
-| Goal | LUFS | For |
+Click the goal in the meters and drag the slider, in steps of 0.1 LUFS. It shows what each range is good for. It ends at −12 until you click its **…** button, which adds the two loudest ranges. The Export window of the mix has the same slider under **Set the loudness**.
+
+![The loudness slider](images/loudness.png)
+
+| LUFS | Name | For |
 | --- | --- | --- |
-| Open | −16 | Acoustic, classical, jazz and film music |
-| Streaming | −14 | The usual choice for a release |
-| Loud | −9 | CDs, downloads and DJ sets. Streaming services turn it down |
+| −18 to −17 | Natural | Classical, film music and solo instruments. Can sound quieter than other songs on streaming services |
+| −17 to −15 | Open | Acoustic music, folk and jazz. Apple Music plays at −16 |
+| −15 to −13 | Streaming | The usual choice for a release. Spotify, YouTube and Tidal play at −14 |
+| −13 to −11 | Full | Pop, rock and hip-hop. Streaming services turn it down a little |
+| −11 to −9 | Loud | DJ sets, CDs and downloads. Streaming services turn it down |
+| −9 to −8 | Smashed | Chaos on purpose. The limiter may take off up to 24 dB here, and 12 dB everywhere else |
 
 ## The eleven ready-made chains
 
@@ -38,8 +45,8 @@ Each is made for a mix at −18 LUFS and is fitted to yours when you load it: a 
 | Clean and natural | Your goal | Small moves that nobody notices, and a careful limiter. A good place to start with a mix that is already right. | EQ, Compressor, Maximizer |
 | Streaming all-round | Streaming −14 | The common chain, in the usual order: balance, glue, warmth, width, loudness. Fits most songs that go to streaming services. | EQ, Compressor, Saturation, Width, Maximizer |
 | Warm and analog | Your goal | Round and thick, like a desk with tubes and tape. For mixes that sound thin, cold or too digital. | EQ, Compressor, Saturation, Width, Maximizer |
-| Loud and punchy | Loud −9 | Dense and up front, while drums still hit. For CDs, downloads and DJ sets. Streaming services turn it down. | EQ, Multiband, Compressor, Saturation, Width, Maximizer |
-| Hip-hop and electronic, big lows | Loud −9 | Heavy, steady lows in the middle, and wide above. For music that lives on kick and bass. | EQ, Multiband, Saturation, Width, Maximizer |
+| Loud and punchy | Loud −10 | Dense and up front, while drums still hit. For CDs, downloads and DJ sets. Streaming services turn it down. | EQ, Multiband, Compressor, Saturation, Width, Maximizer |
+| Hip-hop and electronic, big lows | Loud −10 | Heavy, steady lows in the middle, and wide above. For music that lives on kick and bass. | EQ, Multiband, Saturation, Width, Maximizer |
 | Pop, bright and wide | Streaming −14 | Shine and space, with highs that never sting. For pop, synths and layered voices. | EQ, Multiband, Compressor, Width, Maximizer |
 | Rock and band | Your goal | Firm drums and guitars that push together. For bands recorded in a room, and anything with loud guitars. | EQ, Compressor, Saturation, Width, Maximizer |
 | Acoustic and open | Open −16 | Keeps quiet parts quiet and loud parts loud. For acoustic, classical, jazz and film music. | EQ, Compressor, Maximizer |

@@ -9,7 +9,7 @@
      its master is the mastering chain. So effects, their editors, undo and automation work as they do in the mix.
    - Only one of the two is awake. A suspended audio context costs nothing, and the long sounds of the mix leave memory.
    - What there is to keep is in project.mastering: {bounce: {id, rate, length, at, printed, stems, marks}, volume, loop, goal, effects, lanes, stems}. In the bounce, `stems` is a list of
-     {id, name, strips, color}; the other `stems` holds {volume, mute, solo, effects, lanes} for each by its id. `goal` is one of DAW.GOALS. `printed` says that
+     {id, name, strips, color}; the other `stems` holds {volume, mute, solo, effects, lanes} for each by its id. `goal` is in LUFS, see goal.js. `printed` says that
      the master's effects of the mix are in the bounce. Without it they moved to the chain. The mix keeps its own either way.
    - `marks` say what the bounce was made from (see marks.js). When the mix has changed since, `news` tells which stems that is about, and `update` makes only those
      again. A stem that stays then plays from the file it had: `of` is the bounce that one belongs to. One left as it was in spite of a change keeps `marks` of its own.
@@ -26,7 +26,6 @@
   const {clamp} = DAW, KEY = 'bounce-', TRACK = 'mix'; // the id of the one track when there are no stems
   const PARTS = 3, LONG = 8, AHEAD = 1.5; // the loudness of a song is measured in so many parts of so many seconds, each begun a little sooner
   const CALM = 900;  // milliseconds without a change before it is measured
-  const HARDEST = 12; // decibels: the most `reach` lets the limiter take off
   const TRIM = DAW.TRIM_MOST = 6; // decibels a stem can be moved
   const wait = ms => new Promise(r => setTimeout(r, ms)), lin = db => 10 ** (db / 20);
 
@@ -84,7 +83,7 @@
       };
       const own = ({volume, goal, effects, lanes, stems}) => {
         const each = Object.entries(stems ?? {}).filter(([, x]) => x && Array.isArray(x.effects)).map(([id, x]) => [id, {volume: clamp(+x.volume || 0, -TRIM, TRIM), mute: !!x.mute, solo: !!x.solo, effects: x.effects, ...x.lanes?.length && {lanes: x.lanes}}]);
-        return {volume: Number.isFinite(volume) ? clamp(volume, 0, 4) : 1, goal: ['open', 'loud'].includes(goal) ? goal : 'stream', effects, ...lanes?.length && {lanes}, ...each.length && {stems: Object.fromEntries(each)}};
+        return {volume: Number.isFinite(volume) ? clamp(volume, 0, 4) : 1, goal: DAW.Goal.clean(goal), effects, ...lanes?.length && {lanes}, ...each.length && {stems: Object.fromEntries(each)}};
       };
       const bounce = record(d?.bounce), earlier = record(d?.earlier);
       if (!bounce || !Array.isArray(effects)) return null;
@@ -363,9 +362,9 @@
       project.mastering = Mastering.clean({...m, volume: d.volume, loop: d.loop, effects: d.master.effects, lanes: d.master.lanes, stems});
       this.onkeep();
     }
-    /* The loudness to aim for: the id of one of DAW.GOALS. */
-    get goal() { return this.project.mastering?.goal ?? 'stream'; }
-    set goal(id) { this.project.mastering.goal = id; this.onkeep(); this.onmatch(); }
+    /* The loudness to aim for, in LUFS. */
+    get goal() { return this.project.mastering?.goal ?? DAW.Goal.DEF; }
+    set goal(lufs) { this.project.mastering.goal = lufs; this.onkeep(); this.onmatch(); }
 
     // ---------- Before and After
     /* What is heard: 'after', 'before' or 'reference'. */
@@ -381,7 +380,7 @@
     /* How loud the finished song is to the ears, or what it should be as long as that is not known. */
     get loud() {
       const {stats} = this, {effects} = this.desk.chain, last = effects.at(-1);
-      if (!stats || !Number.isFinite(stats.lufs)) return DAW.GOALS.find(([id]) => id === this.goal)[2];
+      if (!stats || !Number.isFinite(stats.lufs)) return this.goal;
       return stats.lufs + (stats.fixed ? 20 * Math.log10(this.desk.project.volume || 1e-6) : 0) - (last?.same && last.on ? last.params.gain : 0);
     }
     /* Whether the chain has changed since the loudness was compared. */
@@ -520,7 +519,7 @@
       let from;
       try { from = await this.source({stopped, rush: true}); } finally { clearInterval(tick); }
       if (!from) return null;
-      const {mix} = from, {rate} = mix, n = mix.left.length, p = effect.params, roof = Math.min(24, p.ceiling + HARDEST - 20 * Math.log10(from.peak + 1e-9)), volume = this.level.call ? this.level : 1;
+      const {mix} = from, {rate} = mix, n = mix.left.length, p = effect.params, roof = Math.min(24, p.ceiling + DAW.Goal.most(lufs) - 20 * Math.log10(from.peak + 1e-9)), volume = this.level.call ? this.level : 1;
       const loud = async (sound, gain, more = {}) => { const a = new DAW.Survey(rate, false); let most = 0; const on = gain !== null; if (!await DAW.limit(sound, {...p, gain: gain ?? 0, on, volume: 1, ...more}, (l, r, at, off) => { a.add(l, r); for (const v of off) if (v > most) most = v; }, {stopped})) return null; return {lufs: a.end().lufs, most: -20 * Math.log10(1 - Math.min(.9999, most))}; };
       // for a long song, a part of it says how much the limiter eats
       const PART = 5 * rate, short = n > 100 * rate, some = d => { const out = new Float32Array(PART * 8); for (let k = 0; k < 8; k++) { const at = Math.floor((n - PART) * (k + .5) / 8); out.set(d.subarray(at, at + PART), k * PART); } return out; }, part = short ? {left: some(mix.left), right: some(mix.right), rate} : mix;

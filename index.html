@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="automation.css">
 <link rel="stylesheet" href="tools.css">
 <link rel="stylesheet" href="mastering.css">
+<link rel="stylesheet" href="goal.css">
 <link rel="stylesheet" href="theme.css">
 <script src="src/theme.js"></script>
 </head>
@@ -161,7 +162,7 @@
 <dialog id="keep" aria-labelledby="keep-title"><h2 id="keep-title"></h2><p>The recorded sound becomes audio blocks, and the notes and instrument settings leave the track. Undo can bring them back until you close the app.</p><form method="dialog" class="ends"><button value="no" autofocus>Cancel</button><button class="main" value="yes">Accept the freeze</button></form></dialog>
 <dialog id="merge" aria-labelledby="merge-title"><h2 id="merge-title"></h2><div id="merge-lost"></div><form method="dialog" class="ends"><button value="no">Keep them separate</button><button class="main" value="yes">Consolidate</button></form></dialog>
 <dialog id="kit" aria-labelledby="kit-title"><form id="kit-form"><h2 id="kit-title">Save this kit</h2><label class="choice"><span>Name</span><input id="kit-name" maxlength="40" spellcheck="false"></label><p id="kit-note" role="status"></p><div class="ends"><button type="button" id="kit-close">Cancel</button><button class="main" id="kit-go">Save</button></div></form></dialog>
-<dialog id="chains" aria-labelledby="chains-title"><form id="chains-form"><h2 id="chains-title">Chain presets</h2><div class="chains-both"><div id="chains-list" role="listbox" aria-label="Chains"></div><section id="chains-about"><h3 id="chains-name"></h3><p id="chains-text"></p><ol id="chains-effects"></ol><label class="choice"><span>Set the loudness to</span><select id="chains-goal"></select></label><div id="chains-own"><button type="button" id="chains-out">Save as a file</button><button type="button" id="chains-delete">Delete…</button></div></section></div><p id="chains-note" role="status"></p><p id="chains-lost"></p><div class="ends"><label class="button" for="chains-file">Add from a file…</label><input id="chains-file" class="file" type="file" accept=".json,application/json"><span></span><button type="button" id="chains-close">Cancel</button><button class="main" id="chains-go">Use this chain</button></div></form></dialog>
+<dialog id="chains" aria-labelledby="chains-title"><form id="chains-form"><h2 id="chains-title">Chain presets</h2><div class="chains-both"><div id="chains-list" role="listbox" aria-label="Chains"></div><section id="chains-about"><h3 id="chains-name"></h3><p id="chains-text"></p><ol id="chains-effects"></ol><div class="choice"><span>Set the loudness</span><div id="chains-goal"></div></div><div id="chains-own"><button type="button" id="chains-out">Save as a file</button><button type="button" id="chains-delete">Delete…</button></div></section></div><p id="chains-note" role="status"></p><p id="chains-lost"></p><div class="ends"><label class="button" for="chains-file">Add from a file…</label><input id="chains-file" class="file" type="file" accept=".json,application/json"><span></span><button type="button" id="chains-close">Cancel</button><button class="main" id="chains-go">Use this chain</button></div></form></dialog>
 <dialog id="chain-save" aria-labelledby="chain-title"><form id="chain-form"><h2 id="chain-title">Save this chain</h2><label class="choice"><span>Name</span><input id="chain-name" maxlength="60" spellcheck="false"></label><p id="chain-note" role="status"></p><div class="ends"><button type="button" id="chain-close">Cancel</button><button class="main" id="chain-go">Save</button></div></form></dialog>
 <dialog id="sure" aria-labelledby="sure-title"><h2 id="sure-title"></h2><p id="sure-lost"></p><form method="dialog" class="ends"><button value="no" autofocus>Cancel</button><button class="main" value="yes">Delete</button></form></dialog>
 <dialog id="songs" aria-labelledby="songs-title"><form id="song-form">
@@ -230,6 +231,7 @@
 <script src="src/prints.js"></script>
 <script src="src/controls.js"></script>
 <script src="src/menu.js"></script>
+<script src="src/goal.js"></script>
 <script src="src/fx-views.js"></script>
 <script src="src/modulation-view.js"></script>
 <script src="src/delay-view.js"></script>

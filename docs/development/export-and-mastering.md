@@ -4,9 +4,9 @@ Developer notes. The map of the code is in [`src/`](../../src/README.md), and ho
 
 ## Exporting
 
-- Mastering levels are the `LEVELS` in src/export.js. `DAW.master(mix, {lufs})` raises or lowers the finished mix and holds true
-  peaks under -1 dB with a look-ahead limiter. It never limits by more than 12 dB, so a very dynamic mix can stop short of the
-  loud level (`short`), and the window says so.
+- "Set the loudness" is off, or on with a goal from -18 to -8 LUFS (`set.loud`, `set.goal`). `DAW.master(mix, {lufs})` raises or lowers the
+  finished mix and holds true peaks under -1 dB with a look-ahead limiter. It never limits by more than `DAW.Goal.most(lufs)`, so a very
+  dynamic mix can stop short of a loud goal (`short`), and the window says so.
 - `DAW.renderBuses` gives a file for each bus, and the window adds one for what is on no bus. A bus that plays into another is in both files. The master's own effects
   are left out, so without such nesting the files add up to the mix as it goes into them.
 - `effects: false` renders with every effect bypassed. The project itself is not touched.
@@ -47,7 +47,11 @@ The meters, the loudness line on the wave, "Set to goal" and Export all start fr
 a second for a song, so changes to the Maximizer show at once. That is why the file has the loudness the meters promise. In long
 songs `glimpse` matches Before and After from short parts first. Solo is for listening only: numbers and files leave it out. Mute counts.
 - `DAW.Survey` (src/loudness.js) collects loudness, true peak, range and how well the sides match in one pass.
-- Goals are `DAW.GOALS` (src/export.js), the same levels the mix export uses.
+- A goal is a number in LUFS, in tenths (src/goal.js). `DAW.Goal.RANGES` has the names and texts: Natural from -18, Open from -17, Streaming from -15,
+  Full from -13, Loud from -11 and Smashed from -9; a border belongs to the louder one. `clean` reads a saved goal and also takes the names from before
+  2026-12-29 (`open` -16, `stream` -14, `loud` -10). `most` is how far the limiter may go: 12 dB, and 24 dB for Smashed.
+- `DAW.goalSlider(get, set)` is the slider, and `DAW.goalButton` a button that opens it, for the meters, the Maximizer in the mix and the chain
+  presets. It ends at -12 until its … button is clicked, unless the goal is louder already.
 - Export (`DAW.masterExporter`) limits at the rate of the bounce, converts with `DAW.resample`, and turns the file down by the last
   bit if conversion made a true peak cross the ceiling. An MP3 can peak a few tenths higher once decoded.
 
