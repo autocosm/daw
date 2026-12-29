@@ -517,7 +517,7 @@
   /* What a frozen channel shows in place of its sound settings and its notes. */
   function coldCard(c) {
     const mb = project.weight(c);
-    return h('div', {className: 'cold'}, h('p', {}, h('b', {}, 'Frozen. '), `A recording plays in place of the notes, so the instruments rest. It uses ${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB of memory.`),
+    return h('div', {className: 'frozen-card'}, h('p', {}, h('b', {}, 'Frozen. '), `A recording plays in place of the notes, so the instruments rest. It uses ${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB of memory.`),
       h('dl', {}, h('dt', {}, 'Unfreeze'), h('dd', {}, 'Go back to the notes, to edit them or change the instrument.'), h('dt', {}, 'Accept'), h('dd', {}, 'Keep the recording as audio blocks that you can cut and move. The notes leave the track.')),
       h('p', {}, 'Effects, pan and volume work as usual, frozen or not.'),
       h('div', {className: 'row'}, h('button', {type: 'button', className: 'main', onclick: () => freeze(c)}, 'Unfreeze'), h('button', {type: 'button', onclick: () => acceptFreeze(c)}, 'Accept the freeze')));
@@ -993,7 +993,7 @@
     $('library').hidden = bus || !!cool || type === 'drums';
     if (bus || cool) $('save').hidden = $('synth-views').hidden = true;
     if (bus) { drawBus(c); return; }
-    if (cool) { controls = []; when = []; render.for = ''; $('preset').textContent = c.name; $('about').textContent = ''; $('editor').replaceChildren(coldCard(channel())); return; }
+    if (cool) { render.for = ''; $('preset').textContent = c.name; $('about').textContent = ''; drawEditor(); return; }
     if (type === 'drums') { $('save').hidden = $('synth-views').hidden = true; drawEditor(); return; }
     $('about').textContent = ABOUT[type];
     $('search').hidden = type !== 'midi';
@@ -1082,6 +1082,7 @@
   function drawEditor() {
     const s = source(), type = channel().type, groups = new Map();
     controls = []; when = [];
+    if (channel().frozen) { $('editor').replaceChildren(coldCard(channel())); return; } // whoever asks: its settings are not heard until it is unfrozen
     if (type === 'drums') { if (drums.panel.parentNode !== $('editor')) $('editor').replaceChildren(drums.panel); drums.show(channel(), blockOf(channel(), drums.clip?.id), oneDrum()); return; }
     const views = s.constructor.LINKS && ui.synth !== 'knobs';
     $('synth-views').hidden = !s.constructor.LINKS;
@@ -1335,9 +1336,9 @@
   }
   DAW.midiBank.onchange = () => {
     for (const c of engine.channels) { c.sources.midi?.panic(); c.sources.drums?.panic(); }
-    if (['midi', 'drums'].includes(channel()?.type) && !channel().frozen) drawEditor();
+    if (['midi', 'drums'].includes(channel()?.type)) drawEditor();
   };
-  DAW.desktop.onready = () => { if (['midi', 'drums'].includes(channel()?.type) && !channel().frozen) drawEditor(); };
+  DAW.desktop.onready = () => { if (['midi', 'drums'].includes(channel()?.type)) drawEditor(); };
   // a file dropped beside its target must not replace the page
   addEventListener('dragover', e => e.preventDefault());
   addEventListener('drop', e => e.preventDefault());
