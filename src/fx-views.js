@@ -18,7 +18,7 @@
     }});
     const el = h('label', {className: 'key'}, label, pick);
     el.sync = () => {
-      pick.replaceChildren(h('option', {value: ''}, none), ...host.tracks().map(c => h('option', {value: c.id}, c.name)));
+      pick.replaceChildren(h('option', {value: ''}, none), ...host.tracks().map(c => h('option', {value: c.id}, c.host ? `${c.host.name}: ${c.name}` : c.name)));
       pick.value = host.track(effect[field]) ? effect[field] : '';
       el.hidden = pick.length < 2; // in Mastering there is no other track
     };

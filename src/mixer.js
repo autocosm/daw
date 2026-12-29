@@ -40,11 +40,11 @@
 
   /* on: {select(strip), selected(), mark(strip, range), marked(), open(strip, effect), add(strip, effect's type), move(strip, from, to) for an
           effect in its chain, effectMenu(event, strip, effect), changed(), lamps(), touch(),
-          bus(strips) for a new one, effects(event) for a new effects bus, close(bus), send(strip, a bus's id or 'new effect's type'),
+          fold(channel) shows or hides its drums, bus(strips) for a new one, effects(event) for a new effects bus, close(bus), send(strip, a bus's id or 'new effect's type'),
           sendMenu(strip, send, event), unsend(strip, send), menu(strip, event, row), master: {get(), set(decibels)}} */
   DAW.Mixer = class {
     constructor(el, project, on) {
-      Object.assign(this, {el, project, on, strips: new Map(), at: 0, dirty: true});
+      Object.assign(this, {el, project, on, strips: new Map(), frames: new WeakMap(), at: 0, dirty: true});
       this.row = h('div', {className: 'console'});
       this.end = h('div', {className: 'console last'});
       this.sums = h('div', {className: 'console sums'});
@@ -57,11 +57,11 @@
     }
     /* Call after strips, effects or routing change. */
     build() {
-      const {engine} = this.project, want = [...engine.strips, engine.main], keep = this.strips;
+      const {engine} = this.project, want = [...engine.strips, ...engine.channels.flatMap(c => c.unfolded ? c.kit : []), engine.main], keep = this.strips;
       this.strips = new Map(want.map(s => [s, keep.get(s) ?? this.make(s)]));
       for (const [s, r] of keep) if (!this.strips.has(s)) r.meter.dispose();
       for (const [row, strips, first] of [[this.row, engine.channels, []], [this.sums, engine.buses, [this.ghosts]]]) {
-        const list = [...first, ...strips.map(s => this.strips.get(s).el)];
+        const list = [...first, ...strips.map(s => s.type === 'drums' && s.unfolded ? this.frameOf(s) : this.strips.get(s).el)];
         if (list.length !== row.children.length || list.some((x, i) => x !== row.children[i])) row.replaceChildren(...list); // moving an element would drop the focus in it
       }
       const last = this.strips.get(engine.main).el;
@@ -71,8 +71,16 @@
       this.el.style.setProperty('--sends', clamp(Math.max(...want.map(s => s.sends.length)) + 1, 1, 3));
       this.sync();
     }
+    /* An open group of drums: a strip for each, and at the end that of all together, in a frame of the group's color. */
+    frameOf(c) {
+      let el = this.frames.get(c);
+      if (!el) this.frames.set(c, el = h('div', {className: 'kit-frame', role: 'group'}));
+      el.setAttribute('aria-label', c.name); DAW.tint(el, c);
+      DAW.arrange(el, [...c.kit, c].map(s => this.strips.get(s).el));
+      return el;
+    }
     make(s) {
-      const {project, on} = this, master = s === project.engine.main, bus = s.type === 'bus', r = {};
+      const {project, on} = this, master = s === project.engine.main, drum = s.type === 'drum', bus = s.type === 'bus', r = {};
       const set = v => { s.setStrip(v); on.changed(); };
       const volume = master ? [on.master.get, on.master.set] : [() => s.strip.volume, v => set({volume: v})];
       const spec = {...VOLUME, group: 'Mixer'}, figure = {...spec, unit: 'level'};
@@ -109,7 +117,10 @@
         const flip = (key, text, label) => h('button', {type: 'button', className: key, 'aria-label': label, onclick: () => set({[key]: !s.strip[key]})}, text);
         r.mute = flip('mute', 'M', 'Mute'); r.solo = flip('solo', 'S', 'Solo');
         r.mode = h('button', {type: 'button', className: 'mode', onclick: () => project.edit(() => s.setMode(s.nextMode))});
-        r.name = DAW.nameField('tape', bus ? 'Bus name' : 'Channel name', () => s.name, v => project.edit(() => { s.name = v; }));
+        r.name = DAW.nameField('tape', bus ? 'Bus name' : drum ? 'Drum name' : 'Channel name', () => s.name, v => project.edit(() => { s.name = v; }));
+        r.fold = h('button', {type: 'button', className: 'unfold', onclick: () => on.fold(s)}, DAW.icon('fold'));
+        parts[0].prepend(r.fold);
+        if (drum) r.mode.hidden = true;
         if (bus) { r.close = h('button', {type: 'button', className: 'close', onclick: () => on.close(s)}, DAW.icon('close')); parts[0].prepend(r.close); }
         parts.push(r.out, h('div', {className: 'pans'}, r.pan, r.sides, each('pan')), deck, h('div', {className: 'levels'}, r.value, each('value'), r.peak), h('div', {className: 'flags'}, r.mute, r.solo, r.mode), r.name);
       }
@@ -152,7 +163,7 @@
         DAW.reorder(r.lights.map(l => l.el), r.lights.map(l => l.name), r.slots, shift);
       }
       if (!r.out) return;
-      const options = [['', 'Master'], ...project.buses.filter(b => engine.canSend(s, b.id)).map(b => [b.id, b.name]), [NEW, 'New bus…']], now = JSON.stringify(options);
+      const options = [['', s.host?.name ?? 'Master'], ...project.buses.filter(b => engine.canSend(s, b.id)).map(b => [b.id, b.name]), [NEW, 'New bus…']], now = JSON.stringify(options);
       if (now !== r.options) { r.options = now; r.out.replaceChildren(...options.map(([value, text]) => h('option', {value}, text))); }
       r.out.value = s.to;
       const sent = JSON.stringify(s.sends.map(x => [x.to, x.bus.name, x.pre]));
@@ -202,7 +213,7 @@
         r.el.dataset.type = master ? 'master' : s.type;
         DAW.tint(r.el, s);
         r.el.setAttribute('aria-label', `${s.name} strip`);
-        r.kind.textContent = master ? 'Output' : s.type === 'bus' ? s.fx ? 'Effects' : 'Bus' : DAW.types[s.type].short ?? DAW.types[s.type].label;
+        r.kind.textContent = master ? 'Output' : s.type === 'bus' ? s.fx ? 'Effects' : 'Bus' : s.type === 'drum' ? 'Drum' : s.unfolded && s.type === 'drums' ? 'All drums' : DAW.types[s.type].short ?? DAW.types[s.type].label;
         if (!!s.frozen !== !!r.cold) { r.cold?.remove(); r.cold = s.frozen ? DAW.icon('ice') : null; if (r.cold) r.kind.after(r.cold); }
         for (const {e, power, el} of r.lights) { power.setAttribute('aria-pressed', e.on); el.classList.toggle('off', !e.on); }
         r.fader.sync(); r.value.sync();
@@ -212,6 +223,7 @@
         r.el.classList.toggle('silent', !s.audible || (!!s.shut && !s.feeds.length && !s.drums.some(x => x.main)));
         for (const {x, el, knob} of r.taps) { knob.sync(); el.classList.toggle('now', x.bus === now); el.classList.toggle('off', x.bus?.shut || !x.bus?.audible); }
         r.name.sync();
+        r.fold.hidden = s.type !== 'drums'; r.fold.setAttribute('aria-expanded', !!s.unfolded); r.fold.setAttribute('aria-label', `${s.unfolded ? 'Hide' : 'Show'} the drums of ${s.name}`);
         r.out.setAttribute('aria-label', `${s.name} plays into`);
         r.close?.setAttribute('aria-label', `Delete ${s.name}`);
         const {stereo, mute, solo} = s.strip;
@@ -221,12 +233,12 @@
         r.pan.hidden = stereo; r.sides.hidden = !stereo || split; r.fader.hidden = r.value.hidden = split;
         for (const x of r.apart) for (const k of Object.values(x)) { k.hidden = !split; if (split) k.sync(); }
         if (!split) (stereo ? r.sides : r.pan).sync();
-        DAW.showMode(r.mode, s);
+        if (s.type !== 'drum') DAW.showMode(r.mode, s);
       }
     }
     /* Only what automation moves, on the strips in `moved`. */
     follow(moved) {
-      for (const [s, r] of this.strips) if (moved.has(s)) {
+      for (const [s, r] of this.strips) if (moved.has(s.host ?? s)) {
         for (const {e, power, el} of r.lights) { power.setAttribute('aria-pressed', e.on); el.classList.toggle('off', !e.on); }
         for (const k of [...r.taps.map(t => t.knob), r.fader, r.value, r.pan, r.sides, ...r.apart.flatMap(x => Object.values(x))]) if (k && !k.hidden) k.sync();
       }

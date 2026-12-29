@@ -354,8 +354,9 @@
       }));
       this.now = text(d.now, '');
     }
-    /* Undo: which drums there are, and what each plays, goes back. How they are set does not, as on other tracks. */
-    rewind(d) {
+    /* Undo: which drums there are, and what each plays, goes back. How they are set does not, as on other tracks. `flag` is 'mute' or 'solo' when
+       turning all of those off is what is undone. */
+    rewind(d, flag) {
       if (!d?.pads) return;
       const had = new Map(this.pads.map(p => [p.id, p]));
       this.preset = d.preset;
@@ -363,7 +364,7 @@
         const p = had.get(x.id);
         if (!p) return make(x);
         const {name, note, kind, group, out = ''} = x, sends = (x.sends ?? []).map(d => ({...d, level: p.sends.find(y => y.to === d.to)?.level ?? d.level}));
-        return Object.assign(p, {name, note, kind, group, out, sends, color: x.color, effects: x.effects ?? []}, p.bank.preset !== x.bank.preset ? {bank: x.bank} : {}, p.synth.preset !== x.synth.preset ? {synth: x.synth} : {}, p.file.fileId !== x.file.fileId ? {file: x.file} : {});
+        return Object.assign(p, {name, note, kind, group, out, sends, color: x.color, effects: x.effects ?? []}, flag ? {[flag]: x[flag]} : {}, p.bank.preset !== x.bank.preset ? {bank: x.bank} : {}, p.synth.preset !== x.synth.preset ? {synth: x.synth} : {}, p.file.fileId !== x.file.fileId ? {file: x.file} : {});
       }));
     }
   }

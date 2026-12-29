@@ -1,9 +1,10 @@
 'use strict';
-/* The drum machine's panel: a grid with a row for each drum and a column for each step, and the settings of the chosen drum.
-   The grid is another view of a notes block on the timeline, the selected one, so patterns are arranged like any other blocks.
+/* Working with the drums of a group (a track whose sound source is the drum machine): the steps, which are the Drums module of the Play view, and
+   the Sound panel below, for a single drum or for the whole group. What is around the steps in Play is in play-drums.js.
+   The steps are another view of a notes block on the timeline, so patterns are arranged like any other blocks. Blocks that play the same are
+   one pattern, called A, B, C and so on, and what is done to the steps of one is done to all of them, unless `alone` is set.
    A step can hold a roll: 2 to 8 notes that fill it. They are ordinary notes too; the later ones carry `roll`, their place in it.
-   In place of the steps it can show a small mixer with a row for each drum: volume, pan, where it plays, and its sends.
-   `on` is what it needs from the app: {edit, touch, changed, save, say, hit, library, sure, open, busy, bank,
+   `on` is what it needs from the app: {edit, touch, changed, save, say, hit, sure, busy, bank, select(strip), selected(), fx(strip, effect), freeze(group),
    show(bus, effect), bus(drum) for a new one, send(drum, a bus's id or 'new effect's type'), unsend(drum, bus), split(drum, as audio), keep() to save the kit, forget(kit)}. */
 {
   const {h, clamp} = DAW, SHOWN = 32, NEW = '+'; // most steps to show at once
@@ -15,6 +16,13 @@
     {id: 'tune', group: 'Drum', label: 'Pitch', def: 0, min: -24, max: 24, step: 1, unit: 'st', bipolar: true},
     {id: 'decay', group: 'Drum', label: 'Decay', def: 4, min: .02, max: 4, curve: 'log', unit: 's', top: 'Full'}];
   const DROP = [{id: 'drop', group: 'Drum', label: 'Pitch drop', short: 'Drop', def: 0, min: 0, max: 60, step: 1, unit: 'st'}, {id: 'dropTime', group: 'Drum', label: 'Drop time', short: 'Time', def: .05, min: .005, max: .5, curve: 'log', unit: 's'}];
+  /* A small knob with its value beside it. */
+  DAW.slimKnob = (def, group, get, set) => {
+    const put = v => { set(v); el.sync(); }, read = DAW.readout({...def, unit: def.id === 'volume' ? 'level' : def.unit}, get, put), knob = DAW.knob({...def, group}, get, put);
+    const el = h('div', {className: 'tap value'}, knob, read);
+    el.sync = () => { knob.sync(); read.sync(); };
+    return el;
+  };
   DAW.drumKnobs = {pad: KNOBS, drop: DROP, get span() { return SPAN; }};
   const SPAN = [{id: 'start', group: 'Drum', label: 'Start', def: 0, min: 0, max: 1, unit: '%'}, {id: 'end', group: 'Drum', label: 'End', def: 1, min: 0, max: 1, unit: '%'}];
 
@@ -24,48 +32,70 @@
 
   DAW.DrumView = class {
     constructor(project, transport, on) {
-      Object.assign(this, {project, transport, on, grid: 4, page: 0, mixing: false, faders: []});
-      this.name = h('b');
-      this.kit = h('select', {'aria-label': 'Kit', onchange: () => { const k = this.kit.value; this.kit.blur(); this.chooseKit(k); }});
-      this.keep = h('button', {type: 'button', 'aria-label': 'Save this kit', onclick: () => on.keep()}, 'Save…');
-      this.forget = h('button', {type: 'button', className: 'forget', onclick: () => on.forget(this.source.preset)}, DAW.icon('close'));
+      Object.assign(this, {project, transport, on, grid: 4, page: 0, alone: false, clip: null, channel: null});
       this.brush = 0; this.swell = 'even'; // what a click on a step makes: 0 for a hit, or the notes of a roll
-      this.rolls = h('select', {'aria-label': 'What a click makes', onchange: () => { this.rolls.blur(); this.brush = +this.rolls.value; this.bend.hidden = !this.brush; }}, h('option', {value: 0}, 'Off'), ROLLS.map(n => h('option', {value: n}, `${n} hits`)));
+      this.rolls = h('select', {'aria-label': 'What a click makes', onchange: () => { this.rolls.blur(); this.brush = +this.rolls.value; this.bend.hidden = !this.brush; }}, h('option', {value: 0}, 'One hit'), ROLLS.map(n => h('option', {value: n}, `Roll of ${n}`)));
       this.bend = h('select', {'aria-label': 'Loudness of the roll', hidden: true, onchange: () => { this.bend.blur(); this.swell = this.bend.value; }}, SHAPES.map(([v, t]) => h('option', {value: v}, t)));
       this.steps = h('select', {'aria-label': 'Step length', onchange: () => { this.steps.blur(); this.grid = +this.steps.value; this.page = 0; this.draw(); }}, GRIDS.map(([v, t]) => h('option', {value: v}, t)));
       this.swing = h('input', {type: 'range', min: 0, max: 1, step: .01, 'aria-label': 'Swing', oninput: () => this.setSwing(+this.swing.value), onchange: () => { this.was = false; this.on.changed(); }});
       this.swung = h('output');
       this.pages = h('div', {className: 'pages', role: 'group', 'aria-label': 'Bars on show'});
-      const button = (text, fn) => h('button', {type: 'button', onclick: fn}, text);
-      this.double = button('Double', () => this.doubleUp());
-      this.clear = button('Clear', () => this.wipe());
-      this.make = button('New pattern', () => this.create());
-      this.views = [['Steps', false], ['Mix', true]].map(([text, v]) => { const b = button(text, () => { this.mixing = v; this.draw(); }); b.mixing = v; return b; });
-      this.timing = [h('label', {}, 'Grid', this.steps), h('label', {}, 'Swing', this.swing, this.swung), h('label', {}, 'Roll', this.rolls, this.bend)];
-      this.tools = h('div', {className: 'tools'}, h('div', {className: 'pages', role: 'group', 'aria-label': 'Rows show'}, this.views), h('span', {className: 'kits'}, h('label', {}, 'Kit', this.kit), this.forget, this.keep), ...this.timing, this.name, this.pages, h('span', {className: 'acts'}, this.double, this.clear, this.make));
       this.needle = h('i', {className: 'needle'});
+      this.bars = h('div', {className: 'bar-line', ariaHidden: 'true'});
       this.rows = h('div', {className: 'pads', role: 'grid', 'aria-label': 'Drum steps'});
-      this.add = button('Add a drum', () => { const s = this.source; if (s.pads.length >= DAW.types.drums.MOST) { on.say('A drum machine has up to 16 drums.'); return; } on.edit(() => s.addPad()); });
-      this.add.className = 'more';
-      this.side = h('div', {className: 'drum'});
-      this.el = h('div', {className: 'machine'}, h('div', {className: 'beat'}, this.tools, h('div', {className: 'field'}, this.rows, this.needle), this.add), this.side);
+      this.field = h('div', {className: 'field'}, this.rows, this.needle);
+      this.panel = h('div', {className: 'drum-panel'});
       this.rows.addEventListener('pointerdown', e => this.down(e));
       this.rows.addEventListener('pointermove', e => this.move(e));
       for (const n of ['pointerup', 'pointercancel']) this.rows.addEventListener(n, () => this.up());
-      this.rows.addEventListener('click', e => { const c = e.target.closest('.cell'); if (c && !e.detail) { const p = this.source.pads[c.dataset.row]; on.edit(() => this.put(p, +c.dataset.step, !this.at(p, +c.dataset.step).length)); this.focus(c.dataset.row, c.dataset.step); } }); // Enter
+      this.rows.addEventListener('click', e => { const c = e.target.closest('.cell'); if (c && !e.detail && !on.busy()) { const p = this.source.pads[c.dataset.row]; this.edit(() => this.put(p, +c.dataset.step, !this.at(p, +c.dataset.step).length)); this.focus(c.dataset.row, c.dataset.step); } }); // Enter
       this.rows.addEventListener('keydown', e => this.arrows(e));
       this.rows.addEventListener('contextmenu', e => { const c = e.target.closest('.cell'); if (c) this.stepMenu(e, +c.dataset.row, +c.dataset.step); });
-      const row = e => this.source.pads[e.target.closest?.('.pad')?.dataset.row] ?? this.source.current;
-      this.el.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); });
-      this.el.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); const f = e.dataTransfer.files[0]; if (f) this.loadFile(row(e), f); });
+      for (const [el, drum] of [[this.field, e => this.source.pads[e.target.closest?.('.pad')?.dataset.row] ?? this.source.current], [this.panel, () => this.source.current]]) { // a sound file dropped on a drum
+        el.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); });
+        el.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); const f = e.dataTransfer.files[0]; if (f && !on.busy()) this.loadFile(drum(e), f); });
+      }
     }
-    get source() { return this.channel.source; }
-    /* Shows a channel's drums, and the block `clip` of its notes, or null when it has none. */
-    show(channel, clip) {
+    get source() { return this.channel.sources.drums; }
+    /* Takes a group, and the block `clip` of its notes, or null when it has none. */
+    take(channel, clip) {
       if (channel !== this.channel || clip?.id !== this.clip?.id) this.page = 0;
       this.channel = channel; this.clip = clip;
-      this.source.onfile = () => { if (this.el.isConnected && this.channel === channel) this.drawSide(); };
-      this.draw(); this.drawSide();
+      this.source.onfile = () => { if (this.panel.isConnected && this.channel === channel) this.drawSide(); };
+    }
+    /* Shows a group in the Sound panel, or with `drum` one drum of it. */
+    show(channel, clip, drum = null) {
+      this.take(channel, this.channel === channel && this.clip && channel.clips.includes(this.clip) ? this.clip : clip);
+      this.drum = drum;
+      this.drawSide();
+    }
+
+    // ---------- patterns
+    /* Every notes block of the group with the letter of its pattern, in order: [{clip, letter}]. A block that is called "Drums C" has the C, if it is still free. */
+    get patterns() {
+      const {revision} = this.project, {channel} = this, had = this.lettered;
+      if (had?.revision === revision && had.channel === channel) return had.list;
+      const seen = new Map(), near = v => Math.round(v * 1e4) / 1e4;
+      const letters = [], own = k => /(?:^|\s)([A-Z])$/.exec(k.name ?? '')?.[1], free = () => { for (let n = 0; ; n++) { const l = String.fromCharCode(65 + n % 26) + (n > 25 ? Math.floor(n / 26) + 1 : ''); if (!letters.includes(l)) return l; } };
+      const list = channel.clips.filter(k => k.kind === 'notes').sort((a, b) => a.start - b.start).map(clip => {
+        const key = JSON.stringify([near(clip.length), clip.notes.filter(n => n.t >= clip.offset - 1e-6 && n.t < clip.offset + clip.length - 1e-6).map(n => [near(n.t - clip.offset), n.note, n.vel, n.roll ?? 0]).sort((a, b) => a[0] - b[0] || a[1] - b[1])]);
+        if (!seen.has(key)) { const l = own(clip); seen.set(key, l && !letters.includes(l) ? l : null); if (seen.get(key)) letters.push(l); }
+        return {clip, key};
+      }).map(({clip, key}) => {
+        if (!seen.get(key)) { const l = free(); letters.push(l); seen.set(key, l); }
+        return {clip, letter: seen.get(key)};
+      });
+      this.lettered = {revision, channel, list};
+      return list;
+    }
+    get letter() { return this.patterns.find(x => x.clip === this.clip)?.letter ?? ''; }
+    /* The other blocks with the same pattern as the one on show. */
+    get twins() { const {letter} = this; return this.patterns.filter(x => x.letter === letter && x.clip !== this.clip).map(x => x.clip); }
+    /* Changes the steps, here and in the twins. */
+    edit(fn) { const twins = this.alone ? [] : this.twins; this.on.edit(() => { fn(); this.spread(twins); }); }
+    spread(twins) {
+      const {clip} = this, mine = clip.notes.filter(n => n.t >= clip.offset - 1e-6 && n.t < clip.offset + clip.length - 1e-6);
+      for (const k of twins) k.notes = [...k.notes.filter(n => n.t < k.offset - 1e-6 || n.t >= k.offset + k.length - 1e-6), ...mine.map(n => ({...structuredClone(n), t: n.t - clip.offset + k.offset}))].sort((a, b) => a.t - b.t);
     }
 
     // ---------- steps and notes
@@ -124,11 +154,14 @@
       s.set('swing', v);
       this.swung.textContent = `${Math.round(v * 100)}%`;
     }
+    /* A new empty pattern of two bars: at the playhead, or after the last block if there is one already. Returns its block. */
     create() {
-      const {meter} = this.project, {start} = meter.where(this.transport.heard), end = meter.barAfter(meter.barAfter(start + .001) + .001);
-      const clip = {id: DAW.uid(), kind: 'notes', name: this.channel.name, start, offset: 0, length: end - start, notes: []};
-      this.on.edit(() => { this.channel.clips.push(clip); });
-      this.on.open(clip);
+      const {meter} = this.project, {clips} = this.channel, bar = meter.where(this.transport.heard).start, after = t => meter.barAfter(meter.barAfter(t + .001) + .001);
+      const taken = clips.some(k => k.start < after(bar) - .001 && k.start + k.length > bar + .001), last = Math.max(0, ...clips.map(k => k.start + k.length)), at = meter.where(last + .001).start;
+      const start = !taken ? bar : last - at < .002 ? at : meter.barAfter(last);
+      const clip = {id: DAW.uid(), kind: 'notes', name: this.channel.name, start, offset: 0, length: after(start) - start, notes: []};
+      this.on.edit(() => { clips.push(clip); });
+      return clip;
     }
     /* Makes the block twice as long, and plays it again in the new half. */
     doubleUp() {
@@ -148,7 +181,7 @@
     /* Moves them round by some steps: what goes out at one end comes in at the other. */
     shift(p, by) {
       const {count, clip} = this;
-      this.on.edit(() => {
+      this.edit(() => {
         for (const g of this.strikes(p.note)) {
           const i = this.stepOf(g[0]), to = (i + by + count) % count, t = clamp(g[0].t + this.timeOf(to) - this.timeOf(i), clip.offset, clip.offset + clip.length - .001);
           this.fit(g, t, t + this.spanOf(to));
@@ -156,7 +189,7 @@
         clip.notes.sort((a, b) => a.t - b.t);
       });
     }
-    fill(p, every) { this.on.edit(() => this.lay(p, Array.from({length: Math.ceil(this.count / every)}, (_, i) => ({t: this.timeOf(i * every) - this.clip.offset, d: this.length * .9, vel: 100})))); }
+    fill(p, every) { this.edit(() => this.lay(p, Array.from({length: Math.ceil(this.count / every)}, (_, i) => ({t: this.timeOf(i * every) - this.clip.offset, d: this.length * .9, vel: 100})))); }
     /* Another drum with the same sound and the same steps in every block, on a note of its own. */
     twin(p) {
       const s = this.source;
@@ -170,7 +203,7 @@
         s.setPads([...s.pads.filter(x => x !== q).flatMap(x => x === p ? [p, q] : [x])]); // right below
       });
     }
-    wipe() { this.on.edit(() => { this.clip.notes = []; }); this.on.say(`Cleared ${this.clip.name}. Undo brings it back.`); }
+    wipe() { this.edit(() => { this.clip.notes = []; }); this.on.say(`Cleared the pattern. Undo brings it back.`); }
     async chooseKit(name) {
       const s = this.source, c = this.channel, mine = DAW.kits.find(name), {pool} = this.project;
       const pads = mine && await DAW.kits.open(name); // its sound files first
@@ -192,41 +225,30 @@
       this.page = clamp(this.page, 0, pages.length - 1);
       return {from: pages[this.page], to: pages[this.page + 1] ?? count, bars, pages};
     }
+    /* Draws the steps. `heads` makes the row of a drum beside its steps, see play-drums.js. */
     draw() {
-      const s = this.source, {clip} = this, {from, to, bars, pages} = this.shown = this.mixing ? {from: 0, to: 0, bars: [], pages: []} : this.view, own = s.constructor.kits, mine = DAW.kits.names.filter(k => !own.includes(k)), some = (label, names) => names.length ? [h('optgroup', {label}, names.map(k => h('option', {value: k}, k)))] : [];
-      this.name.textContent = clip ? clip.name : 'No pattern here yet';
-      this.kit.replaceChildren(...own.includes(s.preset) || mine.includes(s.preset) ? [] : [h('option', {value: s.preset}, s.preset || 'Not saved')], ...some('Built in', own), ...some('Yours', mine));
-      this.forget.hidden = !mine.includes(s.preset); this.forget.setAttribute('aria-label', `Delete the kit ${s.preset}`);
-      this.kit.value = s.preset; this.steps.value = this.grid;
+      if (!this.channel || !this.heads) return;
+      const s = this.source, {clip} = this, {from, to, bars, pages} = this.shown = this.view, {meter} = this.project;
+      this.steps.value = this.grid;
       this.swing.value = s.get('swing'); this.swung.textContent = `${Math.round(s.get('swing') * 100)}%`;
       this.swing.disabled = !clip;
-      for (const b of this.views) b.setAttribute('aria-pressed', b.mixing === this.mixing);
-      for (const el of [...this.timing, this.name, this.make]) el.hidden = this.mixing;
-      this.double.hidden = this.clear.hidden = !clip || this.mixing;
-      this.make.className = clip ? '' : 'main';
-      this.rows.setAttribute('aria-label', this.mixing ? 'Drum mixer' : 'Drum steps');
-      this.add.disabled = s.pads.length >= s.constructor.MOST;
-      const bar = i => bars.findLastIndex(b => b <= i) + 1;
-      this.pages.replaceChildren(...pages.length < 2 ? [] : pages.map((p, i) => { const a = bar(p), b = bar((pages[i + 1] ?? this.count) - 1); return h('button', {type: 'button', 'aria-pressed': i === this.page, 'aria-label': a === b ? `Bar ${a}` : `Bars ${a} to ${b}`, onclick: () => { this.page = i; this.held = performance.now(); this.draw(); }}, a === b ? `${a}` : `${a}–${b}`); }));
+      const bar = i => bars.findLastIndex(b => b <= i), first = clip ? meter.where(clip.start + 1e-4).bar + 1 : 1;
+      this.pages.replaceChildren(...pages.length < 2 ? [] : pages.map((p, i) => { const a = first + bar(p), b = first + bar((pages[i + 1] ?? this.count) - 1); return h('button', {type: 'button', 'aria-pressed': i === this.page, 'aria-label': a === b ? `Bar ${a}` : `Bars ${a} to ${b}`, onclick: () => { this.page = i; this.held = performance.now(); this.draw(); }}, a === b ? `${a}` : `${a}–${b}`); }));
       const hits = new Map();
-      if (clip && !this.mixing) for (const g of this.strikes()) { const key = g[0].note + ' ' + this.stepOf(g[0]); hits.set(key, [...hits.get(key) ?? [], ...g.map(n => n.vel)]); }
-      const sent = this.mixing ? this.project.buses.filter(b => s.pads.some(p => p.sends.some(d => d.to === b.id))) : []; // a column for each bus that any drum sends to
-      const shape = JSON.stringify([this.channel.id, s.pads.map(p => p.id), from, to, this.grid, bars, this.mixing && [s.pads.map(p => [p.out, p.sends.map(d => [d.to, d.pre])]), this.project.buses.map(b => [b.id, b.name, b.fx])]]);
+      if (clip) for (const g of this.strikes()) { const key = g[0].note + ' ' + this.stepOf(g[0]); hits.set(key, [...hits.get(key) ?? [], ...g.map(n => n.vel)]); }
+      const marks = JSON.stringify([from, to, this.grid, bars, first]);
+      if (marks !== this.marks) { // the bars and the beats above the steps
+        this.marks = marks;
+        const list = [];
+        for (let i = from; i < to; i++) { const b = bar(i), x = (i - bars[b]) / this.grid; if (x === Math.floor(x)) { const el = h('span', {className: x ? '' : 'whole'}, x ? `${x + 1}` : `Bar ${first + b}`); el.style.left = (i - from) / (to - from) * 100 + '%'; list.push(el); } }
+        this.bars.replaceChildren(...list);
+      }
+      const shape = JSON.stringify([this.channel.id, s.pads.map(p => p.id), from, to, this.grid, bars]);
       if (shape !== this.shape) {
         this.shape = shape;
         this.cells = new Map();
-        this.heads = []; this.faders = [];
+        const heads = this.heads();
         this.rows.replaceChildren(...s.pads.map((p, r) => {
-          const flag = (key, text, label) => h('button', {type: 'button', className: 'flag', 'aria-label': label, onclick: () => { const p = this.source.pads[r]; p[key] = !p[key]; this.draw(); this.on.save(); }}, text);
-          const who = h('button', {type: 'button', className: 'who-pad'}), mute = flag('mute', 'M', 'Mute'), solo = flag('solo', 'S', 'Solo');
-          who.addEventListener('pointerdown', e => { if (!e.button) this.pick(r, true); });
-          who.addEventListener('click', e => { if (!e.detail) this.pick(r, true); });
-          who.addEventListener('contextmenu', e => {
-            e.stopPropagation(); this.pick(r);
-            this.menu(e, this.source.pads[r], mute, solo);
-          });
-          this.heads.push({who, mute, solo});
-          if (this.mixing) return h('div', {className: 'pad', role: 'row', 'data-row': r}, who, mute, solo, this.desk(p, sent));
           const line = h('div', {className: 'line'}), cells = [];
           for (let i = from; i < to; i++) {
             const c = h('button', {type: 'button', className: `cell${Math.floor(i / this.grid) % 2 ? ' odd' : ''}${i > from && bars.includes(i) ? ' bar' : ''}`, tabIndex: r || i > from ? -1 : 0, 'data-row': r, 'data-step': i});
@@ -234,31 +256,30 @@
           }
           line.append(...cells);
           line.style.setProperty('--n', to - from || 1);
-          return h('div', {className: 'pad', role: 'row', 'data-row': r}, who, mute, solo, line);
+          return h('div', {className: 'pad', role: 'row', 'data-row': r}, heads[r], line);
         }));
       }
-      for (const k of this.faders) k.sync();
       s.pads.forEach((p, r) => {
-        const head = this.heads[r], on = p === s.current;
-        head.who.textContent = p.name; head.who.setAttribute('aria-pressed', on);
-        head.mute.setAttribute('aria-pressed', p.mute); head.solo.setAttribute('aria-pressed', p.solo);
-        this.rows.children[r].classList.toggle('quiet', !s.open(p));
-        head.who.classList.toggle('away', !!p.out);
+        const el = this.rows.children[r];
+        el.style.setProperty('--hit', DAW.paint(s.strip(p)));
+        el.classList.toggle('quiet', !s.open(p)); el.classList.toggle('now', p === s.current);
         for (let i = from; i < to; i++) this.mark(r, i, hits.get(p.note + ' ' + i));
       });
     }
-    menu(e, p, mute, solo) {
-      const {on, clip} = this, own = this.hits(p).length > 0, only = this.source.pads.length < 2, {buses} = this.project;
-      DAW.menu(e, [{text: 'Mute', on: p.mute, run: () => mute.click()}, {text: 'Solo', on: p.solo, run: () => solo.click()}, '-',
+    /* What can be done to a drum. `rename`, `colors` and `open(view)` come from where it was asked for. */
+    menu(e, p, {rename, colors, open}) {
+      const {on, clip} = this, own = this.hits(p).length > 0, only = this.source.pads.length < 2, {buses} = this.project, d = this.source.strip(p), cold = !!this.channel.frozen, put = change => () => { d.setStrip(change); on.look(); };
+      DAW.menu(e, [rename && {text: 'Rename', run: rename}, colors, '-', {text: 'Mute', on: p.mute, run: put({mute: !p.mute})}, {text: 'Solo', on: p.solo, run: put({solo: !p.solo})}, '-',
+        {text: 'Show sound', run: () => open('sound')}, {text: 'Show piano roll', run: () => open('notes')}, {text: 'Show effects', run: () => open('effects')}, '-',
         {text: 'New bus for this drum', run: () => on.bus(p)}, p.out && {text: `Play in ${this.channel.name} again`, run: () => this.route(p, '')},
         ...buses.filter(b => b.fx && b.id !== p.out).map(b => { const sends = p.sends.some(d => d.to === b.id); return {text: `Send to ${b.name}`, on: sends, run: () => sends ? on.unsend(p, b) : on.send(p, b.id)}; }), '-',
-        {text: 'Split out as a MIDI track', off: only, run: () => on.split(p, false)}, {text: 'Split out as an audio track', off: only, run: () => on.split(p, true)}, '-',
+        {text: 'Split out as a MIDI track', off: only || cold, run: () => on.split(p, false)}, {text: 'Split out as an audio track', off: only || cold, run: () => on.split(p, true)}, '-',
         {text: 'Copy its steps', off: !own, run: () => { copied = this.lift(p); on.say(`Copied the steps of ${p.name}. Paste them on any drum.`); }},
-        {text: 'Paste steps', off: !copied || !clip, run: () => on.edit(() => this.lay(p, copied))},
-        {text: 'Shift steps left', off: !own, run: () => this.shift(p, -1)}, {text: 'Shift steps right', off: !own, run: () => this.shift(p, 1)},
-        ...[1, 2, 4].map(n => ({text: `Fill ${n === 1 ? 'every step' : `every ${n} steps`}`, off: !clip, run: () => this.fill(p, n)})),
-        {text: 'Clear its steps', off: !own, run: () => on.edit(() => this.lay(p, []))}, '-',
-        {text: 'Duplicate the drum', off: this.source.pads.length >= this.source.constructor.MOST, run: () => this.twin(p)}, {text: 'Delete the drum…', run: () => this.remove(p)}], p.name);
+        {text: 'Paste steps', off: !copied || !clip || cold, run: () => this.edit(() => this.lay(p, copied))},
+        {text: 'Shift steps left', off: !own || cold, run: () => this.shift(p, -1)}, {text: 'Shift steps right', off: !own || cold, run: () => this.shift(p, 1)},
+        ...[1, 2, 4].map(n => ({text: `Fill ${n === 1 ? 'every step' : `every ${n} steps`}`, off: !clip || cold, run: () => this.fill(p, n)})),
+        {text: 'Clear its steps', off: !own || cold, run: () => this.edit(() => this.lay(p, []))}, '-',
+        {text: 'Duplicate the drum', off: cold || this.source.pads.length >= this.source.constructor.MOST, run: () => this.twin(p)}, {text: 'Delete the drum…', off: only || cold, run: () => this.remove(p)}].filter(Boolean), p.name);
     }
 
     // ---------- where drums play
@@ -283,20 +304,6 @@
       const level = () => p.sends.find(x => x.to === bus.id) ?? d;
       return DAW.Mixer.tap({group: p.name, bus, pre: d.pre, get: () => level().level, set: v => { const x = level(), was = x.level; x.level = v; s.applyPad(p); on.save(); DAW.turned(s, [[`${p.id}.send.${bus.id}`, was]]); }, open: on.show, menu, drop: () => on.unsend(p, bus)});
     }
-    /* A small knob with its value beside it. */
-    small(p, def) {
-      const s = this.source, get = () => p[def.id], set = v => { const was = p[def.id]; p[def.id] = v; s.applyPad(p); read.sync(); this.on.save(); DAW.turned(s, [[`${p.id}.${def.id}`, was]]); if (p === s.current) this.follow(); };
-      const read = DAW.readout({...def, unit: def.id === 'volume' ? 'level' : def.unit}, get, v => { set(v); knob.sync(); }), knob = DAW.knob({...def, group: p.name}, get, set);
-      this.faders.push(knob, read);
-      return h('div', {className: 'tap value'}, knob, read);
-    }
-    /* A drum's row in the mixer. `buses` has a column each. */
-    desk(p, buses) {
-      const {out, taps, add} = this.ways(p), el = h('div', {className: 'desk-row'}, this.small(p, VOLUME), this.small(p, KNOBS[1]), out,
-        buses.map(b => { const t = taps.find(t => t.to === b.id); if (t) { this.faders.push(t.knob); return t.el; } return h('button', {type: 'button', className: 'none', disabled: p.out === b.id, 'aria-label': `Send ${p.name} to ${b.name}`, onclick: () => this.on.send(p, b.id)}, DAW.icon('add'), b.name); }), add);
-      if (buses.length) el.style.setProperty('--sent', `repeat(${buses.length}, minmax(44px, 120px))`);
-      return el;
-    }
     /* Shows the velocities of a step: none, one, or those of a roll, which stand beside each other. */
     mark(r, i, vels = []) {
       const c = this.cells.get(r + ' ' + i), text = vels.join(' ');
@@ -311,21 +318,20 @@
     /* Shows a step as it is now. */
     remark(r, i) { this.mark(r, i, this.at(this.source.pads[r], i).map(n => n.vel)); }
     stepMenu(e, r, i) {
-      const p = this.source.pads[r], had = this.at(p, i), vel = Math.max(0, ...had.map(n => n.vel)) || 100, n = had.length, busy = this.on.busy();
-      const set = (count, shape) => () => { this.on.edit(() => this.roll(p, i, i, count, shape, vel)); this.sample(p, i); };
+      const p = this.source.pads[r], had = this.at(p, i), vel = Math.max(0, ...had.map(n => n.vel)) || 100, n = had.length, busy = !!this.channel.frozen;
+      const set = (count, shape) => () => { this.edit(() => this.roll(p, i, i, count, shape, vel)); this.sample(p, i); };
       this.pick(r);
       DAW.menu(e, [{text: 'One hit', letter: '1', on: n === 1, off: busy, run: set(1)}, ...ROLLS.map(k => ({text: `Roll of ${k}`, letter: String(k), on: n === k, off: busy, run: set(k)})), '-',
         ...SHAPES.map(([v, t]) => ({text: v === 'even' ? 'Evenly loud' : `Getting ${t.toLowerCase()}`, off: n < 2 || busy, run: set(n, v)})), '-',
-        {text: 'Clear the step', off: !n || busy, run: () => this.on.edit(() => this.put(p, i, false))}], `${p.name}, step ${i + 1}`);
+        {text: 'Clear the step', off: !n || busy, run: () => this.edit(() => this.put(p, i, false))}], `${p.name}, step ${i + 1}`);
     }
     /* Plays what is on a step, unless the song plays. */
     sample(p, i) { if (this.transport.playing) return; const g = this.at(p, i), run = [...g]; for (const n of run) setTimeout(() => this.on.hit(p.note, n.vel), (n.t - g[0].t) * 1000); }
     pick(r, play) {
-      const s = this.source, p = s.pads[r];
-      const moved = s.current !== p;
-      s.now = p.id;
+      const p = this.source.pads[r];
+      if (!p) return;
+      this.on.select(this.source.strip(p));
       if (play) this.on.hit(p.note);
-      if (moved) { this.draw(); this.drawSide(); this.on.library(); this.on.save(); }
     }
 
     // ---------- the pointer: a click turns a step on or off, sideways paints the same on others, up and down sets how hard it hits
@@ -338,7 +344,8 @@
       // a press on what it would make takes that away again
       const wipe = had.length > 0 && (!brush || had.length === brush);
       this.drag = {r, i, p, y: e.clientY, x: e.clientX, wipe, brush, vel: Math.max(0, ...had.map(n => n.vel)) || 100, mode: '', seen: new Set([i])};
-      if (this.source.current !== p) this.pick(r);
+      this.pick(r);
+      this.drag.twins = this.alone ? [] : this.twins;
       this.project.mark();
       if (wipe) return;
       if (brush) this.roll(p, i, i, brush, this.swell, this.drag.vel); else this.put(p, i, true);
@@ -373,15 +380,16 @@
       if (!d) return;
       this.drag = null;
       if (!d.mode && d.wipe) { this.put(d.p, d.i, false); this.remark(d.r, d.i); }
+      this.spread(d.twins);
       this.on.changed();
     }
-    focus(r, i) { this.cells.get(r + ' ' + i)?.focus(); }
+    focus(r, i) { const c = this.cells.get(r + ' ' + i); if (c) { this.pick(r); this.cells.get(r + ' ' + i).focus(); } }
     arrows(e) {
       const c = e.target.closest('.cell'), many = !e.metaKey && !e.ctrlKey && !e.altKey && [1, ...ROLLS].find(n => String(n) === e.key);
       if (c && many && !this.on.busy()) { // a number makes a roll of so many
         const p = this.source.pads[c.dataset.row], i = +c.dataset.step;
         e.preventDefault(); e.stopPropagation();
-        this.on.edit(() => this.roll(p, i, i, many, this.swell, Math.max(0, ...this.at(p, i).map(n => n.vel)) || 100));
+        this.edit(() => this.roll(p, i, i, many, this.swell, Math.max(0, ...this.at(p, i).map(n => n.vel)) || 100));
         this.sample(p, i); this.focus(c.dataset.row, i);
         return;
       }
@@ -397,9 +405,10 @@
       if (!on || !this.shown) return;
       if (!this.drag && (t < this.shown.from || t >= this.shown.to) && performance.now() - (this.held ?? -1e4) > 4000) { const {pages} = this.shown; this.page = Math.max(0, pages.findLastIndex(p => p <= t)); this.draw(); }
       const line = this.rows.querySelector('.line');
+      if (!line) return;
       if (t < this.shown.from || t >= this.shown.to || !line) return;
       this.needle.hidden = false;
-      this.needle.style.transform = `translateX(${line.offsetLeft + (t - this.shown.from) / (this.shown.to - this.shown.from) * line.offsetWidth}px)`;
+      this.needle.style.transform = `translateX(${line.offsetLeft + line.parentNode.offsetLeft + (t - this.shown.from) / (this.shown.to - this.shown.from) * line.offsetWidth}px)`;
     }
 
     // ---------- the chosen drum
@@ -419,53 +428,83 @@
       this.on.edit(() => { for (const k of c.clips) if (k.kind === 'notes') k.notes = k.notes.filter(n => n.note !== p.note); s.setPads(s.pads.filter(x => x !== p)); });
     }
     /* The knobs follow what automation does. */
-    follow() { for (const k of [...this.moving ?? [], ...this.faders]) k.sync(); }
+    follow() { for (const k of this.moving ?? []) k.sync(); }
+    /* The kit of the group: [the list of kits, Save, and an X for one of your own]. */
+    kits() {
+      const s = this.source, own = s.constructor.kits, mine = DAW.kits.names.filter(k => !own.includes(k)), some = (label, names) => names.length ? [h('optgroup', {label}, names.map(k => h('option', {value: k}, k)))] : [];
+      const kit = h('select', {'aria-label': 'Kit', onchange: () => { const k = kit.value; kit.blur(); this.chooseKit(k); }}, own.includes(s.preset) || mine.includes(s.preset) ? [] : [h('option', {value: s.preset}, s.preset || 'Not saved')], ...some('Built in', own), ...some('Yours', mine));
+      kit.value = s.preset;
+      return [kit, h('button', {type: 'button', 'aria-label': 'Save this kit', onclick: () => this.on.keep()}, 'Save…'), mine.includes(s.preset) ? h('button', {type: 'button', className: 'forget', 'aria-label': `Delete the kit ${s.preset}`, onclick: () => this.on.forget(s.preset)}, DAW.icon('close')) : null];
+    }
+    addDrum() {
+      const s = this.source;
+      if (this.on.busy()) return;
+      if (s.pads.length >= s.constructor.MOST) { this.on.say('A group of drums has up to 16.'); return; }
+      let p;
+      this.on.edit(() => { p = s.addPad(); });
+      this.on.select(s.strip(p));
+    }
     drawSide() {
-      const s = this.source, p = s.current, synth = p.kind === 'synth', knobs = [];
+      const s = this.source, scroll = this.panel.scrollTop, id = this.drum?.id ?? this.channel.id, group = (name, ...kids) => h('section', {className: 'group', role: 'group', 'aria-label': name}, h('div', {className: 'top'}, h('h3', {}, name)), ...kids);
+      this.panel.replaceChildren(...this.drum ? this.oneDrum(this.drum.pad, group) : this.allDrums(group));
+      this.panel.scrollTop = this.panel.dataset.id === id ? scroll : 0;
+      this.panel.dataset.id = id;
+    }
+    /* The whole group: its kit, and its drums to choose from. */
+    allDrums(group) {
+      const s = this.source, {on} = this, C = s.constructor, knob = DAW.knob({...C.schema.find(p => p.id === 'level'), group: 'Drums'}, () => s.get('level'), v => { s.set('level', v); on.save(); });
+      this.moving = [knob];
+      const chips = s.pads.map(p => { const d = s.strip(p), b = h('button', {type: 'button', onclick: () => { on.select(d); on.hit(p.note); }}, h('i'), p.name); b.firstChild.style.background = DAW.paint(d); return b; });
+      return [group('Kit', h('div', {className: 'row'}, this.kits()), h('div', {className: 'row'}, h('button', {type: 'button', className: 'main', onclick: () => DAW.Play.open('drums', this.clip ?? undefined)}, 'Open in Play'))),
+        group('All drums', h('div', {className: 'knobs'}, knob)), Object.assign(group(`${s.pads.length} drums`, h('div', {className: 'drum-chips'}, chips, h('button', {type: 'button', className: 'plus', onclick: () => this.addDrum()}, DAW.icon('add'), 'Add a drum'))), {className: 'group many'})];
+    }
+    /* One drum: what it plays, its knobs, its effects, and where it goes. */
+    oneDrum(p, group) {
+      const s = this.source, {on} = this, d = s.strip(p), synth = p.kind === 'synth', knobs = [];
       const set = (to, key, after) => v => { // the start and the end of a file push each other
         const was = {...to}, part = to === p ? '' : to === p.synth ? 'synth.' : 'file.';
-        to[key] = v; after?.(v); s.apply(); this.on.save(); for (const k of this.faders) k.sync();
+        to[key] = v; after?.(v); s.apply(); on.look(); on.save();
         DAW.turned(s, Object.keys(was).filter(k => typeof was[k] !== 'object' && was[k] !== to[k]).map(k => [`${p.id}.${part}${k}`, was[k]]));
       };
       const knob = (def, to) => { const k = DAW.knob(def, () => to[def.id], set(to, def.id, def.id === 'start' ? v => { p.file.end = Math.max(p.file.end, Math.min(1, v + .001)); } : def.id === 'end' ? v => { p.file.start = Math.min(p.file.start, Math.max(0, v - .001)); } : null)); knobs.push(k); return k; };
-      const name = h('input', {value: p.name, maxLength: 40, spellcheck: false, 'aria-label': 'Drum name', onchange: () => { this.on.edit(() => { p.name = name.value.trim() || p.name; }); }});
-      name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
-      const kind = DAW.choice({id: 'kind', label: 'Sound', group: 'Sound', options: [['bank', 'General MIDI'], ['synth', 'Synth'], ['file', 'Sound file']]}, () => p.kind, v => { if (v !== p.kind) this.on.edit(() => { p.kind = v; if (s.plain(p)) p.name = DAW.stem(s.library(this.project.pool).find(x => x.name === s.chosen)?.name ?? '') || p.name; s.apply(); }); });
-      const group = h('select', {'aria-label': 'Cut-off group', onchange: () => { const v = +group.value; group.blur(); this.on.edit(() => { p.group = v; }); }}, [[0, 'None'], [1, 'Group 1'], [2, 'Group 2'], [3, 'Group 3']].map(([v, t]) => h('option', {value: v}, t)));
-      group.value = p.group;
+      const kind = DAW.choice({id: 'kind', label: 'Sound', group: 'Sound', options: [['bank', 'General MIDI'], ['synth', 'Synth'], ['file', 'Sound file']]}, () => p.kind, v => { if (v !== p.kind) on.edit(() => { p.kind = v; if (s.plain(p)) p.name = DAW.stem(s.library(this.project.pool).find(x => x.name === s.chosen)?.name ?? '') || p.name; s.apply(); }); });
+      const sounds = s.library(this.project.pool), cats = new Map(), chosen = sounds.findIndex(x => x.name === s.chosen);
+      sounds.forEach((x, i) => { if (!cats.has(x.cat)) cats.set(x.cat, []); cats.get(x.cat).push(h('option', {value: i}, x.name)); });
+      const sound = h('select', {'aria-label': 'Sound', onchange: () => { const x = sounds[sound.value]; sound.blur(); on.edit(() => s.loadPreset(x)); on.hit(p.note); }}, chosen < 0 ? h('option', {value: -1}, s.chosen || (sounds.length ? 'Choose one' : 'No files yet')) : null, [...cats].map(([label, list]) => h('optgroup', {label}, list)));
+      sound.value = chosen;
+      const cut = h('select', {'aria-label': 'Cut-off group', onchange: () => { const v = +cut.value; cut.blur(); on.edit(() => { p.group = v; }); }}, [[0, 'None'], [1, 'Group 1'], [2, 'Group 2'], [3, 'Group 3']].map(([v, t]) => h('option', {value: v}, t)));
+      cut.value = p.group;
       const taken = new Set(s.pads.filter(x => x !== p).map(x => x.note));
-      const note = h('select', {'aria-label': 'MIDI note', onchange: () => { const v = +note.value, was = p.note; note.blur(); this.on.edit(() => { for (const k of this.channel.clips) for (const n of k.notes ?? []) if (n.note === was) n.note = v; p.note = v; }); }},
+      const note = h('select', {'aria-label': 'MIDI note', onchange: () => { const v = +note.value, was = p.note; note.blur(); on.edit(() => { for (const k of this.channel.clips) for (const n of k.notes ?? []) if (n.note === was) n.note = v; p.note = v; }); }},
         Array.from({length: 128}, (_, n) => h('option', {value: n, disabled: taken.has(n)}, DAW.noteName(n))));
       note.value = p.note;
       const ways = this.ways(p);
       const pick = h('input', {type: 'file', id: 'drum-file', className: 'file', accept: '.mp3,.wav,audio/*', onchange: e => { const f = e.target.files[0]; e.target.value = ''; if (f) this.loadFile(p, f); }});
       const lost = p.file.fileId && this.project.pool.get(p.file.fileId)?.missing;
-      const file = p.kind === 'file' && h('div', {className: 'row'}, h('label', {className: 'button' + (p.file.fileId ? '' : ' main'), htmlFor: 'drum-file'}, p.file.fileId ? 'Change the file' : 'Choose a sound file'), pick, h('span', {className: 'which'}, lost ? `${p.file.name} is missing.` : p.file.name || 'or drop one here'));
-      const parts = [h('div', {className: 'row'}, name, h('button', {type: 'button', className: 'drop', 'aria-label': `Delete ${p.name}`, onclick: () => this.remove(p)}, DAW.icon('trash'))), kind, file || null,
-        h('div', {className: 'knobs'}, KNOBS.map(d => knob(d, p)), synth ? DROP.map(d => knob(d, p.synth)) : p.kind === 'file' ? SPAN.map(d => knob(d, p.file)) : null),
-        h('div', {className: 'row small'}, h('label', {}, 'Cuts off', group), h('label', {}, 'MIDI note', note)),
-        h('div', {className: 'row small'}, h('label', {}, 'Plays into', ways.out), ways.add), ways.taps.length ? h('div', {className: 'row taps'}, ways.taps.map(t => t.el)) : null,
-        h('div', {className: 'row small'}, 'Split out as', ...[['MIDI track', false], ['Audio track', true]].map(([text, audio]) => h('button', {type: 'button', disabled: s.pads.length < 2, onclick: () => this.on.split(p, audio)}, text)))];
-      if (p.kind === 'bank' && !DAW.midiBank.current) parts.push(this.on.bank());
+      const file = p.kind === 'file' && h('div', {className: 'row'}, h('label', {className: 'button' + (p.file.fileId ? '' : ' main'), htmlFor: 'drum-file'}, p.file.fileId ? 'Change the file' : 'Choose a sound file'), pick, h('span', {className: 'which'}, lost ? `${p.file.name} is missing.` : p.file.fileId ? '' : 'or drop one here'));
+      const add = h('select', {className: 'add', 'aria-label': `Add an effect to ${p.name}`, onchange: () => { let e; const {value} = add; add.blur(); on.edit(() => { e = d.addEffect(value); }); on.fx(d, e); }}, h('option', {value: ''}, '+ Effect'), Object.values(DAW.effects).map(E => h('option', {value: E.type}, E.label)));
+      const line = (text, ...els) => h('div', {className: 'pair'}, h('span', {}, text), ...els);
+      const parts = [Object.assign(group(p.name, kind, line('Sound', sound), file || null, line('Cuts off', cut), line('MIDI note', note)), {className: 'group what'}),
+        group('This drum', h('div', {className: 'knobs'}, KNOBS.map(x => knob(x, p)), synth ? DROP.map(x => knob(x, p.synth)) : p.kind === 'file' ? SPAN.map(x => knob(x, p.file)) : null)),
+        Object.assign(group('Effects on this drum only', h('div', {className: 'drum-chips'}, d.effects.map(e => { const b = h('button', {type: 'button', 'aria-label': `Open ${e.constructor.label}`, onclick: () => on.fx(d, e)}, e.constructor.label); b.classList.toggle('off', !e.on); return b; }), add), h('p', {}, `All drums together have effects too, on ${this.channel.name}.`)), {className: 'group fx-list'}),
+        Object.assign(group('Where it goes', line('Plays into', ways.out), h('div', {className: 'taps'}, ways.taps.map(t => t.el), ways.add)), {className: 'group goes'})];
+      let all = [];
       if (synth) {
-        const groups = new Map(), all = [], when = [], sync = () => { for (const c of all) c.sync(); for (const [el, test] of when) el.hidden = !test(p.synth.params); };
-        for (const d of DAW.types.synth.schema) {
-          if (d.group === 'Playing' && d.id !== 'level' || d.late) continue; // no cables or second LFO in a drum
-          const el = (d.options ? DAW.choice : DAW.knob)(d, () => p.synth.params[d.id], v => { const was = p.synth.params[d.id]; p.synth.params[d.id] = v; s.apply(); sync(); this.on.save(); if (was !== v) DAW.turned(s, [[`${p.id}.synth.${d.id}`, was]]); });
-          all.push(el); if (d.when) when.push([el, d.when]);
-          const group = {'Envelope 2': 'Filter envelope', 'LFO 1': 'LFO'}[d.group] ?? d.group;
-          if (!groups.has(group)) groups.set(group, []);
-          groups.get(group).push(el);
+        const groups = new Map(), when = [], sync = () => { for (const c of all) c.sync(); for (const [el, test] of when) el.hidden = !test(p.synth.params); };
+        for (const x of DAW.types.synth.schema) {
+          if (x.group === 'Playing' && x.id !== 'level' || x.late) continue; // no cables or second LFO in a drum
+          const el = (x.options ? DAW.choice : DAW.knob)(x, () => p.synth.params[x.id], v => { const was = p.synth.params[x.id]; p.synth.params[x.id] = v; s.apply(); sync(); on.save(); if (was !== v) DAW.turned(s, [[`${p.id}.synth.${x.id}`, was]]); });
+          all.push(el); if (x.when) when.push([el, x.when]);
+          const name = {'Envelope 2': 'Filter envelope', 'LFO 1': 'LFO', Playing: 'Loudness'}[x.group] ?? x.group;
+          if (!groups.has(name)) groups.set(name, []);
+          groups.get(name).push(el);
         }
         parts.push(...[...groups].map(([title, els]) => h('section', {className: 'group', role: 'group', 'aria-label': title}, h('div', {className: 'top'}, h('h3', {}, title), els.filter(e => e.classList.contains('choice'))), h('div', {className: 'knobs'}, els.filter(e => e.classList.contains('knob'))))));
         sync();
-        this.sounds = all;
       }
-      this.moving = [...knobs, ...ways.taps.map(t => t.knob), ...synth ? this.sounds : []];
-      const scroll = this.side.dataset.id === p.id ? this.side.scrollTop : 0;
-      this.side.dataset.id = p.id;
-      this.side.replaceChildren(...parts.filter(Boolean));
-      this.side.scrollTop = scroll;
+      if (p.kind === 'bank' && !DAW.midiBank.current) parts.push(on.bank());
+      this.moving = [...knobs, ...ways.taps.map(t => t.knob), ...all];
+      return parts;
     }
   };
 }

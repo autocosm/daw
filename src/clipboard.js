@@ -31,6 +31,7 @@
       c.clips = x.clips.map(anew);
       c.frozen = x.frozen?.map(anew) ?? null;
       c.setStrip(x.strip);
+      c.unfolded = !!x.unfolded;
       this.engine.send([c], x.to); // stays with the master if that bus is gone
       c.setSends((x.sends ?? []).filter(d => this.engine.bus(d.to)));
       c.setLanes(DAW.Lanes.clean(c, (x.lanes ?? []).map(l => { const [kind, id, ...rest] = l.id.split('.'); return kind === 'fx' ? {...l, id: [kind, now.get(id), ...rest].join('.')} : l; })));

@@ -42,7 +42,9 @@
     get found() { return this.id ? this.project.find(this.id) : null; }
     get clip() { return this.found?.clip; }
     /* Shows a block, or with null says there is none on `channel`. */
-    show(clip, channel) {
+    show(clip, channel, drum = null) {
+      const turned = drum !== this.drum;
+      this.drum = drum; // a single drum: only its notes are in full color, and new ones are its own
       const fresh = clip && clip.id !== this.id;
       this.id = clip?.id ?? null;
       this.bar.hidden = this.scroller.hidden = !clip;
@@ -54,9 +56,9 @@
         return;
       }
       this.el.dataset.type = channel.type;
-      DAW.tint(this.el, channel);
+      DAW.tint(this.el, drum ?? channel);
       this.sync();
-      if (fresh) { this.picked.clear(); this.fit(); this.sync(); }
+      if (fresh || turned && drum) { this.picked.clear(); this.fit(); this.sync(); }
     }
     sync() {
       const {clip, channel} = this.found ?? {};
@@ -64,7 +66,7 @@
       const notes = new Set(clip.notes), parts = channel.type === 'midi' && channel.source.parts.length > 1 ? channel.source.parts : null;
       for (const n of this.picked) if (!notes.has(n)) this.picked.delete(n);
       this.title.textContent = clip.name;
-      this.track.textContent = channel.name;
+      this.track.textContent = this.drum ? `${channel.name}: ${this.drum.name}` : channel.name;
       this.partBox.hidden = !parts;
       if (parts) {
         const used = new Set([...this.picked].map(n => channel.source.part(n).id));
@@ -89,7 +91,7 @@
       this.dirty = true;
     }
     fit() {
-      const {clip} = this, seen = this.visible.map(n => n.note), mid = seen.length ? (Math.min(...seen) + Math.max(...seen)) / 2 : 60;
+      const {clip} = this, seen = this.visible.map(n => n.note), mid = this.drum ? this.drum.pad.note : seen.length ? (Math.min(...seen) + Math.max(...seen)) / 2 : 60;
       this.pps = clamp((this.view - 24) / clip.length, 4, 1200);
       this.layout();
       this.scroller.scrollLeft = 0;
@@ -259,7 +261,7 @@
         const p = this.at(e), k = this.clip;
         if (!k || p.x < KEYS || p.y < TOP || this.hit(p) || p.t >= k.offset + k.length) return;
         const {channel} = this.found, t = Math.max(k.offset, this.snap(p.t, e, Math.floor));
-        const n = {t, d: Math.min(this.length ?? project.beat, k.offset + k.length - t), note: p.note, vel: this.velocity, ...channel.source.stamp?.()};
+        const n = {t, d: Math.min(this.length ?? project.beat, k.offset + k.length - t), note: this.drum?.pad.note ?? p.note, vel: this.velocity, ...channel.source.stamp?.()};
         project.edit(() => k.notes.push(n));
         this.pick([n]);
         this.sound(n.note, n.vel, this.how(n));
@@ -311,7 +313,7 @@
       if (c.width !== Math.round(W * r) || c.height !== Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r); c.style.width = W + 'px'; c.style.height = H + 'px'; }
       const g = c.getContext('2d'), end = this.x(k.offset + k.length), {meter} = this.project, css = getComputedStyle(this.scroller);
       g.setTransform(r, 0, 0, r, 0, 0);
-      const paint = DAW.paint(channel);
+      const paint = DAW.paint(this.drum ?? channel), own = this.drum?.pad.note;
       g.fillStyle = paint; g.fillRect(0, 0, W, H);
       g.fillStyle = '#ffffff40'; g.fillRect(0, 0, W, H);
       const top = clamp(127 - Math.floor(s.scrollTop / key), 0, 127), low = clamp(127 - Math.ceil((s.scrollTop + H) / key), 0, 127);
@@ -334,11 +336,11 @@
         if (b.x > W || b.x + b.w < KEYS || b.y > H || b.y + b.h < TOP) continue;
         g.beginPath(); g.roundRect(b.x + .5, b.y + .5, Math.max(3, b.w - 1), b.h - 1, Math.min(3, b.h / 3));
         g.fillStyle = on ? '#fff' : ink;
-        g.globalAlpha = on ? 1 : .42 + .58 * n.vel / 127; // softer notes are paler
+        g.globalAlpha = on ? 1 : own !== undefined && n.note !== own ? .13 : .42 + .58 * n.vel / 127; // softer notes are paler
         g.fill();
         g.globalAlpha = 1;
         if (on) { g.strokeStyle = ink; g.lineWidth = 2; g.stroke(); }
-        if (key >= 11 && b.w > 26) { g.fillStyle = on ? ink : '#fff'; g.fillText(noteName(n.note), Math.max(b.x, KEYS) + 5, b.y + b.h / 2 + .5); }
+        if (key >= 11 && b.w > 26 && (own === undefined || n.note === own || on)) { g.fillStyle = on ? ink : '#fff'; g.fillText(noteName(n.note), Math.max(b.x, KEYS) + 5, b.y + b.h / 2 + .5); }
       }
       g.fillStyle = '#17161c59'; if (end < W) g.fillRect(end, TOP, W - end, H); // past the end of the block
       if (this.area) {

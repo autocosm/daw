@@ -686,7 +686,10 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
        both sides is put back into one before the pan, or the pan would treat it as stereo, which is louder. */
     join() {
       if (!this.fold) return;
-      const on = this.effects.length > 0, one = on && this.node.mono, wide = one && this.effects.some(e => e.widens);
+      const on = this.effects.length > 0;
+      if (!on && this.plain === this.node.mono) return; // nothing to do, and this is asked all the time
+      this.plain = on ? null : this.node.mono;
+      const one = on && this.node.mono, wide = one && this.effects.some(e => e.widens);
       this.fold.channelCount = one && !wide ? 1 : 2;
       this.fold.gain.value = wide ? Math.SQRT1_2 : 1;
       this.node.take(on ? this.fold : this.node.gate, one || !on && this.node.mono);
@@ -699,6 +702,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     get analyser() { if (!this.glass) { this.glass = this.ctx.createAnalyser(); this.glass.fftSize = 2048; this.output.connect(this.glass); } return this.glass; }
     get single() { return false; }
     get mode() { return 'mono'; }
+    level() { return this.strip.volume; } // it is never split into two sides
     get feeds() { return []; }
     get drums() { return []; }
     get routes() { return []; } set routes(v) {}
