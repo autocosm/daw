@@ -94,7 +94,7 @@ body{--loop:light-dark(#2f6fed,#8ab4ff);--bar:light-dark(#bfc1ca,#3d3f49);--beat
 .picked .strip::after{content:"";position:absolute;inset:0;border:3px solid var(--ink);pointer-events:none}
 .who{display:grid;gap:4px}
 .id{display:flex;gap:5px;align-items:center}
-.source{flex:0 0 101px;height:22px;padding:0 4px;border-color:var(--line);background:var(--paint);color:var(--on);font-size:12px;font-weight:600}
+.source{flex:0 0 107px;height:22px;padding:0 4px;border-color:var(--line);background:var(--paint);color:var(--on);font-size:12px;font-weight:600}
 .name{flex:1;height:24px;padding:0 5px;margin-left:-6px;border:1.5px solid transparent;border-radius:5px;background:none;font-weight:700;font-size:13.5px;text-overflow:ellipsis}
 .name:focus{border-color:var(--line)}.name:read-only,.tape:read-only{cursor:default}
 .keys{display:flex;align-items:center;gap:4px}
@@ -163,7 +163,7 @@ h3,legend{margin:0;padding:0;font-size:13px;font-weight:700}
 /* A sound's settings run left to right. --cell is the width of one knob and --dial its size: both grow
    with the panel, so that every group stays in view where there is room and the panel scrolls where not. */
 #editor{--between:18px;--cell:68px;--dial:clamp(34px,100cqh - 116px,54px);display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px var(--between)}
-body:is([data-type=synth],[data-type=additive]) #editor{--cell:max(44px,3.85cqw);--dial:clamp(34px,(100cqh - 158px)/2,min(56px,var(--cell) - 8px))}
+body:is([data-type=synth],[data-type=additive],[data-type=strings]) #editor{--cell:max(44px,3.85cqw);--dial:clamp(34px,(100cqh - 158px)/2,min(56px,var(--cell) - 8px))}
 .groups{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px var(--between)}
 [data-type=audio] .groups{flex:2 1 720px}[data-type=midi] #editor{--cell:62px}[data-type=midi] .groups{flex:0 1 480px}
 .group{flex:var(--n) 1 calc(var(--n)*var(--cell));min-width:min-content;max-width:calc(var(--n)*var(--cell)*1.4);border-top:2px solid var(--on);padding-top:3px}
@@ -172,7 +172,7 @@ body:is([data-type=synth],[data-type=additive]) #editor{--cell:max(44px,3.85cqw)
 .top .choice button{min-height:20px;padding:0 7px;font-size:12px}
 .icons svg{display:block;width:17px;height:12px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linejoin:round;stroke-linecap:round;overflow:visible}
 .top .icons button{padding:0 5px}
-body:is([data-type=synth],[data-type=additive]) .top .choice>span{display:none}
+body:is([data-type=synth],[data-type=additive],[data-type=strings]) .top .choice>span{display:none}
 .group .knobs{grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:0}
 .group .knob{font-size:11.5px;line-height:1.15;white-space:nowrap}
 .group .dial{width:var(--dial);height:var(--dial)}
@@ -343,7 +343,7 @@ dialog::backdrop{background:#0009}
 .close{align-self:start;width:18px;height:18px;min-height:0;padding:0;border:0;border-radius:5px;display:grid;place-items:center;color:var(--soft)}
 .close .icon{width:12px;height:12px;stroke-width:2.6}.close:hover{background:var(--ink);color:var(--case)}
 .slim .strip{grid-template-columns:18px minmax(0,1fr) 25px 25px 7px}.slim .close{align-self:center}
-.slim .who{display:flex;align-items:center;gap:6px}.slim .id{flex:1}.slim .source{flex:0 0 92px}
+.slim .who{display:flex;align-items:center;gap:6px}.slim .id{flex:1}.slim .source{flex:0 0 100px;padding:0 2px}
 .slim .strip>.knob{width:25px}.slim .knob>span,.slim .knob>output,.slim .knob>.typed{display:none}
 .slim .strip .dial{width:25px;height:25px;margin:0}
 .slim .node{width:9px;height:9px;margin:-4.5px 0 0 -4.5px;font-size:0}
@@ -472,9 +472,11 @@ main:has(>#library[hidden]){grid-template-columns:minmax(0,1fr)}
 .rack.empty{grid-template-columns:1fr}.rack.empty .offers button{padding:11px 13px}
 .rack:not(.empty) .offers{flex-direction:column;gap:5px;padding-top:26px}.rack:not(.empty) .offers button{flex:none;min-height:27px;padding:3px 10px}.rack:not(.empty) .offers button b{font-size:12.5px}
 @container (max-width:1020px){.group[aria-label="Waves and filter"]>.top>h3{display:none}.group[aria-label="Waves and filter"]>.top{justify-content:flex-start}}
-body:is([data-type=synth],[data-type=additive]) .top .icons button{padding:0 2px}body:is([data-type=synth],[data-type=additive]) .title h2{flex:none;max-width:300px}
+body:is([data-type=synth],[data-type=additive],[data-type=strings]) .top .icons button{padding:0 2px}body:is([data-type=synth],[data-type=additive],[data-type=strings]) .title h2{flex:none;max-width:300px}
 .group[aria-label="LFO 1"] .choice+.choice>span{display:inline!important;font-size:0}.group[aria-label="LFO 1"] .choice+.choice>span::after{content:"2";font-size:14px;font-weight:700}.group[aria-label="LFO 1"] .top{gap:5px}.group[aria-label="LFO 1"] .top .choice+.choice{gap:5px}
 .groups .group[aria-label=Playing]:has(.choice) h3{display:none}
+/* the instrument's own knobs beside the pictures of the String Model */
+.own-knobs .knobs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 0;--dial:clamp(34px,(100cqh - 150px)/2,52px)}.synth-view .group.own-knobs{min-width:132px}
 /* the advanced reverb's picture: which points are out, and the numbers of the picked one */
 .space-bar{position:absolute;left:8px;top:7px;display:flex;align-items:center;gap:12px;font-size:12px;color:#fff;cursor:default}
 .space-bar [role=group]{display:flex;border:1.5px solid #ffffff70;border-radius:7px;overflow:hidden;background:#1c1a26}

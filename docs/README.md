@@ -20,7 +20,7 @@ Start with the map of the code, for the [Chrome version](../src/README.md) or th
 | [Tracks and blocks](development/tracks-and-blocks.md) | Instruments on one track, colors, copying, block editing and tools |
 | [Buses and the Mixer](development/mixer-and-buses.md) | Routing, sends, effects buses, split stereo |
 | [Automation](development/automation.md) | Lanes, writing, pedal and wheels |
-| [Sound modules](development/sounds.md) | The drum machine, the two synths, the computer's own instruments |
+| [Sound modules](development/sounds.md) | The drum machine, the synths, the string model, the computer's own instruments |
 | [Effects](development/effects.md) | Adding an effect, reacting to other tracks, linear phase, each effect inside |
 | [The Field](development/the-field.md) | The picture of the mix |
 | [Freeze and heavy projects](development/performance.md) | What is put to sleep, and background recordings |
