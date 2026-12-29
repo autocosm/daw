@@ -53,8 +53,11 @@ holds tracks, blocks or notes, whichever was copied last. `DAW.menu(event, items
 - **The gain line** of an audio block is drawn on its waveform all the time (`Timeline.drawGain`), with a point at each edge and those that were
   added. It has no elements of its own: `onLine` says what is under the pointer. Dragging the line (`slide`) moves the gain of all selected
   blocks by as much, dragging a point (`shape`) bends the line, double-click adds or removes a point (`dot`), Shift is slower. A drag is heard
-  while it goes on. The number before the name (`i.loud`, `showGain`) can be dragged too, and double-click there puts everything back to 0 dB.
+  while it goes on. A selected block shows its
+  gain as a number in its lower left corner (`showGain`), which can be dragged too, and double-click there puts everything back to 0 dB.
   Option and up or down moves the selected blocks by 1 dB, or 0.1 with Shift (`louder`).
+- **With automation on show**, the gain has a lane of its own under each track with audio blocks (`GainLine` in src/automation-view.js), and the blocks
+  show no line and no number. The points are the same ones. Pressing beside the line adds a point there, as in the other lanes.
 - **Points are stored** in `clip.curve`, `[[time in the file, dB on top of gain], ...]`, only once the line isn't flat. Since times are those of the
   file, cuts, trims and slips leave the line on its sound. `Blocks.db(clip, t)` is the line in dB. Between points it is straight as drawn, as in the
   automation lanes (`Blocks.place`), not straight in dB. The project version stays 24, so the desktop app still opens such

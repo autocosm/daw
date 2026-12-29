@@ -300,7 +300,7 @@
         if (!el) continue;
         el.style.left = k.start * this.pps + 'px';
         el.style.width = Math.max(4, k.length * this.pps) + 'px';
-        el.firstElementChild.lastChild.data = k.name;
+        el.firstElementChild.textContent = k.name;
         if (k.kind === 'audio') this.showGain(el, k);
         el.setAttribute('aria-label', `${k.name}, ${k.kind === 'audio' ? 'audio' : `${k.notes.length} notes`}, starts at ${DAW.clock(k.start)}${k.mute ? ', muted' : ''}`);
         el.setAttribute('aria-pressed', this.chosen.has(k.id));
@@ -311,18 +311,19 @@
       this.dirty = true;
     }
 
-    /* The gain of a block of audio in dB, before its name. Dragging it up or down changes it, as dragging the line does. */
+    /* The gain of a selected block of audio in dB, in its lower left corner. Dragging it up or down changes it, as dragging the line does. */
     showGain(el, k) {
-      const wide = k.length * this.pps, grip = el.firstElementChild.firstElementChild, text = wide < 30 ? '' : Blocks.sayGain(k) + (wide < 74 ? '' : ' dB');
-      if (grip.textContent === text) return;
-      grip.textContent = text;
-      grip.classList.toggle('set', !!(k.gain || k.curve)); grip.classList.toggle('short', wide < 74);
+      const wide = k.length * this.pps, had = el.querySelector('.amount');
+      if (!this.chosen.has(k.id) || this.lanes?.open || wide < 60) { had?.remove(); return; }
+      const box = had ?? h('i', {className: 'amount'}, h('b', {className: 'loud'})), text = Blocks.sayGain(k) + (wide < 84 ? '' : ' dB');
+      if (box.firstChild.textContent !== text) box.firstChild.textContent = text;
+      if (!had) el.append(box);
     }
 
     /* What of the gain line is at a place on a block: ['point', which corner], ['line'] or null. It is only drawn, without elements of its own. */
     onLine(el, k, e) {
       const wide = k.length * this.pps;
-      if (k.kind !== 'audio' || wide < 12) return null;
+      if (k.kind !== 'audio' || wide < 12 || this.lanes?.open) return null;
       const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, high = r.height;
       let best = null, least = 8;
       if (wide >= 48) for (const p of Blocks.corners(k)) { const at = this.cornerX(k, p), d = Math.hypot(at - x, gainY(Blocks.db(k, at / this.pps), high) - y); if (d < least) { least = d; best = p; } }
@@ -400,10 +401,11 @@
       const next = new Set(ids);
       if (next.size && this.tools?.area) this.tools.setArea(null);
       if (this.selected === last && next.size === this.chosen.size && [...next].every(id => this.chosen.has(id))) return;
-      this.selected = last; this.chosen = next;
+      this.selected = last; this.chosen = next; this.dirty = true;
       for (const r of this.rows.values()) for (const k of r.channel.clips) {
         const el = r.clips.get(k.id), on = next.has(k.id);
         el?.setAttribute('aria-pressed', on);
+        if (el && k.kind === 'audio') this.showGain(el, k);
         if (el && on && k.kind === 'audio' && next.size < 20) this.placeGrips(el, k);
       }
       this.on.clip();
@@ -414,7 +416,7 @@
     // ---------- clips
     makeClip(id) {
       const {project, on} = this, sound = project.find(id).clip.kind === 'audio', of = () => project.find(id);
-      const el = h('div', {className: 'clip', tabIndex: 0, role: 'button'}, h('span', {}, sound ? h('i', {className: 'loud'}) : null, document.createTextNode('')), h('i', {className: 'edge l'}), h('i', {className: 'edge r'}));
+      const el = h('div', {className: 'clip', tabIndex: 0, role: 'button'}, h('span'), h('i', {className: 'edge l'}), h('i', {className: 'edge r'}));
       el.dataset.id = id;
       if (sound) el.addEventListener('pointerenter', () => { const f = of(); if (f) this.placeGrips(el, f.clip); });
       if (sound) el.addEventListener('pointermove', e => {
@@ -585,11 +587,16 @@
     }
     /* Drags the whole gain line, that of all selected blocks by as much. */
     slide(d, e) {
-      const {lead, items, t} = d, at = clamp(t - lead.was.start, 0, lead.was.length), v = Blocks.db(lead.was, at), all = items.flatMap(x => Blocks.corners(x.was).map(p => p.v));
-      const by = clamp(this.pulled(d, e, v) - v, LOW - Math.min(...all), TOP - Math.max(...all));
-      for (const {clip, was} of items) Blocks.set(clip, 'gain', (was.gain ?? 0) + by);
+      const {lead, items, t} = d, at = clamp(t - lead.was.start, 0, lead.was.length), v = Blocks.db(lead.was, at), by = this.pulled(d, e, v) - v;
       this.riding = {id: d.id, t: at + lead.was.offset};
-      this.tellGain(items.map(x => x.clip), lead.clip);
+      this.liftLines(items, by, lead.clip);
+    }
+    /* Moves the gain lines of some blocks by as much, until one can go no further. */
+    liftLines(items, by, lead) {
+      const all = items.flatMap(x => Blocks.corners(x.was).map(p => p.v));
+      by = clamp(by, LOW - Math.min(...all), TOP - Math.max(...all));
+      for (const {clip, was} of items) Blocks.set(clip, 'gain', (was.gain ?? 0) + by);
+      this.tellGain(items.map(x => x.clip), lead);
       this.soon();
     }
     /* Drags one point of a gain line. Those at the edges only go up and down. */
@@ -713,7 +720,7 @@
     /* The gain line of a block with its points. White with a dark rim, so that it can be seen on any color and over any wave. */
     drawGain(g, k, x0, a, b, top, high) {
       const wide = k.length * this.pps;
-      if (wide < 12) return;
+      if (wide < 12 || this.lanes?.open) return; // with automation on show it has a lane of its own
       const {fillStyle, globalAlpha} = g, all = Blocks.corners(k), line = k.curve ? new Path2D() : null, dots = new Path2D(), Y = db => top + gainY(db, high), flat = Y(all[0].v);
       if (line) for (const p of all) line.lineTo(x0 + (p.t - k.offset) * this.pps, Y(p.v));
       if (wide >= 48) for (const p of all) { const x = this.cornerX(k, p), y = line ? Y(Blocks.db(k, x / this.pps)) : flat; if (x0 + x > a - 6 && x0 + x < b + 6) { dots.moveTo(x0 + x + 3.2, y); dots.arc(x0 + x, y, 3.2, 0, 7); } }
