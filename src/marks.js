@@ -35,7 +35,7 @@
     }
     // stunts on the whole mix are under '', those on a track under its id
     const stunts = {};
-    for (const {id, to, ...k} of project.stunts.list) for (const x of to.length ? to : ['']) (stunts[x] ??= []).push(k);
+    for (const {id, to, ...k} of project.stunts.heard) for (const x of to.length ? to : ['']) (stunts[x] ??= []).push(k);
     for (const x in stunts) stunts[x] = sign(stunts[x]);
     return {bpm: project.bpm, bank: DAW.midiBank.current?.fileName ?? '', strips, stunts, main: chain(engine.main, project.steadied(engine.main, {strip: engine.main.strip, effects: engine.main.effects.map(e => e.toJSON())}))};
   }

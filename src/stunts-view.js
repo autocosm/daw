@@ -11,8 +11,10 @@
     const {project, transport, engine} = on, player = DAW.stuntPlay, {stunts} = project;
     let pad = 0, block = null; // what the panel shows: a key, or a block by its id
     const heard = []; // how loud the mix was, a value for each BIN of the song
-    let song = project.id, guess = null;
+    let song = project.id, guess = null, played = []; // `played`: stunts of this pass that are not kept, for the picture
     player.onpeaks = (t, step, peaks) => { peaks.forEach((v, i) => { const k = Math.floor((t + i * step) / BIN); if (k >= 0) { heard[k] = v; if (heard[k + 1] === undefined) heard[k + 1] = v; } }); };
+
+    player.onplayed = k => { played = [...played.slice(-30), {...k, played: true}]; };
 
     // ---------- the stage
     const canvas = h('canvas', {}), g = canvas.getContext('2d'), trouble = h('p', {className: 'stunt-news', role: 'status', hidden: true}, 'This window can’t run stunts. Open the DAW in Chrome, by itself.');
@@ -82,7 +84,7 @@
     };
     const select = (label, options, get, set) => h('label', {}, h('span', {}, label), h('select', {onchange: e => set(+e.target.value)}, options.map(([v, text]) => h('option', {value: v, selected: v === get()}, text))));
     const toggle = (text, get, set) => { const b = h('button', {type: 'button', className: 'toggle', 'aria-pressed': get(), onclick: () => { set(!get()); b.setAttribute('aria-pressed', get()); on.save(); }}, text); return b; };
-    let undo = null, had = '';
+    let undo = null, rec = null, had = '';
     function draw() {
       if (block && !stunts.get(block)) block = null;
       const k = what(), at = stunts.get(block), schema = KINDS[k.kind].schema, knobs = list => h('div', {className: 'stunt-knobs'}, list.map(control));
@@ -90,18 +92,19 @@
       const whole = !k.to.length, grab = to => { if (at) change('to', x => { x.to = to; }); else { stunts.to = to; saved(); } draw(); };
       const chip = (text, pressed, run) => h('button', {type: 'button', 'aria-pressed': pressed, onclick: run}, text);
       undo = h('button', {type: 'button', onclick: () => player.undoLast()}, 'Undo the last one');
+      rec = at ? null : h('button', {type: 'button', onclick: () => player.onask?.()}, 'Record');
       DAW.Play.view?.tint();
       const scroll = panel.scrollTop;
       panel.replaceChildren(
         part(h('h3', {}, at ? h('span', {}, 'Block') : h('kbd', {}, pad + 1), kind), schema.filter(p => p.options).map(control), ...schema.some(p => !p.options) ? [knobs(schema.filter(p => !p.options))] : []),
         at ? part('This block', h('p', {}, `${project.meter.say(at.start)}, ${+(at.length / project.beat).toFixed(2)} ${Math.abs(at.length / project.beat - 1) < .005 ? 'beat' : 'beats'} long.${at.ride ? ' The mouse moved its amount and filter.' : ''}`),
-            h('div', {className: 'stunt-row'}, h('button', {type: 'button', onclick: () => transport.seek(Math.max(0, project.meter.where(Math.max(0, at.start - project.beat)).start))}, 'Go to it'), h('button', {type: 'button', onclick: () => { project.edit(() => stunts.remove(at.id)); }}, 'Delete')),
+            h('div', {className: 'stunt-row'}, h('button', {type: 'button', onclick: () => transport.seek(Math.max(0, project.meter.where(Math.max(0, at.start - project.beat)).start))}, 'Go to it'), h('button', {type: 'button', 'aria-pressed': !!at.mute, onclick: () => { project.edit(() => { if (at.mute) delete at.mute; else at.mute = true; }); }}, 'Mute'), h('button', {type: 'button', onclick: () => { project.edit(() => stunts.remove(at.id)); }}, 'Delete')),
             h('div', {className: 'stunt-row'}, h('button', {type: 'button', onclick: () => choose(pad)}, 'Back to the keys')))
           : part('When you let go', select('Starts on', S.GRIDS, () => stunts.starts, v => { stunts.starts = v; on.save(); }), select('Ends on', S.GRIDS, () => stunts.ends, v => { stunts.ends = v; on.save(); }), h('p', {}, 'You land where the song would have been.')),
         part('Who it grabs', h('div', {className: 'stunt-chips'}, chip('Whole mix', whole, () => grab([])), project.channels.map(c => chip(c.name, k.to.includes(c.id), () => grab(k.to.includes(c.id) ? k.to.filter(id => id !== c.id) : [...k.to.filter(id => project.channel(id)), c.id])))),
           h('p', {}, whole ? 'Pick tracks, and the others play on.' : 'The other tracks play on.')),
         part('How strong', knobs(S.COMMON), at ? null : h('div', {className: 'stunt-row'}, toggle('Mouse sets it', () => stunts.mouse, v => { stunts.mouse = v; draw(); })), !at && stunts.mouse ? h('p', {}, 'While you hold a key, move up and down for the amount, sideways for the filter.') : null),
-        ...at ? [] : [part('Keep it', h('div', {className: 'stunt-row'}, toggle('Write while I play', () => stunts.write, v => { stunts.write = v; })), h('div', {className: 'stunt-row'}, undo), h('p', {}, 'Each stunt becomes a block in Tracks. Delete it, and the song is as it was.'))]);
+        ...at ? [] : [part('Keep it', h('div', {className: 'stunt-row'}, rec), h('div', {className: 'stunt-row'}, undo), h('p', {}, 'With Record on, each stunt becomes a block in Tracks. With it off, you only play.'))]);
       panel.scrollTop = scroll;
       look();
     }
@@ -116,6 +119,7 @@
         if (!is) k.bar.style.width = 0;
       });
       if (undo) undo.disabled = !player.canUndo;
+      rec?.setAttribute('aria-pressed', player.keeps);
     }
 
     // ---------- the picture
@@ -150,7 +154,7 @@
     let pills = [];
     function paint() {
       if (!W) return;
-      if (song !== project.id) { song = project.id; heard.length = 0; top = .5; }
+      if (song !== project.id) { song = project.id; heard.length = 0; played = []; top = .5; }
       const at = transport.heard, chosen = stunts.get(block), {from: a, to: b} = page = pageAt(!transport.playing && chosen && at < chosen.start ? chosen.start : at), beat = project.beat;
       const L = 18, R = 18, X = t => L + (t - a) / (b - a) * (W - L - R), back = Math.max(0, a - 4 * beat), wide = b + 4 * beat - back, rough = probably(back, back + wide);
       const loud = t => { const k = Math.floor(t / BIN); return heard[k] ?? (rough[Math.floor((t - back) / BIN)] ?? 0) * share; };
@@ -166,9 +170,11 @@
       const live = player.current ?? player.live.findLast(k => k.from <= engine.ctx.currentTime);
       const now = engine.ctx.currentTime - transport.lag;
       // what is written, and what is being played
-      let list = stunts.list.filter(k => k.start < b && k.start + k.length > a).map(k => ({...k, end: k.start + k.length}));
+      let list = stunts.heard.filter(k => k.start < b && k.start + k.length > a).map(k => ({...k, end: k.start + k.length}));
       if (live && now < live.to_ && now >= live.from - .3 && at >= live.at - .3) { list = list.filter(k => k.start < live.at - .01 || k.start > at); list.push({...live, start: live.at, end: Math.max(live.at + .01, at + .001), live: true, length: 0}); }
-      const spots = list.sort((x, y) => !!x.live - !!y.live || x.start - y.start);
+      if (!transport.playing) played = [];
+      for (const k of played) if (k.start < b && k.end > a && Math.abs(now - k.clock - (at - k.end)) < .25) list = [...list.filter(o => o.live || o.start < k.start - .01 || o.end > k.end + .01), k]; // only until the song comes by there again
+      const spots = list.sort((x, y) => !!(x.live || x.played) - !!(y.live || y.played) || x.start - y.start);
       const over = t => spots.findLast(k => k.start <= t && t < k.end);
       const phase = k => (k.start - project.meter.where(k.start + 1e-6).start) / beat;
       g.fillStyle = '#17161f';
@@ -225,8 +231,8 @@
         const text = stunts.say(p.k), w = g.measureText(text).width + 18, y = (yB + yC) / 2, x = clamp(p.x - w / 2, L, W - R - w), room = X(p.k.end) - X(p.k.start);
         if (room < 26 && !p.k.live) { p.box = [X(p.k.start), yB, X(p.k.end), yD]; continue; }
         p.box = [Math.min(x, X(p.k.start)), yB, Math.max(x + w, X(p.k.end)), yD];
-        box(x, y - 11, w, 22, 11); g.fillStyle = p.color; g.fill(); g.lineWidth = p.k.id === block ? 3 : 1.5; g.strokeStyle = p.k.id === block ? '#fff' : '#17161c'; g.stroke();
-        words(text, x + 9, y + .5, '#17161c', 'left', 700);
+        box(x, y - 11, w, 22, 11); g.fillStyle = p.k.played ? '#17161c' : p.color; g.fill(); g.lineWidth = p.k.id === block ? 3 : 1.5; g.strokeStyle = p.k.id === block ? '#fff' : p.k.played ? p.color : '#17161c'; g.stroke();
+        words(text, x + 9, y + .5, p.k.played ? p.color : '#17161c', 'left', 700); // hollow: it is not kept
       }
       // where the song is, and which bit is heard
       words('The song', L, 15, '#fff', 'left', 700); words('What you hear', L, H - 15, '#fff', 'left', 700);
@@ -246,16 +252,16 @@
       if (held) { const u = Math.max(0, (at - held.at) / beat), q = S.piece(held.kind, held.set, beat, u), len = q.len === Infinity ? held.set.length || 1 : q.len; keys[held.i].bar.style.width = clamp((u - q.at) / len, 0, 1) * 100 + '%'; }
     }
     canvas.addEventListener('pointermove', e => { canvas.style.cursor = find(e) ? 'pointer' : ''; });
-    const find = e => { const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return pills.findLast(p => !p.k.live && x >= p.box[0] && x <= p.box[2] && y >= p.box[1] && y <= p.box[3]); };
-    canvas.addEventListener('pointerdown', e => { if (e.button) return; const p = find(e); choose(pad, p ? p.k.id : null); on.timeline.globals.stunts.select(p?.k.id ?? null); });
+    const find = e => { const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return pills.findLast(p => !p.k.live && !p.k.played && x >= p.box[0] && x <= p.box[2] && y >= p.box[1] && y <= p.box[3]); };
+    canvas.addEventListener('pointerdown', e => { if (e.button) return; const p = find(e); choose(pad, p ? p.k.id : null); on.timeline.globals.stunts.choose(p ? [p.k.id] : []); });
 
     draw();
     return {
       el, panel, get color() { return KINDS[what().kind].color; },
       show(id) { player.arm(true); if (id && stunts.get(id)) { block = id; const k = stunts.get(id); if (!transport.playing) transport.seek(k.start); } trouble.hidden = player.able !== false; draw(); },
-      hide() { player.letGo(); player.arm(false); },
+      hide() { player.letGo(); player.record(false); player.arm(false); },
       sync() {
-        const key = JSON.stringify([project.id, project.channels.map(c => [c.id, c.name]), stunts.get(block) ?? null, stunts.pads, stunts.to, stunts.starts, stunts.ends, stunts.write, stunts.mouse]);
+        const key = JSON.stringify([project.id, project.channels.map(c => [c.id, c.name]), stunts.get(block) ?? null, stunts.pads, stunts.to, stunts.starts, stunts.ends, stunts.mouse]);
         if (key !== had && !panel.contains(document.activeElement?.closest('.dial'))) { had = key; draw(); } else look();
       },
       frame: paint,

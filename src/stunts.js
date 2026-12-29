@@ -326,14 +326,14 @@
     const block = d => {
       if (!KINDS[d?.kind] || !Number.isFinite(d.start) || !(d.length > 0)) return null;
       const ride = Array.isArray(d.ride) ? d.ride.filter(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) : [];
-      return {id: String(d.id || DAW.uid()), start: Math.max(0, d.start), length: d.length, kind: d.kind, set: clean(d.kind, d.set), to: Array.isArray(d.to) ? d.to.map(String) : [], ...ride.length && {ride}};
+      return {id: String(d.id || DAW.uid()), start: Math.max(0, d.start), length: d.length, kind: d.kind, set: clean(d.kind, d.set), to: Array.isArray(d.to) ? d.to.map(String) : [], ...ride.length && {ride}, ...d.mute && {mute: true}};
     };
     const START = JSON.stringify(ORDER.map(kind => ({kind, set: fresh(kind)})));
     const GRIDS = [[0, 'At once'], [.25, 'Next 16th'], [.5, 'Next eighth'], [1, 'Next beat'], [4, 'Next bar']];
 
     DAW.Stunts = class {
       static KINDS = KINDS; static ORDER = ORDER; static COMMON = COMMON; static GRIDS = GRIDS; static PATTERNS = PATTERNS;
-      static Box = Box; static piece = piece; static where = where; static filtered = filtered; static fresh = fresh; static clean = clean;
+      static Box = Box; static piece = piece; static where = where; static filtered = filtered; static fresh = fresh; static clean = clean; static later = (ride, by) => later(ride, by);
       constructor(project) { this.project = project; this.load(); }
       /* `undoing`: only the blocks go back. What the keys do is not an undo step. */
       load(d, undoing) {
@@ -343,25 +343,46 @@
         const grid = (v, def) => GRIDS.some(g => g[0] === v) ? v : def;
         this.to = Array.isArray(d?.to) ? d.to.map(String) : [];
         this.starts = grid(d?.starts, .5); this.ends = grid(d?.ends, 1);
-        this.write = d?.write !== false; this.mouse = !!d?.mouse;
+        this.mouse = !!d?.mouse;
       }
-      get used() { return !!this.list.length || JSON.stringify(this.pads) !== START || !!this.to.length || this.starts !== .5 || this.ends !== 1 || !this.write || this.mouse; }
-      toJSON() { const {list, pads, to, starts, ends, write, mouse} = this; return {list, pads, to, starts, ends, write, mouse}; }
+      get used() { return !!this.list.length || JSON.stringify(this.pads) !== START || !!this.to.length || this.starts !== .5 || this.ends !== 1 || this.mouse; }
+      toJSON() { const {list, pads, to, starts, ends, mouse} = this; return {list, pads, to, starts, ends, mouse}; }
+      /* The blocks that are not muted. */
+      get heard() { return this.list.filter(k => !k.mute); }
       get(id) { return this.list.find(k => k.id === id); }
       sort() { this.list.sort((a, b) => a.start - b.start); }
       add(d) { const k = block({...structuredClone(d), id: DAW.uid()}); this.list.push(k); this.sort(); return k; }
       remove(id) { this.list = this.list.filter(k => k.id !== id); }
-      /* Clears the lane between two times, for a stunt on the same tracks to take the place. */
+      /* Cuts a block in two at a time. The second part is a stunt of its own, which begins there. Returns it, or null. */
+      split(id, t) {
+        const k = this.get(id), end = k.start + k.length;
+        if (t < k.start + .01 || t > end - .01) return null;
+        const right = {...structuredClone(k), id: DAW.uid(), start: t, length: end - t, ...k.ride && {ride: later(k.ride, t - k.start)}};
+        k.length = t - k.start;
+        this.list.push(right); this.sort();
+        return right;
+      }
+      /* Cuts at both ends of a stretch of time, and returns the blocks inside. */
+      isolate(from, to) {
+        for (const t of [from, to]) for (const k of [...this.list]) if (k.start < t && k.start + k.length > t) this.split(k.id, t);
+        return this.list.filter(k => k.start > from - .011 && k.start + k.length < to + .011);
+      }
+      /* Moves what comes from a time on. */
+      shift(from, by) { for (const k of this.list) if (k.start > from - .001) k.start = Math.max(0, k.start + by); this.sort(); }
+      /* Clears the lane between two times, for a stunt on the same tracks to take the place. Returns how many are gone as a whole. */
       clear(from, to, tracks) {
         const same = k => [...k.to].sort().join() === [...tracks].sort().join();
+        let gone = 0;
         this.list = this.list.flatMap(k => {
           const end = k.start + k.length;
           if (!same(k) || k.start >= to - .001 || end <= from + .001) return [k];
           const rest = [];
           if (k.start < from - .02) rest.push({...k, length: from - k.start});
           if (end > to + .02) { const by = to - k.start; rest.push({...k, id: DAW.uid(), start: to, length: end - to, ...k.ride && {ride: later(k.ride, by)}}); }
+          if (!rest.length) gone++;
           return rest;
         });
+        return gone;
       }
       scale(k) { for (const b of this.list) { b.start *= k; b.length *= k; for (const p of b.ride ?? []) p[0] *= k; } }
       /* A name for the tracks it takes, or '' for the whole mix. */

@@ -445,6 +445,7 @@
     /* Selects several blocks. `last` is the one that the panels below show. */
     chooseAll(ids, last = [...ids].at(-1) ?? null, keep = false) {
       if (this.marked.size && !keep) this.pick(null);
+      this.globals?.stunts.clear();
       const next = new Set(ids);
       if (next.size && this.tools?.area) this.tools.setArea(null);
       if (this.selected === last && next.size === this.chosen.size && [...next].every(id => this.chosen.has(id))) return;
@@ -458,7 +459,7 @@
       this.on.clip();
     }
     /* Adds a block to the selected ones, or takes it out. */
-    alsoChoose(id) { const ids = new Set(this.chosen); if (!ids.delete(id)) ids.add(id); this.chooseAll(ids); }
+    alsoChoose(id) { const ids = new Set(this.chosen), {stunts} = this.globals, also = [...stunts.chosen]; if (!ids.delete(id)) ids.add(id); this.chooseAll(ids); if (also.length) stunts.choose(also, true); }
 
     // ---------- clips
     makeClip(id) {
@@ -501,6 +502,7 @@
         this[{body: 'carry', edge: 'trim', fade: 'stretch', bow: 'bow', loud: 'ride', line: 'slide', point: 'shape'}[d.part]](d, e);
         for (const r of rows()) touched.add(r);
         for (const r of touched) this.placeClips(r);
+        if (d.tricks.length) this.globals.stunts.place();
         this.layout();
       });
       const done = e => {
@@ -511,7 +513,7 @@
         if (told) return;
         if (moved) {
           const full = [...new Set(items.filter(({clip, from}) => { const to = project.find(clip.id).channel; return to !== from && !project.adopt(clip, from, to); }).map(({clip}) => project.find(clip.id).channel.name))];
-          project.changed();
+          project.stunts.sort(); project.changed();
           if (full.length) on.say(`${full[0]} already has 16 instruments, so some notes now play its first one.`);
           return;
         }
@@ -562,6 +564,7 @@
       project.mark();
       let list = d.area ? project.isolate(tools.tracks(), tools.area.from, tools.area.to) : project.blocks(this.chosen).filter(x => !x.channel.frozen);
       if (d.part !== 'body' && d.part !== 'edge') list = list.filter(x => x.clip.kind === 'audio' && (d.part !== 'point' || x.clip.id === d.id));
+      d.tricks = d.part === 'body' ? tools.lifted(d) : []; // stunts that are selected too go along
       d.pairs = this.crossings(list);
       d.items = list.map(({channel, clip}) => ({clip, from: channel, at: project.channels.indexOf(channel), was: {...clip}}));
       d.lead = d.items.find(x => d.area ? x.from === channel && x.was.start <= d.t && end(x.was) >= d.t : x.clip.id === d.id) ?? d.items[0];
@@ -570,12 +573,13 @@
         for (const {clip, from} of d.items) from.clips.push({...structuredClone(clip), id: DAW.uid()});
         d.pairs = [];
       }
-      if (d.area || d.copy) { this.sync(); if (d.area) { this.chooseAll(d.items.map(x => x.clip.id), d.lead.clip.id); this.focusClip(d.el); } }
+      if (d.area || d.copy) { this.sync(); if (d.area) { this.chooseAll(d.items.map(x => x.clip.id), d.lead.clip.id); this.globals.stunts.choose(d.tricks.map(x => x.k.id), true); this.focusClip(d.el); } }
       return true;
     }
     carry({items, lead, pairs, t, el, ...d}, e) {
-      const {project} = this, {channels} = project, by = Math.max(-Math.min(...items.map(x => x.was.start)), this.snap(this.timeAt(e.clientX) - (t - lead.was.start), e) - lead.was.start);
+      const {project} = this, {channels} = project, by = Math.max(-Math.min(...[...items, ...d.tricks].map(x => x.was.start)), this.snap(this.timeAt(e.clientX) - (t - lead.was.start), e) - lead.was.start);
       for (const {clip, was} of items) clip.start = was.start + by;
+      for (const {k, was} of d.tricks) k.start = was.start + by;
       const to = this.rowAt(e.clientY), rows = channels.indexOf(to) - lead.at, now = channels.indexOf(project.find(lead.clip.id).channel) - lead.at;
       if (to && rows !== now && items.every(x => channels[x.at + rows] === x.from || project.takes(channels[x.at + rows], x.clip))) {
         for (const {clip, at} of items) this.rehouse(clip, channels[at + rows], clip.id === d.id ? e.pointerId : null);

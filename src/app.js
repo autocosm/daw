@@ -66,7 +66,7 @@
     timeline.sync(); render(); save();
   }
   function editButtons() {
-    const on = tools.any, blocks = tools.area ? 'the marquee' : timeline.chosen.size > 1 ? `${timeline.chosen.size} blocks` : 'block', c = project.strip(timeline.picked), notes = inRoll();
+    const on = tools.any, sum = timeline.chosen.size + tools.lane.chosen.size, blocks = tools.area ? 'the marquee' : sum > 1 ? `${sum} blocks` : 'block', c = project.strip(timeline.picked), notes = inRoll();
     $('split').disabled = !on;
     $('split').setAttribute('aria-label', tools.area ? 'Split at the edges of the marquee' : 'Split at the playhead');
     const many = timeline.marked.size, tracks = project.channels.filter(c => timeline.marked.has(c.id)).length;
@@ -113,7 +113,7 @@
     const {playing, recording} = live().transport;
     $('play').classList.toggle('lit', playing);
     $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play'); // the picture follows in styles.css
-    $('record').classList.toggle('lit', !!recording);
+    $('record').classList.toggle('lit', !!recording || stunts.recording && !mastering.on);
     if (!playing) releaseNotes();
   };
   transport.onstate = states;
@@ -125,7 +125,13 @@
       say(`Recorded ${count(clip.notes.length, 'note')}${more.length ? ` with ${new Intl.ListFormat('en').format(more)}` : ''}`);
     } else if (!merged) say('Nothing was played, so nothing was recorded.');
   };
+  /* In Play > Stunts, Record keeps the stunts that are played. It takes no notes then, and the song plays on when it goes off. */
   const record = () => {
+    if (stunts.recording || play.on && play.now === 'stunts' && !transport.recording) {
+      stunts.record(!stunts.recording);
+      say(stunts.recording ? 'Recording. Each stunt you play becomes a block on the Stunts lane in Tracks.' : 'Record is off. Stunts are only played now.');
+      return;
+    }
     if (!channel()) { if (strip()) say(QUIET); return; }
     if (!transport.recording && !ui.typing) $('typing').click(); // so the computer keyboard works straight away
     if (!transport.recording && cold(channel())) return;
@@ -226,16 +232,16 @@
   let board = null;
   const markedTracks = () => project.channels.filter(c => timeline.marked.has(c.id));
   const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
-  const boardText = () => board.kind === 'notes' ? count(board.notes.length, 'note') : board.kind === 'blocks' ? board.items.length === 1 ? 'block' : count(board.items.length, 'block') : board.list.length === 1 ? 'track' : count(board.list.length, 'track');
+  const boardText = () => board.kind === 'notes' ? count(board.notes.length, 'note') : board.kind === 'blocks' ? board.items.length + board.tricks.length === 1 ? 'block' : count(board.items.length + board.tricks.length, 'block') : board.list.length === 1 ? 'track' : count(board.list.length, 'track');
   const setBoard = b => { board = b; editButtons(); };
   /* Copies the selected notes, blocks or tracks, whichever was worked with last. Returns whether there was anything. */
   function copy() {
     if (inRoll()) { const got = roll.copy(); if (got) { setBoard({kind: 'notes', ...got}); say(`Copied ${boardText()}.`); } return !!got; }
     const got = tools.copied(), list = markedTracks();
     if (got) {
-      const {items} = got, one = items.every(x => x.from === items[0].from);
+      const {items, tricks} = got, one = items.every(x => x.from === items[0].from), n = items.length + tricks.length;
       setBoard({kind: 'blocks', ...got});
-      say(`Copied ${items.length === 1 ? items[0].clip.name : boardText()}. Paste puts ${items.length === 1 ? 'it' : 'them'} at the playhead, on ${one ? 'the selected track' : 'the same tracks'}.`);
+      say(`Copied ${n > 1 ? boardText() : items[0]?.clip.name ?? tools.named(tricks[0])}. Paste puts ${n === 1 ? 'it' : 'them'} at the playhead${!items.length ? ', on the Stunts lane' : one ? ', on the selected track' : ', on the same tracks'}.`);
       return true;
     }
     if (tools.area) { say('There is no block inside the marquee.'); return false; }
@@ -269,7 +275,7 @@
       roll.paste(board, time);
       return;
     }
-    if (!channel()) { say('A bus holds no blocks. Select a track first.'); return; }
+    if (!channel() && board.items.length) { say('A bus holds no blocks. Select a track first.'); return; }
     const after = tools.paste(board, channel(), time ?? transport.heard);
     if (after !== null && time === undefined && !transport.playing) transport.seek(after); // so that another paste goes after it
   }
@@ -397,6 +403,22 @@
         {text: 'Delete', key: '⌫', off, run: () => { leaveRoll(); remove(); }}, {text: 'Delete and close the gap', key: '⇧⌫', off, run: () => { leaveRoll(); remove(true); }}
       ], n > 1 ? `${n} blocks` : clip.name);
     },
+    stunt: (id, e) => {
+      const n = timeline.chosen.size + tools.lane.chosen.size;
+      DAW.menu(e, [
+        {text: 'Cut', key: '⌘X', run: () => { leaveRoll(); cut(); }}, {text: 'Copy', key: '⌘C', run: () => { leaveRoll(); copy(); }},
+        {text: board ? `Paste ${boardText()} at the playhead` : 'Paste', key: '⌘V', off: !board || board.kind === 'notes', run: () => paste()},
+        {text: 'Duplicate', key: '⌘D', run: () => { leaveRoll(); duplicate(); }}, '-',
+        n === 1 && {text: 'Open in Play', run: () => tools.lane.play(id)},
+        ...tools.trickItems(), '-',
+        {text: 'Delete', key: '⌫', run: () => { leaveRoll(); remove(); }}, {text: 'Delete and close the gap', key: '⇧⌫', run: () => { leaveRoll(); remove(true); }}
+      ], n > 1 ? `${n} blocks` : project.stunts.say(project.stunts.get(id)));
+    },
+    stunts: (t, e) => DAW.menu(e, [
+      {text: board?.kind === 'blocks' ? `Paste ${boardText()} here` : 'Paste', off: board?.kind !== 'blocks', run: () => paste(t)},
+      {text: 'Select all stunts', run: () => tools.select([], project.stunts.list.map(k => k.id))}, '-',
+      ...DAW.Stunts.ORDER.map(kind => ({text: `Add ${DAW.Stunts.KINDS[kind].label}`, run: () => tools.lane.add(kind, t)}))
+    ], 'Stunts'),
     area: (c, e) => DAW.menu(e, [
       {text: 'Cut', key: '⌘X', run: () => { leaveRoll(); cut(); }}, {text: 'Copy', key: '⌘C', run: () => { leaveRoll(); copy(); }}, {text: 'Duplicate', key: '⌘D', run: () => { leaveRoll(); duplicate(); }}, '-',
       ...tools.areaItems(), '-',
@@ -848,7 +870,9 @@
     }
   });
 
-  stunts.onwrite = () => { timeline.globals.stunts.place(); play.sync(); editButtons(); save(); };
+  stunts.onwrite = (made, gone) => { timeline.globals.stunts.place(); play.sync(); editButtons(); save(); if (gone) say(`This stunt took the place of ${gone === 1 ? 'the one that was' : `${gone} that were`} here. Undo brings ${gone === 1 ? 'it' : 'them'} back.`); };
+  stunts.onrecord = () => { states(); play.sync(); };
+  stunts.onask = () => record();
 
   // ---------- the Stage, in the same place: lights, sign, set list and MIDI cues
   const stageOut = DAW.stageOut = new DAW.StageOut(project, transport);

@@ -12,3 +12,5 @@ Developer notes. What it does is in [Stunts](../play/stunts.md). The map of the 
 - A window that allows no AudioWorklet can't run stunts, and the page says so.
 - Blocks are undo steps, what the keys do is not. `stunts` is saved only when used; the project version stays 24. The desktop app opens such songs and ignores the stunts.
 - Not built: "Carry on from here" from the first idea, which would move the rest of the song.
+- What is written: only stunts that were held while `StuntPlay.keeps` was true, see `StuntPlay.record`. Files from before this have a `write` field, which is ignored.
+- The lane takes part in the tools of `src/tools.js`: `tricks` are the stunts a command is about, `area.stunts` puts the marquee over the lane, and `press` is given null for the channel there. `StuntLane.chosen` is the selection, kept beside `Timeline.chosen`; `Tools.select` sets both.
