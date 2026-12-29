@@ -14,7 +14,7 @@ Choose the **Instrument** first. It decides which controls stand at the right: p
 
 In the **Graph** view, drag the points:
 
-- **String**: the yellow point is where and how hard the string is played. The blue one is the pickup, when Pickup is chosen. While a note sounds, the picture shows the string's real movement, slowed down.
+- **String**: the yellow point is where and how hard the string is played. The blue one is the pickup, when Pickup is chosen. While a note sounds, the picture shows the string's real movement, slowed down. It rests while a song plays the track from its background recording.
 - **Harmonics**: how long each harmonic rings. The green point is Ring. The red one goes down for more damping and to the right for a stiffer string, and the bars move apart. Faint bars are harmonics that the playing position leaves out.
 - **Body**: what the box lifts. Left is a larger box, up is more of it.
 
