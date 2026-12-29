@@ -18,7 +18,7 @@
   const DROP = [{id: 'drop', group: 'Drum', label: 'Pitch drop', short: 'Drop', def: 0, min: 0, max: 60, step: 1, unit: 'st'}, {id: 'dropTime', group: 'Drum', label: 'Drop time', short: 'Time', def: .05, min: .005, max: .5, curve: 'log', unit: 's'}];
   /* A small knob with its value beside it. */
   DAW.slimKnob = (def, group, get, set) => {
-    const put = v => { set(v); el.sync(); }, read = DAW.readout({...def, unit: def.id === 'volume' ? 'level' : def.unit}, get, put), knob = DAW.knob({...def, group}, get, put);
+    const put = v => { set(v); el.sync(); }, read = DAW.readout({...def, unit: def.id === 'volume' ? 'level' : def.id === 'pan' ? 'side' : def.unit}, get, put), knob = DAW.knob({...def, group}, get, put);
     const el = h('div', {className: 'tap value'}, knob, read);
     el.sync = () => { knob.sync(); read.sync(); };
     return el;

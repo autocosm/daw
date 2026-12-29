@@ -274,6 +274,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
       this.entry = new DAW.Wire(engine.ctx, this.feed); // holds it back when one of its effects reacts to a channel that comes later, see Engine.route
       this.held = 0;
       this.entry.set(this.input);
+      this.box = null; // what plays stunts here, see setBox
       this.tap = engine.ctx.createGain();
       this.out = this.tap; // where the effects end
       this.effects = [];
@@ -299,7 +300,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     /* The effects that its lanes can move: [effect, how the ids of its lanes begin]. */
     get movable() { return this.effects.map(e => [e, `fx.${e.id}.`]); }
     /* Seconds from the end of what comes in to the end of what goes out. */
-    get tail() { return this.effects.reduce((sum, e) => sum + (e.plugged ? e.tail : e.latency), .1 + this.held); }
+    get tail() { return this.effects.reduce((sum, e) => sum + (e.plugged ? e.tail : e.latency), .1 + this.held + (this.box ? 6 : 0)); }
     /* What it sends to the bus `id`. */
     sendTo(id) { return this.sends.find(x => x.to === id); }
     /* The connections it stands or falls by: [from, to]. */
@@ -426,7 +427,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
       this.to = ''; // id of the bus it plays into, '' for the master. Change it with Engine.send.
       const gain = () => ctx.createGain();
       const split = ctx.createChannelSplitter(2), merge = ctx.createChannelMerger(2);
-      this.tap.connect(split);
+      this.tap.connect(this.split = split);
       this.cells = {};
       for (const [k, from, to] of [['ll', 0, 0], ['rl', 1, 0], ['lr', 0, 1], ['rr', 1, 1]]) {
         const g = this.cells[k] = gain();
@@ -440,6 +441,8 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
       this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 2048;
       this.output.connect(this.analyser);
     }
+    /* Puts a node between its effects and its pan, or takes it out again with null: where stunts take a track, see stunt-play.js. */
+    setBox(node) { this.tap.disconnect(this.box ?? this.split); this.box?.disconnect(); this.box = node; if (node) { this.tap.connect(node); node.connect(this.split); } else this.tap.connect(this.split); }
     /* All that leaves it beside its output. */
     get sides() { return [...this.sends, ...this.routes]; }
     get tail() { return super.tail + Math.max(this.align.delayTime.value, ...this.sides.map(x => x.hold.delayTime.value)); }
@@ -768,6 +771,8 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     strip = {volume: 0}; // decibels
     place() { for (const p of this.engine.levels) DAW.aim(this.ctx, p, DAW.gainOf(this.strip.volume), .01); }
     get ways() { return [[this.tap, this.engine.master]]; }
+    /* As Strip.setBox, but before the effects, so that they go on working on what a stunt makes of the mix. */
+    setBox(node) { this.entry.set(node ?? this.input, this.held); if (this.box) this.input.disconnect(this.box); this.box = node; if (node) this.input.connect(node); }
   }
 
   DAW.engines = new WeakMap(); // audio context -> engine
@@ -826,16 +831,18 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
         const next = this.bus(s.to) ?? main;
         s.lead(next);
         s.arrive = late(next); // how late its sound reaches the next stage
+        s.through = through(s); // and how late it leaves its effects
         s.align.delayTime.value = s.arrive - through(s);
         for (const x of s.sends) { const {bus = null} = x; x.lead(bus); if (bus) x.hold.delayTime.value = late(bus) - through(s); }
         for (const x of s.routes) { const {bus = null} = x; x.lead(bus); if (bus) x.hold.delayTime.value = late(bus) - lag(s); } // only what holds up all of the drums
       }
       for (const c of this.channels) if (c.type === 'drums') { const all = lag(c); for (const d of c.kit) d.node.wait(all && all - through(d)); }
       this.latency = through(main); // of the whole mix
+      main.through = late(main); // before the master's effects
       const eared = new Set([...strips, ...drums, main].flatMap(c => c.effects.flatMap(e => [...e.heeds, e.key])));
       for (const d of drums) d.eared = eared.has(d.id);
       for (const c of this.channels) if (c.type === 'drums') c.source.guard();
-      for (const chain of [...strips, ...drums, main]) { chain.held = held(chain); chain.entry.set(chain.input, chain.held); }
+      for (const chain of [...strips, ...drums, main]) { chain.held = held(chain); chain.entry.set(chain === main && chain.box || chain.input, chain.held); }
       for (const chain of [...strips, ...drums, main]) for (const [i, e] of chain.effects.entries()) {
         const find = id => { const c = node(id); return c === chain ? undefined : c; }, tap = id => find(id)?.tap ?? null;
         const now = start(chain) + chain.held + chain.effects.slice(0, i + 1).reduce((sum, x) => sum + x.latency, 0);
@@ -843,6 +850,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
         e.setShownNode?.(tap(e.show));
         e.follow?.(this.clock);
       }
+      this.onroute?.();
     }
     /* For effects that move with the song: `beat` is a quarter note in seconds, and the song was, or will be, at `pos` at audio time `t0`.
        Going round a loop does not change it. */

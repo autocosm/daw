@@ -11,6 +11,7 @@
      hide()          another module, or another view, takes its place
      sync()          the project changed: tracks, blocks, names or colors
      frame()         called every time the window is drawn, while it is on show
+     color           optional: a color of its own that may change, see `tint`
      key(e, down)    a key goes down or up while it is on show. True if the module made use of it. Then the rest of the app leaves it alone
    All of these but `el` may be missing. `on` is what the app offers it:
      {project, transport, engine, timeline, say(text), save(), select(strip), selected(), edit(fn)}
@@ -73,11 +74,13 @@
     }
     get module() { return this.made.get(this.now); }
     get label() { return modules.find(m => m.id === this.now)?.label ?? ''; }
-    get color() { return modules.find(m => m.id === this.now)?.color ?? '#c3c6d1'; }
+    get color() { return this.module?.color ?? modules.find(m => m.id === this.now)?.color ?? '#c3c6d1'; }
+    /* A module whose `color` changes calls this after it has. */
+    tint() { if (!this.on) return; document.getElementById('play-' + this.now)?.style.setProperty('--tab', this.color); for (const id of ['tab-play', 'play-panel']) document.getElementById(id).style.setProperty('--paint', this.color); }
     drawTabs() {
       this.tabs.replaceChildren(...modules.map(m => {
         const on = m.id === this.now, b = h('button', {type: 'button', role: 'tab', id: 'play-' + m.id, 'aria-selected': on, tabIndex: on ? 0 : -1, 'aria-controls': 'play-stage', onclick: () => this.open(m.id)}, m.label);
-        if (m.color) b.style.setProperty('--tab', m.color);
+        if (m.color) b.style.setProperty('--tab', on ? this.color : m.color);
         return b;
       }));
     }

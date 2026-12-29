@@ -45,7 +45,10 @@
       case 'q': return v.toFixed(v < 10 ? 2 : 1);
       case 'vol': return v <= -60 ? '−∞ dB' : (v > .04 ? '+' : '') + n(Math.abs(v) < .05 ? 0 : v) + ' dB';
       case 'level': return v <= -60 ? '−∞' : (v > .04 ? '+' : '') + n(Math.abs(v) < .05 ? 0 : v); // decibels where there is no room to say so
+      case 'side': if (Math.abs(v) < .005) return 'C'; // a pan where there is little room
       case 'pan': return Math.abs(v) < .005 ? 'Center' : `${Math.round(Math.abs(v) * 100)} ${v < 0 ? 'L' : 'R'}`;
+      case 'tone': return Math.abs(v) < .005 ? 'Off' : `${v > 0 ? 'Highs' : 'Lows'} ${Math.round(Math.abs(v) * 100)}%`;
+      case 'beats': return v < .005 ? 'Off' : +v.toFixed(2) + (Math.abs(v - 1) < .005 ? ' beat' : ' beats');
       case '×': return '×' + (+v.toFixed(1));
       case 'note': return DAW.noteName(v);
       default: return sign + n(v);
@@ -55,11 +58,12 @@
   DAW.parse = (p, text) => {
     if (p.names) { const i = p.names.indexOf(text.trim().toLowerCase()); return i < 0 ? null : i; }
     const t = text.trim().toLowerCase().replace('−', '-').replace(',', '.'), m = t.match(/^([+-]?\d*\.?\d+)\s*(k?)/);
-    if (!m) return p.unit === 'pan' && t.startsWith('c') ? 0 : null;
+    if (!m) return /^(pan|side)$/.test(p.unit) && t.startsWith('c') ? 0 : null;
     let v = +m[1] * (m[2] ? 1000 : 1);
     if (p.unit === '%') v /= 100;
     if (p.unit === 's' && (/ms/.test(t) || (!/s/.test(t) && v > p.max))) v /= 1000;
-    if (p.unit === 'pan') v = Math.abs(v) / 100 * (/l/.test(t) || (v < 0 && !/r/.test(t)) ? -1 : 1);
+    if (/^(pan|side)$/.test(p.unit)) v = Math.abs(v) / 100 * (/l/.test(t) || (v < 0 && !/r/.test(t)) ? -1 : 1);
+    if (p.unit === 'tone') v = Math.abs(v) / 100 * (/l/.test(t) || v < 0 ? -1 : 1);
     if (p.step) v = Math.round(v / p.step) * p.step;
     return DAW.clamp(v, p.min, p.max);
   };
@@ -85,7 +89,7 @@
   /* A value as text. Double-click it to type another. */
   DAW.readout = (p, get, set) => {
     const read = h('output');
-    read.sync = () => { const text = DAW.format(p, get()); if (p.unit === 'pan') lettered(read, text); else read.textContent = text; };
+    read.sync = () => { const text = DAW.format(p, get()); if (/^(pan|side)$/.test(p.unit)) lettered(read, text); else read.textContent = text; };
     read.addEventListener('dblclick', () => {
       if (p.unit === 'note') return;
       const box = h('input', {className: 'typed', value: read.textContent, 'aria-label': p.label});

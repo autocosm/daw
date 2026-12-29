@@ -5,6 +5,7 @@
 - [User guide](daw-user-guide.pdf) (PDF, [download](https://github.com/autocosm/daw/raw/main/docs/daw-user-guide.pdf)): every view, sound and effect of the Chrome version, with pictures and shortcuts
 - [Sound modules](sounds/README.md): what each one is for, its settings and presets
 - [Effects](effects/README.md): the same for all 18 effects
+- [Stunts](play/stunts.md): eight tricks you hold while the song runs on, in the Play view
 - [Mastering](mastering.md): from mix to master, and the ready-made chains
 
 ![The Mixer](images/mixer.png)
@@ -24,6 +25,7 @@ Start with the map of the code, for the [Chrome version](../src/README.md) or th
 | [Freeze and heavy projects](development/performance.md) | What is put to sleep, and background recordings |
 | [Exporting and mastering](development/export-and-mastering.md) | Loudness, stems, versions, chain presets |
 | [Ask Claude](development/ask-claude.md) | Songs, tracks and changes to the mix |
+| [Play and Stunts](development/stunts.md) | How a stunt reads the song's own past, what is kept as blocks, live against export |
 | [The Stage](development/stage.md) | Cues for lights, signs, pages and MIDI |
 | [Projects on disk](development/projects.md) | The folder and zip format |
 | [The interface](development/interface.md) | Density, light and dark, wording |

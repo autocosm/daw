@@ -50,6 +50,7 @@
     engine.main.strip.volume = DAW.levelOf(volume);
     engine.master.gain.value = engine.master.gain.aimed = volume;
     let late = [engine.latency]; // how long after its time each part is heard
+    const stems = []; // where stunts on the whole mix take each part, when it is recorded in parts
     if (buses) {
       const join = ctx.createChannelMerger(2 * buses.length), top = engine.strips.filter(s => !engine.bus(s.to));
       engine.master.disconnect(ctx.destination);
@@ -57,8 +58,10 @@
       late = buses.map((x, i) => {
         const level = ctx.createGain(), sides = ctx.createChannelSplitter(2), from = x.strips ? top.filter(s => x.strips.includes(s.id)) : x === REST ? top.filter(s => s.type !== 'bus') : [engine.bus(x)];
         level.gain.value = level.gain.aimed = volume; engine.levels.push(level.gain); level.channelCount = 2; level.channelCountMode = 'explicit';
-        for (const s of from) s.output.connect(level);
-        level.connect(sides);
+        const all = ctx.createGain();
+        for (const s of from) s.output.connect(all);
+        all.connect(level); level.connect(sides);
+        stems.push({late: from[0]?.arrive ?? 0, setBox: node => { all.disconnect(level); all.connect(node); node.connect(level); }});
         for (const c of [0, 1]) sides.connect(join, c, 2 * i + c);
         return from[0]?.arrive ?? 0;
       });
@@ -76,6 +79,7 @@
     if (stopped()) throw new Stopped();
 
     DAW.Rest.still(engine);
+    await DAW.StuntPlay.still(engine, copy, {t0: LEAD, from, end, parts: buses ? stems : null, tap});
     const transport = new DAW.Transport(engine, copy);
     await transport.fetch(from, from + 2); // long sounds are read from storage as it goes, and nothing starts without them
     transport.beginRender(LEAD, from, end);
