@@ -37,7 +37,7 @@ Paths are from the top of the repository.
 - `src/piano-roll.js`: shows and edits the notes of one block
 - `src/placement.js`: measures where each channel sits, by frequency, pan and loudness; `src/visualizer.js` and `visualizer.css` draw it and edit it
 - `src/mixer.js` and `mixer.css`: the Mixer, a console that takes the place of the bottom panel
-- `src/drums.js`, `src/drum-view.js`, `drums.css`: the drum machine and its step grid
+- `src/drums.js`, `src/drum-view.js`, `src/play-drums.js`, `drums.css`: groups of drums, their steps, and the Drums module of the Play view
 - `src/freeze.js`: records a channel's notes and plays the recording in their place
 - `src/export.js`: renders the mix or each bus and writes WAV and MP3; the Export window
 - `src/mastering.js`: bounces the mix to one file or a few stems and plays it through a mastering chain on an engine of its own; `src/mastering-view.js` and `mastering.css` are the page (see [Mastering](../docs/development/export-and-mastering.md#mastering))

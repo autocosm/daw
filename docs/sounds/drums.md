@@ -1,17 +1,33 @@
 # Drums
 
-[Sound modules](README.md) · [User guide](../daw-user-guide.pdf), page 55 · Code: [`drums.js`](../../src/drums.js) and [`drum-view.js`](../../src/drum-view.js) and [`kits.js`](../../src/kits.js)
+[Sound modules](README.md) · [User guide](../daw-user-guide.pdf), page 55 (the older layout, with the steps in the bottom panel) · Code: [`drums.js`](../../src/drums.js), [`drum-view.js`](../../src/drum-view.js), [`play-drums.js`](../../src/play-drums.js) and [`kits.js`](../../src/kits.js)
 
-A drum machine with up to 16 drums. Each can be a General MIDI instrument, a synth or a sound file. Its patterns are ordinary note blocks on the timeline.
+A group of up to 16 drums, each a track of its own with its volume, pan, mute, solo, effects and sends. A drum can be a General MIDI instrument, a synth or a sound file. The patterns are ordinary note blocks on the timeline.
 
-![The Drums panel](../images/drums.png)
+![Drums in the Play view](../images/drums.png)
 
-## The step grid
+## Patterns and steps, in Play
 
+Open **Play**, then **Drums**, or double-click a block of drums in Tracks.
+
+- The strip on top shows the blocks in the song. Blocks that play the same have the same letter. Click one to open it, right-click it to repeat, delete or find it in Tracks. **+** makes a new pattern.
 - Click a step for a hit. Drag sideways to paint, and up or down for how hard it hits.
+- A change goes to every block with the same letter. Choose **Only this block** to make a variation, which gets a letter of its own.
 - **Grid** sets the length of a step: 1/8, 1/16, 1/32 or triplets.
-- **Roll** puts 2, 3, 4, 6 or 8 hits into one step, even, louder or softer.
+- **A click makes** one hit, or a roll of 2, 3, 4, 6 or 8, even, louder or softer. With the pointer on a step, the keys 1, 2, 3, 4, 6 and 8 do the same.
 - **Swing** moves every second sixteenth later. At 100% it is a triplet feel.
+- The name of a drum chooses it. The panel below then shows its sound, notes and effects. A double-click on the name edits it, and a right-click has the rest, such as **Fill every 2 steps** or **Split out as an audio track**.
+
+## In Tracks and in the Mixer
+
+The group is one row until you open it with the arrow on its left. Then every drum has a slim row with its hits, and a strip in the Mixer, beside **All drums** for the whole group.
+
+![The drums in the Mixer](../images/drums-mix.png)
+
+- Effects on one drum work on that drum only, before its pan and volume. Effects on the group work on all of them together.
+- **Solo** on a drum leaves out the other drums and the other tracks.
+- Another track's compressor or EQ can react to a single drum, such as **Drums: Kick**.
+- A drum can play into a bus of its own instead of the group, and send to reverbs and delays.
 
 ## The five kits
 
@@ -33,12 +49,6 @@ Pans are as the audience hears them. Changing the kit replaces every drum, and U
 
 Deep kick, Punchy kick, Tight snare, Noise clap, Synth closed hat, Synth open hat, Synth low tom, Synth high tom, Synth cowbell, Rim click, Long sub kick, Snap snare, Crisp hat, Synth cymbal, Hand drum, Wood tap, Synth shaker and Zap. Any preset of [Subtractive](subtractive.md) works as a drum too.
 
-## The Mix view
-
-![The Mix view of the drum machine](../images/drums-mix.png)
-
-**Mix** shows a row of volume, pan, output and sends for each drum in place of the steps. A drum can play into a bus of its own, or be split out to a track of its own.
-
 ## Settings of a drum
 
 | Setting | Range | Starts at | What it does |
@@ -52,10 +62,10 @@ Deep kick, Punchy kick, Tight snare, Noise clap, Synth closed hat, Synth open ha
 | Start, End | 0% to 100% | 0%, 100% | Sound file only. Which part of the file plays. |
 | Cuts off | None, Group 1 to 3 | By kit | Drums of one group stop each other. |
 | MIDI note | C−1 to G9 | By kit | The note that plays it. |
-| Plays into | The machine or a bus | The machine | On a bus the drum has the effects of that bus, not those of the track. |
+| Plays into | The group or a bus | The group | On a bus the drum has the effects of that bus, not those of the group. |
 | Send | −∞ to +6 dB | −12 dB | How much also goes to another bus. |
 
-## Settings of the machine
+## Settings of the whole group
 
 <!-- settings:drums -->
 

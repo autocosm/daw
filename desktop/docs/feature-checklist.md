@@ -144,7 +144,8 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [ ] 5 · Pictures with points for the compressor, multiband, reverbs, delay, saturation, distortion, phaser, flanger, chorus, rotary, ring modulator, phase, width, maximizer, graphic EQ and gain
 - [ ] 5 · The sound modules' panels: sample, shapes, envelopes, harmonics, scope
 - [ ] 5 · Patch bay with cables and modules
-- [ ] 5 · Drum grid with patterns and rolls
+- [ ] 5 · Drums in Play: the Play view, patterns by letter, steps and rolls, a foldable group with a row and a strip for every drum
+- [ ] 5 · Effects and automation on single drums
 - [ ] 5 · The Field: the mix by frequency, pan and loudness, with handles for pan and EQ
 
 ## Freeze and load
