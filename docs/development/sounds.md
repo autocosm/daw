@@ -8,7 +8,7 @@ A sound source (`drums`) of up to 16 drums. Each drum is plain data (see the top
 instrument of the General MIDI bank, `synth` a full synth patch with an extra fall in pitch, `file` a sound from the project's pool. Behind each is an ordinary
 `midi`, `synth` or `audio` source, so whatever those learn, drums learn too. A drum cuts off its own last hit and the others in its `group`.
 
-A pattern is a notes clip: every drum answers to one MIDI `note`. The grid (`DAW.DrumView`) only shows and edits one block at a time,
+A pattern is a notes clip: every drum answers to one MIDI `note`. The grid (`DAW.DrumView`) shows a stretch of the song and edits one block at a time,
 so the piano roll, recording, Freeze and export need nothing special. Swing is written into the note times, and undone with them. Edits on the grid do not restart
 playback (`drums` in src/app.js), since the transport reads notes as they come up.
 
@@ -52,7 +52,8 @@ A group is still one channel with the source `drums`, so files from before are r
 
 The steps are `DAW.DrumView`, one for the app (`DAW.drums`). The Drums module of Play (src/play-drums.js) shows them with `heads` for the drums' names, and the
 Sound panel shows its `panel`. Blocks with the same notes and length are one pattern: `patterns` gives each a letter, and `edit` writes a change to all of them
-unless `alone` is set. A group without blocks shows a draft, which `land` puts into the song with the first hit.
+unless `alone` is set. The steps show a stretch of the song, not one block: `layout` picks 8, 4, 2 or 1 bars by the width and says for every column which
+block and which step of it that is, and `grab` makes the block of a pressed step the one to edit (`view.clip`). `chase` is Follow, `rest` holds it for a while. A group without blocks shows a draft, which `land` puts into the song with the first hit.
 
 ## The two synths
 
