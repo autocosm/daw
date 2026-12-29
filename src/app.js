@@ -7,6 +7,7 @@
   // a large audio buffer outlasts busy moments, a small one answers at once to keys. It cannot be changed later
   const engine = DAW.engine = new DAW.Engine(new AudioContext({latencyHint: load(UI).buffer === 'large' ? .05 : 'interactive'})), {ctx} = engine;
   const project = DAW.project = new DAW.Project(engine), auto = DAW.auto = new DAW.Automation(engine, project), transport = DAW.transport = new DAW.Transport(engine, project), rest = DAW.rest = new DAW.Rest(engine, project, transport);
+  const stunts = DAW.stuntPlay = new DAW.StuntPlay(engine, project, transport);
   const gauge = DAW.load = new DAW.Load(engine, project, transport), prints = DAW.prints = new DAW.Prints(engine, project, transport, gauge);
   const ORDER = ['audio', 'midi', 'waveform', 'synth', 'additive', 'drums'];
   const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
@@ -837,6 +838,8 @@
       render(); save();
     }
   });
+
+  stunts.onwrite = () => { timeline.globals.stunts.place(); play.sync(); editButtons(); save(); };
 
   // ---------- the Stage, in the same place: lights, sign, set list and MIDI cues
   const stageOut = DAW.stageOut = new DAW.StageOut(project, transport);
