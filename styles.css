@@ -163,7 +163,7 @@ h3,legend{margin:0;padding:0;font-size:13px;font-weight:700}
 /* A sound's settings run left to right. --cell is the width of one knob and --dial its size: both grow
    with the panel, so that every group stays in view where there is room and the panel scrolls where not. */
 #editor{--between:18px;--cell:68px;--dial:clamp(34px,100cqh - 116px,54px);display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px var(--between)}
-body:is([data-type=synth],[data-type=additive],[data-type=strings]) #editor{--cell:max(44px,3.85cqw);--dial:clamp(34px,(100cqh - 158px)/2,min(56px,var(--cell) - 8px))}
+body:is([data-type=synth],[data-type=additive],[data-type=strings],[data-type=sampler]) #editor{--cell:max(44px,3.85cqw);--dial:clamp(34px,(100cqh - 158px)/2,min(56px,var(--cell) - 8px))}
 .groups{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px var(--between)}
 [data-type=audio] .groups{flex:2 1 720px}[data-type=midi] #editor{--cell:62px}[data-type=midi] .groups{flex:0 1 480px}
 .group{flex:var(--n) 1 calc(var(--n)*var(--cell));min-width:min-content;max-width:calc(var(--n)*var(--cell)*1.4);border-top:2px solid var(--on);padding-top:3px}
@@ -172,7 +172,7 @@ body:is([data-type=synth],[data-type=additive],[data-type=strings]) #editor{--ce
 .top .choice button{min-height:20px;padding:0 7px;font-size:12px}
 .icons svg{display:block;width:17px;height:12px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linejoin:round;stroke-linecap:round;overflow:visible}
 .top .icons button{padding:0 5px}
-body:is([data-type=synth],[data-type=additive],[data-type=strings]) .top .choice>span{display:none}
+body:is([data-type=synth],[data-type=additive],[data-type=strings],[data-type=sampler]) .top .choice>span{display:none}
 .group .knobs{grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:0}
 .group .knob{font-size:11.5px;line-height:1.15;white-space:nowrap}
 .group .dial{width:var(--dial);height:var(--dial)}
@@ -472,11 +472,18 @@ main:has(>#library[hidden]){grid-template-columns:minmax(0,1fr)}
 .rack.empty{grid-template-columns:1fr}.rack.empty .offers button{padding:11px 13px}
 .rack:not(.empty) .offers{flex-direction:column;gap:5px;padding-top:26px}.rack:not(.empty) .offers button{flex:none;min-height:27px;padding:3px 10px}.rack:not(.empty) .offers button b{font-size:12.5px}
 @container (max-width:1020px){.group[aria-label="Waves and filter"]>.top>h3{display:none}.group[aria-label="Waves and filter"]>.top{justify-content:flex-start}}
-body:is([data-type=synth],[data-type=additive],[data-type=strings]) .top .icons button{padding:0 2px}body:is([data-type=synth],[data-type=additive],[data-type=strings]) .title h2{flex:none;max-width:300px}
+body:is([data-type=synth],[data-type=additive],[data-type=strings],[data-type=sampler]) .top .icons button{padding:0 2px}body:is([data-type=synth],[data-type=additive],[data-type=strings],[data-type=sampler]) .title h2{flex:none;max-width:300px}
 .group[aria-label="LFO 1"] .choice+.choice>span{display:inline!important;font-size:0}.group[aria-label="LFO 1"] .choice+.choice>span::after{content:"2";font-size:14px;font-weight:700}.group[aria-label="LFO 1"] .top{gap:5px}.group[aria-label="LFO 1"] .top .choice+.choice{gap:5px}
 .groups .group[aria-label=Playing]:has(.choice) h3{display:none}
 /* the instrument's own knobs beside the pictures of the String Model */
 .own-knobs .knobs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 0;--dial:clamp(34px,(100cqh - 150px)/2,52px)}.synth-view .group.own-knobs{min-width:132px}
+/* the Sampler: its instruments with how far they are loaded, and the map of keys that a press plays */
+.instruments{display:flex;flex-direction:column;gap:5px;flex:1;min-height:0;overflow:auto}.synth-view .group[aria-label=Instrument]:has(.instruments){min-width:150px}
+.instruments>button{position:relative;display:grid;align-content:center;gap:1px;flex:1 1 36px;max-height:58px;min-height:36px;padding:2px 10px;text-align:left;overflow:hidden}
+.instruments>button b{font-size:13px;line-height:1.15}.instruments>button span{font-size:11.5px;line-height:1.15;font-weight:500;font-variant-numeric:tabular-nums}.instruments>button i{position:absolute;left:0;bottom:0;height:3px;width:calc(var(--done,0)*100%);background:currentColor}
+.instruments>button[aria-checked=true]{background:var(--on);color:var(--paint);border-color:var(--on)}
+.instruments p{margin:2px 0;font-size:12px}.instruments p button{min-height:22px;margin:0 0 4px;padding:0 8px;display:block}
+.plot.keymap{cursor:pointer;touch-action:none}
 /* the advanced reverb's picture: which points are out, and the numbers of the picked one */
 .space-bar{position:absolute;left:8px;top:7px;display:flex;align-items:center;gap:12px;font-size:12px;color:#fff;cursor:default}
 .space-bar [role=group]{display:flex;border:1.5px solid #ffffff70;border-radius:7px;overflow:hidden;background:#1c1a26}

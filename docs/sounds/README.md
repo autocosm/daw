@@ -10,12 +10,13 @@ Every track has one sound module. Pick it from the menu on the track, and set it
 | [Subtractive](subtractive.md) | The all-round synth: two oscillators and a filter | 34 |
 | [Additive](additive.md) | A synth of up to 32 harmonics, for organs, bells and glassy pads | 20 |
 | [String Model](string-model.md) | Plucked, struck and bowed strings, modeled by physics: guitars, basses, violins, pianos, sitars | 33 |
+| [Sampler](sampler.md) | Recorded instruments: a grand piano, a lo-fi piano and a Wurlitzer electric piano | 17 |
 | [Drums](drums.md) | A drum machine with a step grid and up to 16 drums | 5 kits |
 
-[Cables and modules](cables-and-modules.md) explains the patch bay, the step sequencers and the macro knobs inside Subtractive, Additive and String Model.
+[Cables and modules](cables-and-modules.md) explains the patch bay, the step sequencers and the macro knobs inside Subtractive, Additive, String Model and Sampler.
 
 Pitch bend, the sustain pedal and the mod wheel are recorded with the notes. Nearly every setting can be [automated](../development/automation.md).
 
-**In the desktop app** all modules but the String Model, which so far is in the Chrome version only, play from a project just as they do in Chrome, and every setting has a plain knob. The panels in these pictures are from the Chrome version. They come to the desktop app in [phase 5](../../README.md#status).
+**In the desktop app** all modules but the String Model and the Sampler, which so far are in the Chrome version only, play from a project just as they do in Chrome, and every setting has a plain knob. The panels in these pictures are from the Chrome version. They come to the desktop app in [phase 5](../../README.md#status).
 
 The settings and presets on these pages are read from the code. See [how to update them](../README.md#keeping-these-pages-up-to-date). For how the modules are built, see the [developer notes](../development/sounds.md).

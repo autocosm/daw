@@ -9,9 +9,9 @@
   const project = DAW.project = new DAW.Project(engine), auto = DAW.auto = new DAW.Automation(engine, project), transport = DAW.transport = new DAW.Transport(engine, project), rest = DAW.rest = new DAW.Rest(engine, project, transport);
   const stunts = DAW.stuntPlay = new DAW.StuntPlay(engine, project, transport);
   const gauge = DAW.load = new DAW.Load(engine, project, transport), prints = DAW.prints = new DAW.Prints(engine, project, transport, gauge);
-  const ORDER = ['audio', 'midi', 'waveform', 'synth', 'additive', 'strings', 'drums'];
+  const ORDER = ['audio', 'midi', 'waveform', 'synth', 'additive', 'strings', 'sampler', 'drums'];
   const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
-  const say = text => { $('log').textContent = text; if (mastering.on) $('mastering-log').textContent = text; };
+  const say = DAW.sampler.tell = text => { $('log').textContent = text; if (mastering.on) $('mastering-log').textContent = text; };
   /* Mastering has a second engine, project and transport for the bounced song, and the header works on whichever is open (see mastering.js). */
   const mastering = DAW.mastering = new DAW.Mastering({project, engine, transport, load: gauge, prints});
   const live = () => mastering.on ? mastering.desk : DAW;
@@ -961,6 +961,7 @@
     synth: 'Bright waves, shaped by a filter that takes away from them.',
     additive: 'Up to 32 harmonics, each with a level of its own.',
     strings: 'Strings modeled by physics.',
+    sampler: 'Recorded pianos, loaded as needed.',
     drums: 'Up to 16 drums on a grid of steps.'
   };
 
@@ -1085,6 +1086,7 @@
     controls = []; when = [];
     if (channel().frozen) { $('editor').replaceChildren(coldCard(channel())); return; } // whoever asks: its settings are not heard until it is unfrozen
     if (type === 'drums') { if (drums.panel.parentNode !== $('editor')) $('editor').replaceChildren(drums.panel); drums.show(channel(), blockOf(channel(), drums.clip?.id), oneDrum()); return; }
+    if (type === 'sampler') s.fetch();
     const views = s.constructor.LINKS && ui.synth !== 'knobs';
     $('synth-views').hidden = !s.constructor.LINKS;
     if (!views) for (const p of s.constructor.schema) {
@@ -1110,7 +1112,7 @@
   }
 
   const synths = new DAW.SynthView({
-    changed: () => save(), say,
+    changed: anew => { if (anew) title(); save(); }, say,
     sure: (name, lost) => { $('sure-title').textContent = `Are you sure you want to delete ${name}?`; $('sure-lost').textContent = lost; return answer($('sure')).then(a => a === 'yes'); }
   });
   $('synth-views').append(DAW.choice({id: 'synth', label: 'View', group: 'View', options: DAW.SYNTH_VIEWS}, () => ui.synth, v => { ui.synth = v; save(); drawEditor(); }));

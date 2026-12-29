@@ -11,6 +11,7 @@ Paths are from the top of the repository.
 - `src/core.js`: the source contract, channels, buses and the engine
 - `src/audio.js`, `src/midi.js`, `src/waveform.js`, `src/synth.js`, `src/additive.js`: the sound sources. `synth` is called Subtractive on screen
 - `src/string-core.js`, `src/strings.js`: the String Model (type `strings`): the string itself, and its settings, presets, bodies and notes; `src/strings-view.js`: its pictures
+- `src/sampler.js`: the Sampler (type `sampler`): fetches recordings, its settings, presets and notes; `src/sampler-library.js`: what recordings there are, made by `docs/tools/samples.py`; `src/sampler-view.js`: its pictures
 - `src/voice.js`: what every sounding note has (`DAW.Note`), and the oscillator note shared by Waveform, Subtractive and the MIDI stand-in sounds
 - `src/routing.js`: cables and source modules (step sequencer, macro knob) inside the synths; `src/synth-view.js`: their graphs, patch bay and modules
 - `src/dls.js`: reads and plays the Mac's General MIDI sound bank
@@ -66,7 +67,7 @@ Paths are from the top of the repository.
 
 ```js
 const {project, transport} = DAW;
-const channel = project.addChannel('synth', 'Lead');   // 'audio', 'midi', 'waveform', 'synth', 'additive', 'strings' or 'drums'
+const channel = project.addChannel('synth', 'Lead');   // 'audio', 'midi', 'waveform', 'synth', 'additive', 'strings', 'sampler' or 'drums'
 channel.source.set('cutoff', 1200);
 channel.setStrip({volume: -6, stereo: false, pan: .3}); // decibels; -1 is left, 1 is right
 channel.setStrip({stereo: true, left: -1, right: .5}); // a stereo channel places each side
