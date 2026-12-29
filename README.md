@@ -10,7 +10,7 @@ There are two versions, and they open and save the same projects.
 | --- | --- | --- |
 | **What it is** | The complete DAW, in the browser | The same DAW in C++, for macOS, Windows and Linux |
 | **Tracks, piano roll, Mixer, export** | Yes | Yes |
-| **[6 sound modules](docs/sounds/README.md), [19 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the Noise Gate, and have plain knobs |
+| **[7 sound modules](docs/sounds/README.md), [19 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the String Model and the Noise Gate, and have plain knobs |
 | **The Field (a visualizer of the mix), automation lanes, patch bay, [Play](docs/README.md) with drum patterns and stunts, freeze** | Yes | Not yet |
 | **[Mastering view](docs/mastering.md), Stage cues, Ask Claude** | Yes | Not yet |
 | **Recording from a microphone or line input** | No | Planned |
@@ -61,7 +61,7 @@ To build it yourself, see [Build and run](desktop/README.md#build-and-run).
 ## Documentation
 
 - **[User guide](docs/daw-user-guide.pdf)** (PDF, 119 pages, [download](https://github.com/autocosm/daw/raw/main/docs/daw-user-guide.pdf)): the whole Chrome version, from the first song to the finished master
-- **[Sound modules](docs/sounds/README.md)**: Audio, MIDI, Waveform, Subtractive, Additive and Drums, with their settings and presets
+- **[Sound modules](docs/sounds/README.md)**: Audio, MIDI, Waveform, Subtractive, Additive, String Model and Drums, with their settings and presets
 - **[Effects](docs/effects/README.md)**: all 18, with their settings and presets
 - **[Mastering](docs/mastering.md)**: the Mastering view and its eleven ready-made chains
 - **For developers**: [the Chrome version](src/README.md), [the desktop app](desktop/README.md) and [notes by topic](docs/README.md#for-developers)

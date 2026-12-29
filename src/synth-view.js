@@ -396,7 +396,11 @@
         return keep(el);
       };
       this.parts = [];
-      if (this.view === 'graph') {
+      if (this.view === 'graph' && s.constructor.type === 'strings') {
+        const [parts, sections] = DAW.stringGraph(s, host, {picture, block, find, show, settings});
+        this.parts = parts;
+        this.el.replaceChildren(...sections);
+      } else if (this.view === 'graph') {
         const sub = s.constructor.type === 'synth', tone = DAW.choice({id: 'tone', label: 'Tone', group: 'Harmonics', options: [['A', 'Tone A'], ['B', 'Tone B']]}, () => this.tone, v => { this.tone = v; this.sync(); });
         const from = sub ? null : h('select', {'aria-label': 'Start this tone from', onchange: () => { s.set(this.tone === 'B' ? 'toneB' : 'toneA', H.write(H.SHAPES[from.value])); from.value = ''; host.changed(); }}, h('option', {value: ''}, 'Start from'), Object.keys(H.SHAPES).map(k => h('option', {value: k}, k)));
         const main = sub ? filterPlot(s, host) : harmonicPlot(s, host, this), e2 = envelope(s, host, 'Envelope 2', ['fAttack', 'fDecay', 'fSustain', 'fRelease'], HUE.env), e1 = envelope(s, host, 'Volume envelope', ['attack', 'decay', 'sustain', 'release'], HUE.level);

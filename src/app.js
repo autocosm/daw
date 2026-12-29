@@ -9,7 +9,7 @@
   const project = DAW.project = new DAW.Project(engine), auto = DAW.auto = new DAW.Automation(engine, project), transport = DAW.transport = new DAW.Transport(engine, project), rest = DAW.rest = new DAW.Rest(engine, project, transport);
   const stunts = DAW.stuntPlay = new DAW.StuntPlay(engine, project, transport);
   const gauge = DAW.load = new DAW.Load(engine, project, transport), prints = DAW.prints = new DAW.Prints(engine, project, transport, gauge);
-  const ORDER = ['audio', 'midi', 'waveform', 'synth', 'additive', 'drums'];
+  const ORDER = ['audio', 'midi', 'waveform', 'synth', 'additive', 'strings', 'drums'];
   const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
   const say = text => { $('log').textContent = text; if (mastering.on) $('mastering-log').textContent = text; };
   /* Mastering has a second engine, project and transport for the bounced song, and the header works on whichever is open (see mastering.js). */
@@ -960,6 +960,7 @@
     waveform: 'One oscillator and a volume envelope.',
     synth: 'Bright waves, shaped by a filter that takes away from them.',
     additive: 'Up to 32 harmonics, each with a level of its own.',
+    strings: 'Strings modeled by physics.',
     drums: 'Up to 16 drums on a grid of steps.'
   };
 

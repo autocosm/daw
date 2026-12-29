@@ -83,6 +83,25 @@ and the same sound, and drums don't show them. `hidden` settings have no knob, b
 
 Checked by rendering: all 24 earlier presets and Waveform's are the same as before within -120 dB; harmonics match the drawn ones within -97 dB.
 
+## The String Model
+
+Type `strings`. `src/string-core.js` is the string, `src/strings.js` everything around it, `src/strings-view.js` the pictures.
+
+- A note is one AudioWorklet node (`daw-string`) with up to four strings, each two delay lines that meet where the string is played: one to the nut, one to the
+  bridge. That is what lets a bow, a hammer or a finger act on a string that already moves, which one Karplus-Strong loop can't do.
+- In each loop: a one-pole filter that is solved from Ring and Damping, so that the decay times are the asked ones; four all-pass filters for stiffness; a read
+  between two samples with a curve through six points; and for the sitar a short lattice that takes nothing away, driven by the string's own swing.
+  The delays of all of these are taken off the loop's length, which keeps it in tune.
+- The bow is the usual friction curve. Hammers are a mass on a nonlinear felt. The magnet pushes along with the string's own speed and lets up at its goal.
+- Bodies and the strings that ring along are the same for all notes, so each is worked out once as an impulse response (`BODIES`, `TUNINGS`) and convolved.
+- The code gets into the audio thread as `limiter.js` does it: from its file, or from a blob. Where neither is let in, `DAW.strings.buffer` works out each
+  note beforehand, and knobs wait for the next note. A render has to `await DAW.strings.load(ctx)` first; export.js does.
+- Whatever is by chance comes from `DAW.chance`, so exports, frozen tracks and background recordings repeat.
+- A setting that should move while a note sounds must be in `LIVE` (strings.js) and in `PARAMS` (string-core.js). A setting of one instrument is listed in `own`.
+
+Checked by rendering: plucked and struck notes from 28 to 100 are within 0.1 cents of their pitch, and decay times are as asked. Bowed ones are within
+about 9 cents, magnets within 13 on the lowest notes and 5 above. The same export twice differs by less than -130 dB. Presets were brought to alike loudness by measuring, not by ear.
+
 ## The computer's own instruments
 
 The MIDI module plays the bank of General MIDI instruments that comes with the computer: `gs_instruments.dls` on macOS, `gm.dls` on Windows (not tried yet).
