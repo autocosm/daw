@@ -30,10 +30,12 @@
 @media(max-width:1120px){.stunt-panel{flex-wrap:wrap;gap:12px 0}}
 
 #stunts{height:27px}#stunts.folded{height:22px}#stunts.folded .stunt{pointer-events:none}#stunts.folded .stunt span{display:none}
-.stunt-lane{position:relative;flex:1;background:var(--lane);cursor:text;touch-action:none}
+.stunt-lane{position:relative;flex:1;background:var(--lane);cursor:text;touch-action:none;user-select:none;-webkit-user-select:none}
+.stunt-lane:not([data-tool=pointer]),.stunt-lane:not([data-tool=pointer]) .stunt{cursor:var(--cursor)}.stunt-lane:not([data-tool=pointer]) .edge{display:none}
 .stunt{position:absolute;top:2px;bottom:2px;min-height:0;padding:0;border:0;border-radius:5px;background:var(--stunt);color:#17161c;box-shadow:inset 0 0 0 1.5px #17161c40;overflow:clip;text-align:left;cursor:grab;touch-action:none;font-size:11.5px;font-weight:600;line-height:22px}
 .stunt span{position:sticky;left:calc(var(--gutter) + 2px);display:inline-block;max-width:100%;padding:0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top;pointer-events:none}
 .folded .stunt{top:4px;bottom:4px}
 .stunt.some{background:repeating-linear-gradient(115deg,var(--stunt) 0 9px,color-mix(in srgb,var(--stunt) 82%,#fff) 9px 18px)}
 .stunt[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px light-dark(#17161c,#fff)}.stunt.held{cursor:grabbing}
+.stunt.hushed{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--stunt)}.stunt.hushed span{opacity:.6}.stunt.hushed[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px light-dark(#17161c,#fff)}
 .stunt:focus-visible{outline-offset:-3px}

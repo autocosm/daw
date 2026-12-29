@@ -3,7 +3,9 @@
    is held, as in Logic. The pointer works on the blocks themselves, see Timeline.makeClip. The others take a press anywhere on
    a row before the blocks hear of it: `press` starts what the tool does, which returns {move, up}.
    The marquee is a stretch of time on some tracks, `area`: {from, to, ids}. While there is one, the commands are about what is
-   inside, and blocks are cut at its edges when that is needed. Otherwise they are about the selected blocks. */
+   inside, and blocks are cut at its edges when that is needed. Otherwise they are about the selected blocks.
+   The Stunts lane (stunt-lane.js) takes part in all of it: its blocks are called tricks here, `area.stunts` says that the marquee is over them,
+   and where a channel is asked for, null means that lane. */
 {
   const {h, clamp, Blocks} = DAW, {end} = Blocks, {uid} = DAW;
   const MAC = DAW.system === 'mac', OTHER = MAC ? 'Meta' : 'Control', ALT = MAC ? 'Option' : 'Alt';
@@ -51,8 +53,8 @@
     }
     show() {
       const {timeline: {rowsEl}, buttons, now} = this, key = DAW.keys('⌘').replace('+', '');
-      rowsEl.dataset.tool = now;
-      rowsEl.style.setProperty('--cursor', TOOLS[now].spot ? cursor(TOOLS[now]) : now === 'slip' ? 'ew-resize' : 'crosshair');
+      const look = TOOLS[now].spot ? cursor(TOOLS[now]) : now === 'slip' ? 'ew-resize' : 'crosshair';
+      for (const el of [rowsEl, this.lane.lane]) { el.dataset.tool = now; el.style.setProperty('--cursor', look); }
       if (now !== 'scissors') this.line.hidden = true;
       buttons.tool.replaceChildren(DAW.icon(TOOLS[this.tool].icon)); buttons.too.replaceChildren(h('small', {}, key), DAW.icon(TOOLS[this.too].icon));
       buttons.tool.setAttribute('aria-label', `Tool: ${TOOLS[this.tool].text}`); buttons.too.setAttribute('aria-label', `Tool while ${MAC ? 'Command' : 'Control'} is held: ${TOOLS[this.too].text}`);
@@ -81,25 +83,45 @@
     }
     /* The time that is selected: {from, to}, or null. */
     get span() {
-      const all = this.project.blocks(this.timeline.chosen).map(x => x.clip);
+      const all = [...this.project.blocks(this.timeline.chosen).map(x => x.clip), ...this.tricks];
       return this.area ?? (all.length ? {from: Math.min(...all.map(k => k.start)), to: Math.max(...all.map(end))} : null);
     }
     /* After any change: forgets tracks that are gone. */
     tidy() {
       const {area, box, project} = this, ids = area?.ids.filter(id => project.channel(id));
-      if (area && ids.length < area.ids.length) this.setArea(ids.length ? {...area, ids} : null);
+      if (area && ids.length < area.ids.length) this.setArea(ids.length || area.stunts ? {...area, ids} : null);
       if (box?.matches(':popover-open') && !project.find(box.dataset.of)) box.hidePopover();
     }
-    covers(c, t) { const a = this.area; return !!a && t >= a.from && t <= a.to && a.ids.includes(c.id) && !c.frozen; }
+    covers(c, t) { const a = this.area; return !!a && t >= a.from && t <= a.to && (c ? a.ids.includes(c.id) && !c.frozen : a.stunts); }
     paint() {
       const {area, timeline} = this;
-      for (const r of timeline.rows.values()) {
-        const on = area?.ids.includes(r.channel.id);
+      for (const r of [this.lane, ...timeline.rows.values()]) {
+        const on = r.channel ? area?.ids.includes(r.channel.id) : area?.stunts;
         if (!on) { r.area?.remove(); r.area = null; continue; }
         if (!r.area) r.lane.append(r.area = h('i', {className: 'area'}));
         r.area.style.left = area.from * timeline.pps + 'px'; r.area.style.width = Math.max(1, (area.to - area.from) * timeline.pps) + 'px';
       }
     }
+
+    // ---------- stunts
+    get lane() { return this.timeline.globals.stunts; }
+    /* The stunts a command is about, as they are. */
+    get tricks() {
+      const {area, lane, project: {stunts}} = this;
+      return area ? area.stunts ? stunts.list.filter(k => k.start < area.to - .001 && end(k) > area.from + .001) : [] : stunts.list.filter(k => lane.chosen.has(k.id));
+    }
+    /* The same, cut out at the edges of the marquee. Call this inside `edit`. */
+    takeTricks() { const {area} = this; return area?.stunts ? this.project.stunts.isolate(area.from, area.to) : this.tricks; }
+    /* The stunts that a drag takes along: [{k, was}]. With `copy`, others stay where they were. */
+    lifted({copy, side}) {
+      const {stunts} = this.project, all = this.takeTricks().map(k => ({k, was: {...k}}));
+      if (copy && !side) for (const {was} of all) stunts.add(was);
+      return all;
+    }
+    /* Selects blocks and stunts together. */
+    select(ids, tricks) { this.timeline.chooseAll(ids); this.lane.choose(tricks, true); }
+    trick(x, y) { const id = document.elementFromPoint(x, y)?.closest('.stunt')?.dataset.stunt; return id ? this.project.stunts.get(id) : null; }
+    named(k) { return `the ${this.project.stunts.say(k)} stunt`; }
 
     // ---------- presses
     /* The block at a place on screen: {channel, clip}, or null. */
@@ -109,13 +131,13 @@
     press(e, c, r) {
       if (e.button || DAW.forMenu(e) || e.target.closest('input')) return;
       this.by = DAW.adds(e) ? 'too' : 'tool';
-      const id = this[this.by], hit = this.under(e.clientX, e.clientY);
+      const id = this[this.by], hit = c ? this.under(e.clientX, e.clientY) : this.trick(e.clientX, e.clientY);
       if (id === 'pointer' && hit) return;
       e.stopPropagation(); e.preventDefault();
       document.activeElement?.blur?.();
-      this.on.select(c);
-      if (c.frozen && !['pointer', 'marquee'].includes(id)) { this.on.cold(c); return; }
-      const {lane} = r, x0 = e.clientX, y0 = e.clientY, act = this[id]({e, c, r, hit, t: this.timeline.timeAt(x0)});
+      if (c) this.on.select(c);
+      if (c?.frozen && !['pointer', 'marquee'].includes(id)) { this.on.cold(c); return; }
+      const {lane} = r, x0 = e.clientX, y0 = e.clientY, act = this[c || ['pointer', 'marquee', 'eraser'].includes(id) ? id : id + 'Trick']({e, c, r, hit, t: this.timeline.timeAt(x0)});
       if (!act) return;
       lane.setPointerCapture(e.pointerId);
       let moved = false;
@@ -133,59 +155,70 @@
     }
     /* The scissors show where they would cut. */
     hover(e, r) {
-      const id = e.type === 'pointerleave' || e.buttons ? '' : DAW.adds(e) ? this.too : this.tool, hit = id === 'scissors' && this.under(e.clientX, e.clientY);
+      const id = e.type === 'pointerleave' || e.buttons ? '' : DAW.adds(e) ? this.too : this.tool, hit = id === 'scissors' && (r.channel ? this.under(e.clientX, e.clientY) : this.trick(e.clientX, e.clientY));
       this.by = DAW.adds(e) ? 'too' : 'tool';
-      if (hit && !hit.channel.frozen) this.mark(r, this.snap(this.timeline.timeAt(e.clientX), e), hit.clip); else if (!e.buttons) this.line.hidden = true;
+      if (hit && !hit.channel?.frozen) this.mark(r, this.snap(this.timeline.timeAt(e.clientX), e), hit.clip ?? hit); else if (!e.buttons) this.line.hidden = true;
     }
     mark(r, t, k) { this.line.hidden = t <= k.start || t >= end(k); if (this.line.parentNode !== r.lane) r.lane.append(this.line); this.line.style.left = t * this.timeline.pps + 'px'; }
 
     /* A click on empty space places the playhead. A drag selects the blocks that its frame touches. */
     pointer({e, t: t0}) {
-      const {timeline: tl, project, transport, frame} = this, box = tl.sheet.getBoundingClientRect(), y0 = e.clientY - box.top, had = e.shiftKey ? [...tl.chosen] : [];
+      const {timeline: tl, project, transport, frame} = this, box = tl.sheet.getBoundingClientRect(), y0 = e.clientY - box.top, had = e.shiftKey ? [...tl.chosen] : [], too = e.shiftKey ? [...this.lane.chosen] : [];
       if (!e.shiftKey) { tl.choose(null); this.setArea(null); }
       return {
         move: (e, t) => {
-          const y = e.clientY - tl.sheet.getBoundingClientRect().top, [a, b] = t < t0 ? [t, t0] : [t0, t], [top, low] = y < y0 ? [y, y0] : [y0, y], ids = [...had];
+          const y = e.clientY - tl.sheet.getBoundingClientRect().top, [a, b] = t < t0 ? [t, t0] : [t0, t], [top, low] = y < y0 ? [y, y0] : [y0, y], ids = [...had], tricks = [...too];
           frame.hidden = false;
           Object.assign(frame.style, {left: tl.gutter + a * tl.pps + 'px', width: (b - a) * tl.pps + 'px', top: top + 'px', height: low - top + 'px'});
-          const at = tl.sheet.getBoundingClientRect().top;
-          for (const r of tl.rows.values()) { const q = r.el.getBoundingClientRect(); if (q.top - at < low && q.bottom - at > top) for (const k of r.channel.clips) if (k.start < b && end(k) > a && !ids.includes(k.id)) ids.push(k.id); }
-          tl.chooseAll(ids);
+          const at = tl.sheet.getBoundingClientRect().top, head = tl.globals.el.getBoundingClientRect().bottom - at, own = this.lane.lane.getBoundingClientRect(); // rows go on behind the head
+          for (const r of tl.rows.values()) { const q = r.el.getBoundingClientRect(); if (Math.max(q.top - at, head) < low && q.bottom - at > Math.max(top, head)) for (const k of r.channel.clips) if (k.start < b && end(k) > a && !ids.includes(k.id)) ids.push(k.id); }
+          const over = own.height && own.top - at < low && own.bottom - at > top;
+          frame.style.zIndex = over ? 5 : ''; // in front of the head, where the Stunts lane is
+          if (over) for (const k of project.stunts.list) if (k.start < b && end(k) > a && !tricks.includes(k.id)) tricks.push(k.id);
+          this.select(ids, tricks);
         },
         up: (e, t, moved) => {
           frame.hidden = true;
           if (!moved) { transport.seek(t0); this.on.save(); }
-          else if (tl.chosen.size) { const f = project.find(tl.selected); if (f) this.on.select(f.channel); this.on.say(`Selected ${count(tl.chosen.size)}.`); }
+          else if (this.any) { const f = project.find(tl.selected); if (f) this.on.select(f.channel); this.on.say(`Selected ${count(tl.chosen.size + this.lane.chosen.size)}.`); }
         }
       };
     }
     marquee({c, e, t}) {
-      const {timeline: tl, project, transport} = this, from = this.snap(t, e), row = project.channels.indexOf(c);
+      const {timeline: tl, project, transport} = this, from = this.snap(t, e), row = c ? project.channels.indexOf(c) : -1;
       this.setArea(null); tl.choose(null);
       return {
         move: (e, t) => {
-          const to = this.snap(t, e), at = tl.rowAt(e.clientY), other = at ? project.channels.indexOf(at) : -1, last = other >= 0 ? other : this.area ? this.lastRow : row;
+          const to = this.snap(t, e), own = this.lane.lane.getBoundingClientRect(), at = own.height && e.clientY >= own.top && e.clientY < own.bottom ? null : tl.rowAt(e.clientY) ?? undefined, last = at === null ? -1 : at ? project.channels.indexOf(at) : this.area ? this.lastRow : row;
           this.lastRow = last;
-          if (Math.abs(to - from) > 1e-3) this.setArea({from: Math.min(from, to), to: Math.max(from, to), ids: project.channels.slice(Math.min(row, last), Math.max(row, last) + 1).map(x => x.id)}); else this.setArea(null);
+          if (Math.abs(to - from) > 1e-3) this.setArea({from: Math.min(from, to), to: Math.max(from, to), ids: project.channels.slice(Math.max(0, Math.min(row, last)), Math.max(row, last) + 1).map(x => x.id), stunts: Math.min(row, last) < 0}); else this.setArea(null);
         },
         up: (e, t, moved) => {
           if (!transport.playing) transport.seek(this.area ? this.area.from : from);
           this.on.save();
-          if (this.area) this.on.say(`Selected ${seconds(this.area.to - this.area.from)} on ${count(this.area.ids.length, 'track')}. Copy, cut, delete, split or drag that part.`);
+          if (this.area) this.on.say(`Selected ${seconds(this.area.to - this.area.from)} on ${[this.area.stunts && 'the Stunts lane', this.area.ids.length && count(this.area.ids.length, 'track')].filter(Boolean).join(' and ')}. Copy, cut, delete, split or drag that part.`);
         }
       };
     }
-    eraser({hit}) {
+    eraser({e}) {
       const {project, timeline: tl} = this, gone = [];
-      const rub = f => {
+      const rub = (x, y) => {
+        const f = this.under(x, y), k = f ? null : this.trick(x, y);
+        if (k) {
+          const all = this.lane.chosen.has(k.id) ? this.tricks : [k];
+          if (!gone.length) project.mark();
+          gone.push(...all.map(k => ({clip: {name: this.named(k)}})));
+          for (const x of all) project.stunts.remove(x.id);
+          this.lane.place();
+        }
         if (!f || f.channel.frozen) return;
         const all = tl.chosen.has(f.clip.id) ? project.blocks(tl.chosen).filter(x => !x.channel.frozen) : [f];
         if (!gone.length) project.mark();
         gone.push(...all); project.removeBlocks(all);
         tl.choose(null); tl.sync();
       };
-      rub(hit);
-      return {move: e => rub(this.under(e.clientX, e.clientY)), up: () => { if (gone.length) { project.changed(); this.on.say(`Erased ${gone.length > 1 ? count(gone.length) : gone[0].clip.name}. Undo brings ${gone.length > 1 ? 'them' : 'it'} back.`); } }};
+      rub(e.clientX, e.clientY);
+      return {move: e => rub(e.clientX, e.clientY), up: () => { if (gone.length) { project.changed(); this.on.say(`Erased ${gone.length > 1 ? count(gone.length) : gone[0].clip.name}. Undo brings ${gone.length > 1 ? 'them' : 'it'} back.`); } }};
     }
     scissors({hit, e, r}) {
       if (!hit) return null;
@@ -288,81 +321,158 @@
       };
     }
 
+    // ---------- the tools that do something else in the Stunts lane
+    scissorsTrick({hit, e, r}) {
+      if (!hit) return null;
+      const {project, timeline: tl} = this, at = e => this.snap(tl.timeAt(e.clientX), e);
+      this.mark(r, at(e), hit);
+      return {
+        move: e => this.mark(r, at(e), hit),
+        up: e => {
+          const t = at(e), all = this.lane.chosen.has(hit.id) ? this.tricks : [hit], piece = t - hit.start;
+          this.line.hidden = true;
+          if (e.type !== 'pointerup' || !all.some(k => t > k.start + .01 && t < end(k) - .01)) return;
+          if (e.altKey && hit.length / piece > 500) { this.on.say('These pieces would be too short.'); return; }
+          const made = project.edit(() => all.flatMap(k => {
+            const out = [];
+            let right = project.stunts.split(k.id, t);
+            while (right) { out.push(right.id); right = e.altKey ? project.stunts.split(right.id, right.start + piece) : null; }
+            return out;
+          }));
+          this.select([], made);
+          this.on.say(`Cut ${this.named(hit)}. Each part begins its trick anew.`);
+        }
+      };
+    }
+    glueTrick({hit}) {
+      if (!hit) return null;
+      return {up: e => {
+        if (e.type !== 'pointerup') return;
+        const to = k => [...k.to].sort().join(), next = this.project.stunts.list.find(k => k !== hit && k.start >= hit.start && k.kind === hit.kind && to(k) === to(hit));
+        if (this.tricks.length > 1 && this.lane.chosen.has(hit.id)) this.joinTricks(this.tricks);
+        else if (next) this.joinTricks([hit, next]);
+        else this.on.say(`There is no other ${DAW.Stunts.KINDS[hit.kind].label} after this one to join it to.`);
+      }};
+    }
+    muteTrick({hit}) { return hit && {up: e => { if (e.type === 'pointerup') this.hush([], this.lane.chosen.has(hit.id) ? this.tricks : [hit]); }}; }
+    fadeTrick() { this.on.say('Stunts have no fades. Double-click one to set its amount, its filter and its tail.'); return null; }
+    slipTrick() { this.on.say('A stunt plays the song from where it stands, so there is nothing to slip. Drag it with the Pointer.'); return null; }
+    /* Draws a stunt like the ones before it. What it does is changed in Play. */
+    pencilTrick({e, hit, t: t0}) {
+      const {project, lane} = this, {stunts} = project;
+      if (hit) { lane.choose([hit.id]); return null; }
+      const near = stunts.list.findLast(k => k.start <= t0) ?? stunts.list[0], {kind, set, to} = near ?? {...stunts.pads[0], to: stunts.to};
+      let k = null;
+      const put = (from, length) => {
+        if (length < .03) return;
+        if (!k) { project.mark(); k = stunts.add({kind, set, to, start: from, length}); }
+        Object.assign(k, {start: from, length}); lane.place(); lane.choose([k.id]);
+      };
+      return {
+        move: (e, t) => { const [a, b] = [this.snap(t0, e), this.snap(t, e)]; put(Math.min(a, b), Math.abs(a - b)); },
+        up: (e, t, moved) => {
+          if (!moved) put(this.snap(t0, e), project.beat);
+          if (!k) return;
+          stunts.sort(); project.changed();
+          this.on.say(`Made ${this.named(k)}. Double-click it to change what it does.`);
+        }
+      };
+    }
+    joinTricks(all) {
+      const {project} = this, to = k => [...k.to].sort().join(), first = all[0], last = Math.max(...all.map(end));
+      if (all.some(k => k.kind !== first.kind || to(k) !== to(first))) { this.on.say('Only stunts of the same kind, on the same tracks, can be joined.'); return; }
+      project.edit(() => { first.length = last - first.start; for (const k of all.slice(1)) project.stunts.remove(k.id); });
+      this.select([], [first.id]);
+      this.on.say(`Joined ${count(all.length, 'stunt')} into one, with the settings of the first.`);
+    }
+
     // ---------- commands
     /* Whether there is anything they could work on. */
-    get any() { return !!this.area || this.timeline.chosen.size > 0; }
+    get any() { return !!this.area || this.timeline.chosen.size > 0 || this.lane.chosen.size > 0; }
     /* The blocks a command is about. Inside the marquee they are cut out first, so call this inside `edit`. */
     take() {
       const {project, area, timeline} = this;
       return area ? project.isolate(this.tracks(), area.from, area.to) : project.blocks(timeline.chosen).filter(x => !x.channel.frozen);
     }
     /* Says why when there is nothing to change. */
-    ready(want = () => true, why = '') {
+    ready(want = () => true, why = '', tricks = false) { // `tricks`: the command works on stunts too
+      if (tricks && this.tricks.some(want)) return true;
       const {project, area, timeline} = this, all = area ? this.tracks().flatMap(channel => channel.clips.filter(k => k.start < area.to && end(k) > area.from).map(clip => ({channel, clip}))) : project.blocks(timeline.chosen), open = all.filter(x => !x.channel.frozen);
-      if (!open.length) { if (all.length) this.on.cold(all[0].channel); else if (area) this.on.say('There is no block inside the marquee.'); return false; }
+      if (!open.length) { if (this.tricks.length && !tricks) this.on.say('That is for blocks of audio, not for stunts.'); else if (this.tricks.length && why) this.on.say(why); else if (all.length) this.on.cold(all[0].channel); else if (area) this.on.say('There is no block inside the marquee.'); return false; }
       if (open.some(x => want(x.clip))) return true;
       if (why) this.on.say(why);
       return false;
     }
-    /* Makes an undoable change to the blocks. What stays selected afterwards is what `fn` returns, or the same as before. */
-    edit(fn) {
-      const {project, timeline} = this, ids = project.edit(() => { const got = this.take(), out = fn(got); return (out ?? got).map(x => x.clip.id); });
+    /* Makes an undoable change to the blocks, and with `also` to the stunts. What stays selected afterwards is what they return, or the same as before. */
+    edit(fn, also) {
+      const {project} = this, [ids, tricks] = project.edit(() => {
+        const got = this.take(), more = also ? this.takeTricks() : this.area ? [] : this.tricks, out = fn(got);
+        return [(out ?? got).map(x => x.clip.id), (also?.(more) ?? more).map(k => k.id)];
+      });
       this.setArea(null);
-      timeline.chooseAll(ids.filter(id => project.find(id)));
+      this.select(ids.filter(id => project.find(id)), tricks);
     }
     remove(close) {
-      if (!this.ready()) return;
-      const {project, area} = this, tracks = this.tracks().filter(c => !c.frozen);
+      if (!this.ready(undefined, '', true)) return;
+      const {project, area} = this, {stunts} = project, tracks = this.tracks().filter(c => !c.frozen);
       this.edit(got => {
         if (!close) project.removeBlocks(got);
         else if (area) { project.removeBlocks(got); for (const c of tracks) project.shift(c, area.to, area.from - area.to); }
         else project.removeAndClose(got);
         return [];
+      }, more => {
+        for (const k of more) stunts.remove(k.id);
+        if (close && area) { if (area.stunts) stunts.shift(area.to, area.from - area.to); }
+        else if (close) for (const k of more.toReversed()) stunts.shift(end(k), -k.length);
+        return [];
       });
     }
     /* Cuts at the edges of the marquee, or the selected blocks at the playhead. */
     split() {
-      if (this.area) { if (this.ready()) this.edit(() => null); return; }
-      const {project, transport, timeline} = this, at = transport.heard;
-      if (!this.ready(k => at > k.start + .01 && at < end(k) - .01, 'Place the playhead inside the selected block to split it.')) return;
-      const made = project.edit(() => this.take().map(x => project.split(x.clip.id, at)).filter(Boolean));
-      timeline.chooseAll(made.map(k => k.id));
+      if (this.area) { if (this.ready(undefined, '', true)) this.edit(() => null, () => null); return; }
+      const {project, transport} = this, at = transport.heard;
+      if (!this.ready(k => at > k.start + .01 && at < end(k) - .01, 'Place the playhead inside the selected block to split it.', true)) return;
+      const [made, more] = project.edit(() => [this.take().map(x => project.split(x.clip.id, at)), this.tricks.map(k => project.stunts.split(k.id, at))].map(x => x.filter(Boolean).map(k => k.id)));
+      this.select(made, more);
     }
-    /* Copies of what is selected: {items: [{clip, from}], start, length}. */
+    /* Copies of what is selected: {items: [{clip, from}], tricks, start, length}. */
     copied() {
       const {project, area, timeline} = this;
       const items = area ? this.tracks().flatMap(from => from.clips.map(k => Blocks.slice(k, area.from, area.to)).filter(Boolean).map(clip => ({clip, from}))) : project.blocks(timeline.chosen).map(x => ({clip: structuredClone(x.clip), from: x.channel}));
-      if (!items.length) return null;
-      const start = area?.from ?? Math.min(...items.map(x => x.clip.start));
-      return {items, start, length: (area?.to ?? Math.max(...items.map(x => end(x.clip)))) - start};
+      const tricks = this.tricks.map(k => { const a = Math.max(k.start, area?.from ?? 0), b = Math.min(end(k), area?.to ?? Infinity), {ride} = k; return structuredClone({...k, start: a, length: b - a, ...ride && a > k.start && {ride: DAW.Stunts.later(ride, a - k.start)}}); });
+      const all = [...items.map(x => x.clip), ...tricks];
+      if (!all.length) return null;
+      const start = area?.from ?? Math.min(...all.map(k => k.start));
+      return {items, tricks, start, length: (area?.to ?? Math.max(...all.map(end))) - start};
     }
     /* Puts copies right after what is selected. */
     duplicate() {
-      if (!this.ready()) return;
-      const {project, timeline} = this, {items, length} = this.copied();
-      const made = project.edit(() => items.filter(x => !x.from.frozen).map(({clip, from}) => project.place(clip, from, from, clip.start + length)));
-      if (this.area) this.setArea({...this.area, from: this.area.from + length, to: this.area.to + length}); else timeline.chooseAll(made.map(k => k.id));
+      if (!this.ready(undefined, '', true)) return;
+      const {project} = this, {items, tricks, length} = this.copied();
+      const [made, more] = project.edit(() => [items.filter(x => !x.from.frozen).map(({clip, from}) => project.place(clip, from, from, clip.start + length).id), tricks.map(k => project.stunts.add({...k, start: k.start + length}).id)]);
+      if (this.area) this.setArea({...this.area, from: this.area.from + length, to: this.area.to + length}); else this.select(made, more);
     }
-    /* Puts copied blocks at a time. Those from one track go on channel `c`, those from several on their own again. Returns the time after them. */
-    paste({items, start, length}, c, at) {
-      const {project, timeline} = this, one = items.every(x => x.from === items[0].from), to = x => one ? c : project.channel(x.from.id), fit = items.filter(x => project.takes(to(x), x.clip));
-      if (!fit.length) { if (one && c.frozen) this.on.cold(c); else this.on.say(one ? `${c.name} can’t play audio blocks. Select an Audio track first.` : 'The tracks these blocks came from can’t take them now.'); return null; }
-      const made = project.edit(() => fit.map(x => project.place(x.clip, x.from, to(x), at + x.clip.start - start)));
+    /* Puts copied blocks at a time. Those from one track go on channel `c`, those from several on their own again, and stunts on their lane. Returns the time after them. */
+    paste({items, tricks = [], start, length}, c, at) {
+      const {project} = this, one = items.every(x => x.from === items[0].from), to = x => one ? c : project.channel(x.from.id), fit = items.filter(x => project.takes(to(x), x.clip));
+      if (!fit.length && !tricks.length) { if (one && c.frozen) this.on.cold(c); else this.on.say(one ? `${c.name} can’t play audio blocks. Select an Audio track first.` : 'The tracks these blocks came from can’t take them now.'); return null; }
+      const [made, more] = project.edit(() => [fit.map(x => project.place(x.clip, x.from, to(x), at + x.clip.start - start).id), tricks.map(k => project.stunts.add({...k, start: at + k.start - start}).id)]);
       this.setArea(null);
-      timeline.chooseAll(made.map(k => k.id));
+      this.select(made, more);
       if (fit.length < items.length) this.on.say(`Pasted ${fit.length} of ${count(items.length)}. The others’ tracks can’t take them now.`);
       return at + length;
     }
     /* Silences blocks, or lets them be heard again when all of them are silent. */
-    hush(given) {
-      if (!given && !this.ready()) return;
-      const {project} = this, set = got => { const off = got.some(x => !x.clip.mute); for (const x of got) Blocks.set(x.clip, 'mute', off); this.on.say(`${got.length > 1 ? count(got.length) : got[0].clip.name} ${got.length > 1 ? 'are' : 'is'} ${off ? 'muted' : 'heard again'}.`); };
-      if (!given) { this.edit(got => { if (got.length) set(got); }); return; }
+    hush(given, tricks = []) {
+      if (!given && !this.ready(undefined, '', true)) return;
+      const {project} = this, set = (got, more) => { const n = got.length + more.length, off = got.some(x => !x.clip.mute) || more.some(k => !k.mute); for (const x of got) Blocks.set(x.clip, 'mute', off); for (const k of more) if (off) k.mute = true; else delete k.mute; const one = got[0]?.clip.name ?? (more.length ? 'The' + this.named(more[0]).slice(3) : ''); if (n) this.on.say(`${n > 1 ? count(n) : one} ${n > 1 ? 'are' : 'is'} ${off ? 'muted' : 'heard again'}.`); };
+      if (!given) { let had = []; this.edit(got => { had = got; }, more => { set(had, more); }); return; }
       const open = given.filter(x => !x.channel.frozen);
-      if (open.length) project.edit(() => set(open)); else this.on.cold(given[0].channel);
+      if (open.length || tricks.length) project.edit(() => set(open, tricks)); else this.on.cold(given[0].channel);
     }
     /* Makes one block of several on each track. */
     async join(given) {
+      if (!given && !this.area && this.tricks.length) { if (this.tricks.length > 1) this.joinTricks(this.tricks); else if (!this.timeline.chosen.size) this.on.say('Select two or more stunts of the same kind to join them.'); if (this.timeline.chosen.size < 2) return; }
       const {project, timeline, transport} = this, all = (given ?? project.blocks(timeline.chosen)).filter(x => !x.channel.frozen), groups = [...new Set(all.map(x => x.channel))].map(c => all.filter(x => x.channel === c)).filter(g => g.length > 1);
       const why = groups.length ? groups.map(g => project.apart(g)).find(Boolean) : project.apart(all);
       if (why) { this.on.say(why); return; }
@@ -409,17 +519,19 @@
     /* Takes away what is before the playhead (side 'l') or after it. */
     trimTo(side) {
       const {project, transport} = this, at = transport.heard;
-      if (!this.ready(k => at > k.start + .01 && at < end(k) - .01, 'Place the playhead inside the selected block first.')) return;
-      this.edit(got => got.map(x => { const right = project.split(x.clip.id, at); if (!right) return x; const clip = side === 'l' ? right : x.clip; project.removeBlocks([{...x, clip: side === 'l' ? x.clip : right}]); return {...x, clip}; }));
+      if (!this.ready(k => at > k.start + .01 && at < end(k) - .01, 'Place the playhead inside the selected block first.', true)) return;
+      this.edit(got => got.map(x => { const right = project.split(x.clip.id, at); if (!right) return x; const clip = side === 'l' ? right : x.clip; project.removeBlocks([{...x, clip: side === 'l' ? x.clip : right}]); return {...x, clip}; }), more => more.map(k => { const right = project.stunts.split(k.id, at); if (!right) return k; project.stunts.remove(side === 'l' ? k.id : right.id); return side === 'l' ? right : k; }));
     }
     /* Leaves only what is inside the marquee of the blocks it touches. */
     crop() {
-      if (!this.ready()) return;
-      const {project, area} = this, ids = [];
-      project.edit(() => { for (const c of this.tracks()) if (!c.frozen) c.clips = c.clips.map(k => { const part = Blocks.slice(k, area.from, area.to); if (part) ids.push(k.id); return part ? {...part, id: k.id} : k; }); });
-      this.setArea(null); this.timeline.chooseAll(ids);
+      if (!this.ready(undefined, '', true)) return;
+      const {project, area} = this, ids = [], {stunts} = project, tricks = [];
+      project.edit(() => { for (const c of this.tracks()) if (!c.frozen) c.clips = c.clips.map(k => { const part = Blocks.slice(k, area.from, area.to); if (part) ids.push(k.id); return part ? {...part, id: k.id} : k; });
+        if (area.stunts) for (const k of this.tricks) { if (k.start < area.from) k.ride &&= DAW.Stunts.later(k.ride, area.from - k.start); const to = Math.min(end(k), area.to); k.start = Math.max(k.start, area.from); k.length = to - k.start; tricks.push(k.id); }
+        stunts.sort(); });
+      this.setArea(null); this.select(ids, tricks);
     }
-    selectAll() { const {project, timeline} = this; this.setArea(null); timeline.chooseAll(project.clips.map(k => k.id)); if (timeline.chosen.size) this.on.say(`Selected ${count(timeline.chosen.size)}.`); }
+    selectAll() { const {project, timeline} = this; this.setArea(null); this.select(project.clips.map(k => k.id), project.stunts.list.map(k => k.id)); if (this.any) this.on.say(`Selected ${count(timeline.chosen.size + this.lane.chosen.size)}.`); }
     /* A block and all that comes after it on its track. */
     selectAfter(id) { const {channel, clip} = this.project.find(id); this.timeline.chooseAll(channel.clips.filter(k => k.start >= clip.start - 1e-6).sort((a, b) => b.start - a.start).map(k => k.id)); }
     rename(id) {
@@ -484,6 +596,17 @@
         sound && all.some(x => x.clip.curve) && {text: 'Remove gain points', off, run: () => this.level()}, sound && faded && {text: 'Remove fades', off, run: () => this.unfade()}, sound && {text: 'Normalize', off, run: () => this.normalize()}, sound && {text: 'Reverse', off, run: () => this.reverse()}, '-',
         {text: 'Rename…', off: !!channel.frozen, run: () => this.rename(id)},
         channel.clips.length > 1 && {text: 'Select all from here on', run: () => this.selectAfter(id)},
+        {text: n > 1 ? 'Loop these blocks' : 'Loop this block', run: () => this.loop()}
+      ];
+    }
+    /* For the stunts that are selected. */
+    trickItems() {
+      const {tricks: all, transport} = this, n = all.length + this.timeline.chosen.size, at = transport.heard, inside = all.some(k => at > k.start + .01 && at < end(k) - .01);
+      return [
+        {text: 'Split at the playhead', key: '⌘E', off: !inside, run: () => this.split()},
+        {text: 'Trim the start to the playhead', off: !inside, run: () => this.trimTo('l')}, {text: 'Trim the end to the playhead', off: !inside, run: () => this.trimTo('r')},
+        all.length > 1 && {text: `Join ${count(all.length, 'stunt')}`, key: '⌘J', run: () => this.joinTricks(all)},
+        {text: n > 1 ? `Mute ${count(n)}` : 'Mute', on: all.every(k => k.mute), run: () => this.hush()}, '-',
         {text: n > 1 ? 'Loop these blocks' : 'Loop this block', run: () => this.loop()}
       ];
     }

@@ -21,6 +21,18 @@ Eight tricks on eight keys. Hold a key while the song plays, and it stutters, br
 - **Mouse sets it**: while you hold a key, move up and down for the amount and sideways for the filter. The movement is kept.
 - **What a key does** can be changed at the top left of the panel, or with a right-click on the card.
 
-With **Write while I play**, each stunt becomes a block on the Stunts lane in Tracks. Drag it, stretch it, copy it or delete it there. Double-click it, or click its name in the picture, to change its settings. Exports and masters contain the stunts.
+## Keeping them
+
+Stunts are only played until you press **Record** (or R). While it is lit, each stunt becomes a block on the Stunts lane in Tracks. Press Record again to go on playing without keeping anything. It also goes off when the song stops. In the picture, the name of a stunt that is not kept is hollow.
+
+A song can have any number of stunts. Only one can sound at a place on the same tracks, so with Record on, a stunt takes the place of what was there, for instance when a loop comes round. Undo brings the earlier one back.
+
+In Tracks the blocks work like all others:
+
+- Drag to move, drag an end to stretch, Shift to select several, and drag over empty space to frame them. Blocks on tracks can be in the same selection, and move along.
+- The Eraser, Scissors, Glue, Mute, Pencil and Marquee tools, copy and paste, duplicate, split, join, trim and loop work on them too. The marquee can span the lane and the tracks below it.
+- A part that is cut off is a stunt of its own, so its trick begins anew there. Join gives one stunt with the settings of the first.
+- Fade and Slip have no meaning for a stunt.
+- Double-click a block, or click its name in the picture, to change its settings. Exports and masters contain all stunts that are not muted.
 
 Stunts are left out of the "Effects: Bypass all" choice in Export, since they belong to the arrangement.

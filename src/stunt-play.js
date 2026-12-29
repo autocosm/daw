@@ -5,7 +5,7 @@
    and volume, for stunts on that track. So a stunt takes what the track's own reverb was doing along, and a reverb the track sends to hears the stunt and rings on by itself.
    Underneath, everything plays on as ever, and the box lets it through again when the stunt ends.
 
-   A key that is held is a stunt without an end. One that begins or ends just after the beat counts from the beat: the box has kept what came in since. */
+   A key that is held is a stunt without an end. It becomes a block only while Record is on: `recording` here, or a recording of notes. One that begins or ends just after the beat counts from the beat: the box has kept what came in since. */
 {
   const {Stunts} = DAW, LATE = .13; // seconds after a line of the grid in which a key still means that line
   /* What a box has to be told for a stretch of the song that begins at `pos` at clock time `t0` and ends at `until`. `lat` is how late the sound gets there. */
@@ -23,10 +23,13 @@
 
   class StuntPlay {
     constructor(engine, project, transport) {
-      Object.assign(this, {engine, project, transport, ctx: engine.ctx, boxes: new Map(), armed: false, held: [], live: [], able: null, last: null, passes: []});
+      Object.assign(this, {engine, project, transport, ctx: engine.ctx, boxes: new Map(), armed: false, recording: false, held: [], live: [], able: null, last: null, passes: []});
       this.onpeaks = null;  // (song time, seconds a value, values) => void: how loud the mix was, for the picture
       this.onchange = null; // a key went down or up, or a block was written
-      this.onwrite = null;  // a block was written
+      this.onplayed = null; // (stunt) => void: one is over that is not kept
+      this.onwrite = null;  // (blocks, how many others they took the place of) => void: a stunt was written
+      this.onrecord = null; // Record went on or off
+      this.onask = null;    // the page asks for what the Record button does
       this.on = true;
       transport.onpass = () => this.passed();
       project.onstunts = () => this.sync();
@@ -42,7 +45,7 @@
     /* While the Stunts page is open there is a box ready for the keys. */
     arm(on) { this.armed = on; this.sync(); }
     async sync() {
-      const {stunts} = this.project, want = places(this.project, [...stunts.list.map(k => k.to), ...this.live.map(k => k.to), ...this.armed ? [stunts.to, []] : []]);
+      const {stunts} = this.project, want = places(this.project, [...stunts.heard.map(k => k.to), ...this.live.map(k => k.to), ...this.armed ? [stunts.to, []] : []]);
       if (want.size && this.able === null) {
         this.asked ??= Stunts.ready(this.ctx).then(ok => { this.able = ok; this.onchange?.(); this.sync(); });
         return;
@@ -79,13 +82,14 @@
         this.finish(now - transport.lag);
         for (const p of this.passes) p.stop = Math.min(p.stop, now);
         this.live = [];
+        if (this.recording && !transport.starting) { this.recording = false; this.onrecord?.(); }
       }
       this.send();
     }
     send() {
       const {rate, transport, project, passes} = this, on = transport.playing;
       for (const [id, {node}] of this.boxes) {
-        const lat = this.late(id), blocks = project.stunts.list.filter(k => takes(k, id)), now = this.ctx.currentTime - 1;
+        const lat = this.late(id), blocks = project.stunts.heard.filter(k => takes(k, id)), now = this.ctx.currentTime - 1;
         const all = !on || !this.on ? [] : [...passes.filter(p => p.stop > now).flatMap(p => events(project, blocks, {...p, until: Math.min(p.until, p.pos + p.stop - p.t0)}, lat, rate)),
           ...this.live.filter(k => takes(k, id)).map(k => ({...event(project, k, k.id, Math.round((k.from + lat) * rate), k.to_ === Infinity ? Infinity : Math.round((k.to_ + lat) * rate), k.at, rate), live: true}))].filter(e => e.end > now * rate);
         node.port.postMessage({events: all, floor: Math.round(((this.floor ?? 0) + lat) * rate), quiet: !on});
@@ -105,6 +109,15 @@
       at = Math.min(at, p.until);
       return {clock: p.t0 + at - p.pos, at};
     }
+    /* Whether what is played now is kept. */
+    get keeps() { return this.recording || !!this.transport.recording; }
+    /* Turns Record on, which starts the song if it stands still, or off, while the song plays on. It also goes off when the song stops. */
+    record(on) {
+      if (on === this.recording) return;
+      this.recording = on;
+      if (on && !this.transport.playing) { this.transport.over = null; this.transport.start(); }
+      this.onrecord?.();
+    }
     /* The key of pad `i` goes down. `stay`: it holds by itself until it is pressed again. False while the song stands still. */
     press(i, stay = false) {
       if (!this.transport.playing || !this.able || !this.passes.length) return false;
@@ -116,7 +129,7 @@
     begin(i, {clock, at}) {
       const {stunts} = this.project, pad = stunts.pads[i], now = this.current;
       if (now) this.end(now, clock);
-      this.live.push({id: 'live-' + DAW.uid(), i, kind: pad.kind, set: pad.set, to: [...stunts.to], from: clock, at, to_: Infinity, ride: null});
+      this.live.push({id: 'live-' + DAW.uid(), i, kind: pad.kind, set: pad.set, to: [...stunts.to], from: clock, at, to_: Infinity, ride: null, keep: this.keeps});
       this.sync(); this.onchange?.();
     }
     /* The stunt that is held now. */
@@ -145,22 +158,24 @@
       now.ride = [...had.filter(p => p[0] < t - .012), [t, amount, filter]];
       this.send();
     }
-    /* Ends a stunt, and writes it down: one block, or one for each stretch of the song it went over, when a loop came round. */
+    /* Ends a stunt. If Record was on when it began, or is now, it is written down: one block, or one for each stretch of the song it went over, when a loop came round. */
     end(k, clock) {
       k.to_ = Math.max(clock, k.from);
       const {project} = this, {stunts} = project;
-      if (!stunts.write || k.to_ - k.from < .03) return;
+      if (k.to_ - k.from < .03) return;
       const parts = this.passes.flatMap(p => { const a = Math.max(k.from, p.t0), b = Math.min(k.to_, p.stop, p.t0 + p.until - p.pos); return b - a > .02 ? [{start: p.pos + a - p.t0, length: b - a, into: a - k.from}] : []; });
       if (!parts.length) return;
+      if (!k.keep && !this.keeps) { this.onplayed?.({...k, clock: k.to_, start: parts.at(-1).start - parts.at(-1).into, end: parts.at(-1).start + parts.at(-1).length}); return; }
       project.mark();
       const made = [];
+      let gone = 0;
       for (const {start, length, into} of parts) {
-        stunts.clear(start, start + length, k.to);
+        gone += stunts.clear(start, start + length, k.to);
         made.push(stunts.add({kind: k.kind, set: k.set, to: k.to, start, length, ...k.ride && {ride: k.ride.filter((p, i, all) => (all[i + 1]?.[0] ?? Infinity) > into && p[0] < into + length).map(([t, a, f]) => [Math.max(0, t - into), a, f])}}));
       }
       this.last = made.map(k => k.id);
       project.revision++;
-      this.onwrite?.(made);
+      this.onwrite?.(made, gone);
     }
     /* Whether the last stunt is still there to be taken back. */
     get canUndo() { return !!this.last?.some(id => this.project.stunts.get(id)); }
@@ -169,7 +184,7 @@
 
   /* For a render: boxes that know everything from the start. With `parts`, stunts on the whole mix are played in each part by itself: [{late, setBox}]. */
   StuntPlay.still = async (engine, project, {t0, from, end, parts, tap}) => {
-    const {list} = project.stunts, {ctx} = engine, rate = ctx.sampleRate;
+    const list = project.stunts.heard, {ctx} = engine, rate = ctx.sampleRate;
     if (!list.length || tap) return;
     if (!await Stunts.ready(ctx)) throw new Error('This window can’t play the stunts, so they can’t be exported.');
     for (const id of places(project, list.map(k => k.to))) {
