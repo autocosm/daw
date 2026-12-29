@@ -22,5 +22,5 @@
 .slim-level i{position:absolute;inset:auto 0 0;height:0;background:var(--ink)}
 #play-panel{flex:none;height:var(--play-panel,max(min(240px,34dvh),min(25dvh,320px)));overflow:auto;background:var(--paint);color:#17161c}
 #modules #tab-play[aria-selected=true]{color:#17161c}
-.in-play #piano{display:none}.in-play .dock{margin-bottom:0}
+.in-play .keybed{display:none}.in-play .dock{margin-bottom:0}
 .in-play .handy{display:none}
