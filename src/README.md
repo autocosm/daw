@@ -41,6 +41,7 @@ Paths are from the top of the repository.
 - `src/tools.js`, `tools.css`: the tools for blocks, the marquee, and the commands on blocks; `src/blocks.js`: what those edits do to a project, and fades, gain and mute
 - `src/piano-roll.js`: shows and edits the notes of one block
 - `src/placement.js`: measures where each channel sits, by frequency, pan and loudness; `src/visualizer.js` and `visualizer.css` draw it and edit it
+- `src/mix-view.js`, `mix.css`: the Mix view and what a module of it is; `src/clash.js`, `src/clash-view.js`: Clash; `src/room.js`, `src/room-view.js`: the Room effect and its floor plan (see [The Mix view](../docs/development/the-field.md))
 - `src/mixer.js` and `mixer.css`: the Mixer, a console that takes the place of the bottom panel
 - `src/drums.js`, `src/drum-view.js`, `src/play-drums.js`, `drums.css`: groups of drums, their steps, and the Drums module of the Play view
 - `src/freeze.js`: records a channel's notes and plays the recording in their place

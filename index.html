@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=excon@1&amp;display=swap">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="visualizer.css">
+<link rel="stylesheet" href="mix.css">
 <link rel="stylesheet" href="mixer.css">
 <link rel="stylesheet" href="drums.css">
 <link rel="stylesheet" href="songs.css">
@@ -46,9 +47,9 @@
   <div id="controls">
     <div class="left">
       <div class="join views" role="group" aria-label="Main area">
-        <button id="view-tracks" class="toggle" aria-pressed="true">Tracks</button>
-        <button id="view-mix" class="toggle" aria-pressed="false">Field</button>
         <button id="view-play" class="toggle" aria-pressed="false">Play</button>
+        <button id="view-tracks" class="toggle" aria-pressed="true">Arrange</button>
+        <button id="view-mix" class="toggle" aria-pressed="false">Mix</button>
       </div>
       <div class="join handy" role="group" aria-label="Tools"><button id="tool" aria-haspopup="menu"></button><button id="tool-too" aria-haspopup="menu"></button></div>
       <div class="join edit" role="group" aria-label="Edit">
@@ -101,7 +102,7 @@
     </div>
   </div>
   <div id="empty" hidden><p>Drop WAV, MP3 or MIDI files here</p><button id="example">Open a demo song…</button><div id="empty-song" hidden><p></p><progress max="1" aria-label="Writing"></progress><button type="button"></button></div></div>
-  <div id="mix" class="map" hidden></div>
+  <div id="mix" role="group" aria-label="Mix" hidden></div>
   <div id="play-view" aria-label="Play" role="group" hidden></div>
 </section>
 
@@ -218,6 +219,7 @@
 <script src="src/ring.js"></script>
 <script src="src/rotary.js"></script>
 <script src="src/space.js"></script>
+<script src="src/room.js"></script>
 <script src="src/phase.js"></script>
 <script src="src/audio.js"></script>
 <script src="src/midi.js"></script>
@@ -278,6 +280,10 @@
 <script src="src/piano-roll.js"></script>
 <script src="src/placement.js"></script>
 <script src="src/visualizer.js"></script>
+<script src="src/mix-view.js"></script>
+<script src="src/clash.js"></script>
+<script src="src/clash-view.js"></script>
+<script src="src/room-view.js"></script>
 <script src="src/mixer.js"></script>
 <script src="src/play-view.js"></script>
 <script src="src/play-drums.js"></script>

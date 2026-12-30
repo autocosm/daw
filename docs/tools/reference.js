@@ -28,6 +28,12 @@ const read = () => {
   const between = (low, high) => low <= 20 ? high >= 20000 ? 'everything' : `below ${Hz(high)}` : high >= 20000 ? `above ${Hz(low)}` : `${Hz(low)} to ${Hz(high)}`;
   const part = place => ({mid: ' in the middle', side: ' on the sides'}[place] ?? '');
   const special = {
+    room(C, p, full, plain) { // the walls with their names, and not one by one
+      const walls = Object.keys(C.SURFACES ?? {}).map(i => C.SURFACES[i][0]), what = {}, names = new Set(walls.map(w => option(C.schema.find(q => q.id === w), full[w])));
+      if (!walls.some(w => p[w])) return plain;
+      for (const w of walls) (what[option(C.schema.find(q => q.id === w), full[w]).toLowerCase()] ??= []).push(w);
+      return [...plain.filter(x => !names.has(x)), ...Object.entries(what).map(([k, list]) => `${k} (${list.join(', ')})`)];
+    },
     space(C, p, full, plain) {
       for (const k of Object.keys(p)) {
         const [, what, i] = k.match(/^(band|eqGain|eqFreq)(\d)$/) ?? [], side = {1: 'below', 2: 'below', 6: 'above'};

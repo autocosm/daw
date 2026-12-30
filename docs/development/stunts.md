@@ -2,7 +2,7 @@
 
 Developer notes. What it does is in [Stunts](../play/stunts.md). The map of the code is in [`src/`](../../src/README.md).
 
-- `src/stunts.js`: the eight kinds with their settings (`KINDS`), `project.stunts` (pads and blocks), and the sound. `src/stunt-play.js`: boxes, keys, writing. `src/stunts-view.js`: the page. `src/stunt-lane.js`: the lane in Tracks.
+- `src/stunts.js`: the eight kinds with their settings (`KINDS`), `project.stunts` (pads and blocks), and the sound. `src/stunt-play.js`: boxes, keys, writing. `src/stunts-view.js`: the page. `src/stunt-lane.js`: the lane in Arrange.
 - The sound is made in a `Box`, an AudioWorklet that keeps the last 10 seconds of what comes in. The song is never stopped or moved. The box is told in frames of the audio clock when each stunt begins and ends, so live playing, playback and exports agree sample for sample (checked for all kinds, also when effects delay the mix).
 - What a stunt plays `u` beats after its start comes from `piece` and `where` alone. The picture uses the same functions. A new kind needs a line there, in `Voice.place` and `Voice.loud`, in `CUTS`, and in `KINDS`.
 - A box sits on a strip between its effects and its pan (`Strip.setBox`), or on the master before its effects (`Main.setBox`). So a track's own reverb is taken along, a reverb on a bus rings on by itself, and the Maximizer stays last. There is no box while no stunt needs one.

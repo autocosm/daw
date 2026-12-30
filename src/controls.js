@@ -37,6 +37,7 @@
       case 'Hz': return v >= 1000 ? (v / 1000).toFixed(1) + ' kHz' : n(v) + ' Hz';
       case '°': return sign + Math.round(v).toString().replace('-', '−') + '°';
       case 'ms': return sign + (Math.abs(v) < 10 ? +v.toFixed(2) : +v.toFixed(1)).toString().replace('-', '−') + ' ms';
+      case 'm': return v < 1 ? Math.round(v * 100) + ' cm' : v.toFixed(v < 20 ? 1 : 0) + ' m';
       case 'ct': return sign + n(v) + ' ct';
       case 'st': return sign + n(v) + ' st';
       case 'oct': return sign + n(v) + ' oct';
@@ -61,6 +62,7 @@
     if (!m) return /^(pan|side)$/.test(p.unit) && t.startsWith('c') ? 0 : null;
     let v = +m[1] * (m[2] ? 1000 : 1);
     if (p.unit === '%') v /= 100;
+    if (p.unit === 'm' && /cm/.test(t)) v /= 100;
     if (p.unit === 's' && (/ms/.test(t) || (!/s/.test(t) && v > p.max))) v /= 1000;
     if (/^(pan|side)$/.test(p.unit)) v = Math.abs(v) / 100 * (/l/.test(t) || (v < 0 && !/r/.test(t)) ? -1 : 1);
     if (p.unit === 'tone') v = Math.abs(v) / 100 * (/l/.test(t) || v < 0 ? -1 : 1);

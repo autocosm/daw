@@ -25,6 +25,7 @@ A channel and a bus are both a `Strip`: effects, pan, volume, mute, solo, and `t
 - **Effects buses** (`bus.fx`) are buses made for sends: `project.addEffectsBus(type, strips)`. The first effect starts at Mix 100% and presets
   leave it there. While that effect is off, what is sent stays out (`Bus.works`), or switching a reverb off would only add a louder dry copy.
   In the Mixer a strip's sends are under its effects; the outlined ones go to the selected bus. The Field shows effects buses as sounds of their own.
+- If the first effect of an effects bus wants to know who is sending, each send goes into a door of its own (`Send.into`), see [Room](the-field.md#room).
 - Solo: a soloed channel keeps its sends, and a soloed effects bus is heard without the channels themselves.
 - One reverb on an effects bus with 24 tracks sending to it renders almost five times as fast as a reverb on each track.
 - In src/app.js `strip()` is what is selected, and `channel()` is null when that is a bus.

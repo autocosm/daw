@@ -104,7 +104,7 @@
         part('Who it grabs', h('div', {className: 'stunt-chips'}, chip('Whole mix', whole, () => grab([])), project.channels.map(c => chip(c.name, k.to.includes(c.id), () => grab(k.to.includes(c.id) ? k.to.filter(id => id !== c.id) : [...k.to.filter(id => project.channel(id)), c.id])))),
           h('p', {}, whole ? 'Pick tracks, and the others play on.' : 'The other tracks play on.')),
         part('How strong', knobs(S.COMMON), at ? null : h('div', {className: 'stunt-row'}, toggle('Mouse sets it', () => stunts.mouse, v => { stunts.mouse = v; draw(); })), !at && stunts.mouse ? h('p', {}, 'While you hold a key, move up and down for the amount, sideways for the filter.') : null),
-        ...at ? [] : [part('Keep it', h('div', {className: 'stunt-row'}, rec), h('div', {className: 'stunt-row'}, undo), h('p', {}, 'With Record on, each stunt becomes a block in Tracks. With it off, you only play.'))]);
+        ...at ? [] : [part('Keep it', h('div', {className: 'stunt-row'}, rec), h('div', {className: 'stunt-row'}, undo), h('p', {}, 'With Record on, each stunt becomes a block in Arrange. With it off, you only play.'))]);
       panel.scrollTop = scroll;
       look();
     }

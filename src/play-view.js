@@ -1,6 +1,6 @@
 'use strict';
-/* Play: a third view beside Tracks and the Field, for making parts of a song by playing with them. It has a tab for each module, such as
-   Drums, and what a module makes always ends up in Tracks, as blocks, notes or automation.
+/* Play: a third view beside Arrange and Mix, for making parts of a song by playing with them. It has a tab for each module, such as
+   Drums, and what a module makes always ends up in Arrange, as blocks, notes or automation.
 
    A module says what it is with DAW.Play.register({id, label, color, make(on)}), in a file loaded after this one. `make` is called when it
    is opened for the first time and returns

@@ -5,8 +5,8 @@
    and behind another in the treble. What a sidechain takes away is left as a faint trace while the body draws in and
    drops behind. At the right end, always, stands the selected sound's EQ, turned on its side: a node for each band, louder to the right.
 
-   SoundMap draws and edits; it is used twice: for one channel in its EQ, in place of its curve, and for the whole mix, where
-   MixView lays it over the timeline's lanes and leaves the track headers beside it.
+   SoundMap draws and edits; it is used twice: for one channel in its EQ, in place of its curve, and for the whole mix, as the
+   first module of Mix (see mix-view.js).
    Every edit goes to the channel's own pan and EQ. The measuring is in placement.js. */
 {
   const {h, clamp, Placement} = DAW, {ROWS, RANGE, freqOf, rowOf} = Placement;
@@ -362,7 +362,7 @@
     words(list) {
       const any = c => c.type === 'bus' ? c.comers.some(any) : !!c.clips.length; // whether there is something to hear
       const silent = this.channels.filter(c => !list.includes(c) && any(c)), names = new Intl.ListFormat('en').format(silent.map(c => c.name));
-      const text = !this.channels.some(any) && !list.length ? (this.single ? `${this.focused?.type === 'bus' ? 'Nothing plays into this bus' : 'This track has no sound'} yet.` : 'There is nothing to show yet. Add some sounds in Tracks first.')
+      const text = !this.channels.some(any) && !list.length ? (this.single ? `${this.focused?.type === 'bus' ? 'Nothing plays into this bus' : 'This track has no sound'} yet.` : 'There is nothing to show yet. Add some sounds in Arrange first.')
         : !list.length ? 'Press Play. Each sound shows up here once it has been heard.'
         : silent.length && !this.single ? `Not heard yet: ${names}` : this.placement.rest > .9 ? 'Stopped. These are the averages of what has played.' : '';
       if (text !== this.said) { this.said = text; this.empty.textContent = text; this.empty.hidden = !text; }
@@ -531,33 +531,6 @@
     }
   }
 
-  /* The whole mix, over the timeline's lanes. The headers stay. */
-  class MixView {
-    constructor(el, timeline, map) {
-      Object.assign(this, {el, timeline, map, on: false, was: ''});
-      map.onwheel = e => { timeline.scroller.scrollTop += e.deltaY; };
-      timeline.rowsEl.addEventListener('pointerdown', e => {
-        const row = this.on && e.target.closest('.strip')?.parentElement;
-        if (row) for (const r of timeline.rows.values()) if (r.el === row) map.setFocus(r.channel);
-      });
-    }
-    show(on) {
-      this.on = on;
-      this.el.hidden = !on;
-      this.el.parentElement.classList.toggle('mixing', on);
-      if (!on) release(this.map);
-      this.seen = this.map.on.selected();
-    }
-    frame() {
-      const {timeline: t, el, map} = this, s = t.scroller, now = map.on.selected();
-      const top = [t.ruler, document.getElementById('global')].reduce((sum, x) => sum + (x?.offsetHeight ?? 0), 0);
-      const box = [t.gutter, top, s.offsetWidth - s.clientWidth, s.offsetHeight - s.clientHeight].join();
-      if (box !== this.was) { this.was = box; const [a, b, c, d] = box.split(','); Object.assign(el.style, {left: a + 'px', top: b + 'px', right: c + 'px', bottom: d + 'px'}); }
-      if (now !== this.seen) { this.seen = now; map.setFocus(now); } // chosen somewhere else
-      map.frame();
-    }
-  }
-  const release = map => { map.setFocus(null); map.drag = null; map.placement.frozen = false; };
+  Object.assign(SoundMap, {panTo, middle, eqOf});
   DAW.SoundMap = SoundMap;
-  DAW.MixView = MixView;
 }

@@ -74,6 +74,7 @@
       this.input.channelCount = 2; this.input.channelCountMode = 'explicit';
       this.wave = [new Float32Array(SIZE), new Float32Array(SIZE)];
       this.live = trio(); this.held = trio(); this.now = trio();
+      this.plain = trio(); // what it heard last, without the EQ and what others take off, for whoever keeps a longer memory (see clash.js)
       this.duck = new Float32Array(ROWS); // decibels taken off by other channels at this moment
       this.eq = new Float32Array(ROWS); this.eqKey = null;
       this.heard = 0; // how many times something was heard
@@ -161,11 +162,11 @@
         const k = sound && now[0][i] + now[1][i] > live[0][i] + live[1][i] ? up : down;
         for (let c = 0; c < 3; c++) live[c][i] += ((sound ? now[c][i] : 0) - live[c][i]) * k;
       }
-      if (!sound) return;
+      if (!sound) { for (const x of this.plain) x.fill(0); return; }
       const eq = this.curve(), plain = this.through(now, true), k = Math.max(1 - Math.exp(-dt / 2.5), 1 / ++this.heard);
       for (let i = 0; i < ROWS; i++) {
         const g = Math.max(10 ** ((eq[i] + this.duck[i]) / 10), 1e-3); // deep cuts leave too little to work back from
-        for (let c = 0; c < 3; c++) held[c][i] += (plain[c][i] / g - held[c][i]) * k;
+        for (let c = 0; c < 3; c++) held[c][i] += ((this.plain[c][i] = plain[c][i] / g) - held[c][i]) * k;
       }
     }
   }
@@ -246,10 +247,11 @@
       return sum;
     }
     /* A channel as it is in the mix: {level, pan, wide, duck, peak}, each a number a row. `level` is in decibels, `pan` runs
-       from -1 to 1, `wide` is how far the sound reaches to each side of that. `rest` 0 is the live sound and 1 the average. */
-    shape(c, rest = this.rest) {
+       from -1 to 1, `wide` is how far the sound reaches to each side of that. `rest` 0 is the live sound and 1 the average, or
+       another one that is given as `kept`. */
+    shape(c, rest = this.rest, kept) {
       if (c.idle) rest = 1; // not played now, so what is known of it is its average
-      const ear = this.ears.get(c), {live} = ear, eq = ear.curve(), held = ear.through(ear.held), duck = Float32Array.from(ear.duck);
+      const ear = this.ears.get(c), {live} = ear, eq = ear.curve(), held = ear.through(kept ?? ear.held), duck = Float32Array.from(ear.duck);
       const out = {level: new Float32Array(ROWS), pan: new Float32Array(ROWS), wide: new Float32Array(ROWS), duck, peak: -200, audible: c.audible};
       let sound = trio();
       for (let i = 0; i < ROWS; i++) { const g = rest * 10 ** (eq[i] / 10); for (let c = 0; c < 3; c++) sound[c][i] = live[c][i] * (1 - rest) + held[c][i] * g; }
