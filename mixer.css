@@ -5,7 +5,7 @@
 #shelf>.join .toggle[aria-pressed=true]{border-color:var(--ink)}
 .console-on #piano{display:none}.console-on .dock{margin-bottom:0}
 .marking :is(.zoom,#fit){display:none}.marking .corner .main{padding-inline:6px;letter-spacing:-.01em}
-[data-type=bus]{--paint:var(--bus)}
+[data-type=bus]{--paint:var(--bus)} /* effects buses: the others have a color of their own, from DAW.tint, and data-dyed */
 
 #mixer{--trough:light-dark(#b4b6c0,#131318);flex:none;height:var(--mix-panel,clamp(290px,100dvh - 336px,420px));display:flex;background:var(--trough);border-top:1.5px solid var(--line)}
 .console{display:flex;gap:2px;padding:0 2px;min-width:0;overflow:auto hidden;overscroll-behavior:contain;scrollbar-color:light-dark(#53555f,#85878f) transparent;scrollbar-width:thin}
@@ -28,7 +28,7 @@
 /* effects */
 .slots{flex:0 1 calc(var(--slots)*22px - 2px);min-height:20px;overflow:hidden auto;display:flex;flex-direction:column;gap:2px;scrollbar-width:none}
 .slot{flex:none;display:flex;align-items:center;height:20px;border-radius:4px;background:#17161c;color:#fff}
-.desk-strip[data-type=bus] .slot{--paint:#c3c6d1}
+.desk-strip[data-type=bus]:not([data-dyed]) .slot{--paint:#c3c6d1}
 .slot button{min-height:0;height:20px;padding:0;border:0;border-radius:4px}
 .slot button:last-child{flex:1;text-align:left;font-size:11.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .slot .power{flex:none;width:16px;display:grid;place-items:center}

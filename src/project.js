@@ -180,6 +180,7 @@
       this.onstunts = null; // the stunts are not what they were
       this.loop = {start: 0, end: 0, on: false}; // end 0: no range chosen yet
       this.dyed = 0; // how many channels have taken a color, see colors.js
+      this.dyedBuses = 0; // and how many buses
       this.mastering = null; // the bounce and the mastering chain, see mastering.js. Undo in the mix leaves it alone
       this.past = []; this.future = [];
       this.marked = -Infinity; // when the last undo step was made, by performance.now()
@@ -220,6 +221,7 @@
       let n = 1;
       while (!name && this.buses.some(b => b.name === `Bus ${n}`)) n++;
       const b = this.engine.addBus(uid(), name || `Bus ${n}`), {to} = strips[0] ?? b;
+      b.color = DAW.busColor(this.dyedBuses++);
       b.addEffect('eq');
       if (strips.every(s => s.to === to)) this.engine.send([b], to);
       this.engine.send(strips, b.id);
@@ -230,15 +232,14 @@
       const {label} = DAW.effects[type], taken = name => this.buses.some(b => b.name === name);
       let name = label;
       for (let n = 2; taken(name); n++) name = `${label} ${n}`;
-      const b = this.engine.addBus(uid(), name);
-      b.fx = true;
+      const b = this.engine.addBus(uid(), name, true);
       b.addEffect(type);
       for (const s of strips) this.addSend(s, b.id);
       return b;
     }
-    /* Makes a strip send to a bus as well. */
-    addSend(s, id) { if (!s.sendTo(id) && id && this.engine.canSend(s, id)) s.setSends([...s.sends, {to: id, level: DAW.SEND.def, pre: false}]); }
-    clear() { this.dyed = 0; for (const s of this.engine.strips) this.engine.remove(s); this.engine.main.setLanes([]); this.engine.main.setEffects([]); }
+    /* Makes a strip send to an effects bus as well. Older projects can have sends to other buses, which stay. */
+    addSend(s, id) { if (!s.sendTo(id) && this.engine.bus(id)?.fx && this.engine.canSend(s, id)) s.setSends([...s.sends, {to: id, level: DAW.SEND.def, pre: false}]); }
+    clear() { this.dyed = this.dyedBuses = 0; for (const s of this.engine.strips) this.engine.remove(s); this.engine.main.setLanes([]); this.engine.main.setEffects([]); }
 
     /* Starts an empty project. Call it inside `edit`, so that undo brings the one before it back. */
     fresh(name) {
@@ -470,7 +471,7 @@
     steadied(chain, data) { return chain.lanes.length ? DAW.Lanes.steady(structuredClone({...data, lanes: chain.lanes})) : data; }
     toJSON() {
       const {main} = this.engine, master = this.steadied(main, {strip: main.strip, effects: main.effects.map(e => e.toJSON())}), level = main.lanes.some(l => l.id === 'volume') ? master.strip.volume : null;
-      return structuredClone({version: Project.VERSION, id: this.id, name: this.name, volume: level === null ? this.volume : DAW.gainOf(level), bpm: this.bpm, meter: this.meter.list, loop: this.loop, dyed: this.dyed, channels: this.channels.map(c => this.channelJSON(c)), buses: this.buses.map(b => this.steadied(b, {id: b.id, name: b.name, to: b.to, strip: b.strip, effects: b.effects.map(e => e.toJSON()), ...b.sends.length && {sends: b.sends.map(x => x.toJSON())}, ...b.fx && {fx: true}})), ...(this.cues.used ? {cues: this.cues.toJSON()} : {}), ...this.stunts.used && {stunts: this.stunts.toJSON()}, master: {effects: master.effects, ...master.lanes && {lanes: master.lanes}}, ...this.mastering && {mastering: this.mastering}});
+      return structuredClone({version: Project.VERSION, id: this.id, name: this.name, volume: level === null ? this.volume : DAW.gainOf(level), bpm: this.bpm, meter: this.meter.list, loop: this.loop, dyed: this.dyed, ...this.dyedBuses && {dyedBuses: this.dyedBuses}, channels: this.channels.map(c => this.channelJSON(c)), buses: this.buses.map(b => this.steadied(b, {id: b.id, name: b.name, ...!b.fx && {color: b.color}, to: b.to, strip: b.strip, effects: b.effects.map(e => e.toJSON()), ...b.sends.length && {sends: b.sends.map(x => x.toJSON())}, ...b.fx && {fx: true}})), ...(this.cues.used ? {cues: this.cues.toJSON()} : {}), ...this.stunts.used && {stunts: this.stunts.toJSON()}, master: {effects: master.effects, ...master.lanes && {lanes: master.lanes}}, ...this.mastering && {mastering: this.mastering}});
     }
     /* `undoing` leaves the sounds, volume, pan and send levels of surviving channels as they are now:
        turning those is not an undo step. Effects are, so they go back too. */
@@ -495,6 +496,7 @@
       if (undoing) { this.loop.start *= k; this.loop.end *= k; } // the loop is not part of undo, but it follows the tempo
       else if (d.loop) this.loop = {start: +d.loop.start || 0, end: +d.loop.end || 0, on: !!d.loop.on};
       this.dyed = Number.isInteger(d.dyed) ? d.dyed : 0;
+      this.dyedBuses = Number.isInteger(d.dyedBuses) ? d.dyedBuses : 0;
       const buses = d.buses ?? [], want = new Set([...d.channels, ...buses].map(c => c.id)); // no buses before version 8
       for (const c of this.engine.strips) if (!want.has(c.id)) this.engine.remove(c);
       // surviving effects are set, not rebuilt, so sound goes on
@@ -519,8 +521,10 @@
       this.engine.buses = buses.map(x => {
         const had = this.engine.bus(x.id), b = had ?? new DAW.Bus(this.engine, x.id, x.name);
         b.fx = !!x.fx;
+        b.color = !b.fx && DAW.isColor(x.color) ? x.color : undefined;
         return settle(b, x, !had);
-      });
+      }).sort((a, b) => a.fx - b.fx); // effects buses last, which older projects have in any order
+      for (const b of this.engine.buses.toReversed()) if (!b.fx) b.color ??= DAW.busColor(this.dyedBuses++); // they were all gray once. The oldest is the last
       this.engine.channels = d.channels.map(x => {
         let c = this.channel(x.id);
         const fresh = !c;

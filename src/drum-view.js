@@ -361,7 +361,7 @@
         [['', this.channel.name], ...buses.map(b => [b.id, b.name]), [NEW, 'New bus…']].map(([value, text]) => h('option', {value}, text)));
       out.value = p.out;
       const add = h('select', {className: 'add', 'aria-label': `Add a send to ${p.name}`, onchange: () => { const {value} = add; add.value = ''; add.blur(); on.send(p, value); }});
-      DAW.Mixer.offer(add, buses.filter(b => b.id !== p.out && !p.sends.some(d => d.to === b.id)));
+      DAW.Mixer.offer(add, buses.filter(b => b.fx && b.id !== p.out && !p.sends.some(d => d.to === b.id)));
       const taps = p.sends.map(d => ({to: d.to, ...this.tap(p, d, project.strip(d.to))}));
       return {out, taps, add};
     }

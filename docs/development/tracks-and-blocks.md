@@ -19,6 +19,7 @@ A channel has a `color`, saved in the project: a number from 0 to 71, for 18 hue
 src/colors.js. `project.dyed` counts the tracks made so far, and a new one takes `DAW.nthColor(dyed)`: the next hue, and after
 18 the next lightness. Color is never tied to the kind of sound. Put `DAW.tint(el, strip)` on anything a track's color should
 reach: it sets `--paint` and the inks that read on it. The colored edge of a track header opens the matrix.
+Buses count by themselves, see [Buses and the Mixer](mixer-and-buses.md), and so do single drums, see [How the sound modules work](sounds.md).
 
 ## Copying, and right-click menus
 

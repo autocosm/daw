@@ -29,7 +29,8 @@ The group is one row until you open it with the arrow on its left. Then every dr
 - Effects on one drum work on that drum only, before its pan and volume. Effects on the group work on all of them together.
 - **Solo** on a drum leaves out the other drums and the other tracks.
 - Another track's compressor or EQ can react to a single drum, such as **Drums: Kick**.
-- A drum can play into a bus of its own instead of the group, and send to reverbs and delays.
+- A drum can play into a bus of its own instead of the group, and send to reverbs and delays on effects buses.
+- The drums of a group have light colors, one hue after the other from the color of the group. Right-click a drum to give it another.
 
 ## The five kits
 
@@ -65,7 +66,7 @@ Deep kick, Punchy kick, Tight snare, Noise clap, Synth closed hat, Synth open ha
 | Cuts off | None, Group 1 to 3 | By kit | Drums of one group stop each other. |
 | MIDI note | C−1 to G9 | By kit | The note that plays it. |
 | Plays into | The group or a bus | The group | On a bus the drum has the effects of that bus, not those of the group. |
-| Send | −∞ to +6 dB | −12 dB | How much also goes to another bus. |
+| Send | −∞ to +6 dB | −12 dB | How much also goes to an effects bus. |
 
 ## Settings of the whole group
 

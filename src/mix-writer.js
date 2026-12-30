@@ -173,7 +173,7 @@ Each change has "on" (such as "T1", "B1" or "M"), "do", what that needs, and "wh
 {"do": "bus", "bus": "N1", "name": "Drums", "tracks": ["T1", "T2"]}   a new bus; later changes can be on "N1"
 {"on": "T1", "do": "route", "to": "B1"}   or "M"
 {"do": "effects bus", "bus": "N2", "name": "Plate", "effect": "reverb", "preset": "Vocal plate", "settings": {}, "tracks": ["T1", "T2"], "db": -12}   a new bus with only that effect, all wet, which the tracks send to at that level while they go on playing where they play: the way to give several tracks one reverb or delay
-{"on": "T1", "do": "send", "to": "B1", "db": -15}   how much of it also goes to a bus, -60 to 6 dB; "stop": true ends that. On a bus called an effects bus keep "mix" at 1
+{"on": "T1", "do": "send", "to": "B1", "db": -15}   how much of it also goes to an effects bus, -60 to 6 dB; "stop": true ends that. Only what is called an effects bus takes sends; use "route" for the others. On an effects bus keep "mix" at 1
 M takes volume and effects only.
 
 An EQ has these bands, each at most once: "low cut" and "high cut" (slope 12, 24 or 48), "low shelf" and "high shelf" (gain), and "1" to "4" (type "bell" or "notch"; q 0.1 to 30). freq is 20 to 20000, gain -24 to 24. Give only what changes; other bands stay. "place" can be "both", "left", "right", "mid" or "side". With "duck": dB and "reacts_to": "T2" inside a band, that band alone turns down while T2 plays; each band can have its own. "output" is the EQ's own level in dB. "phase": "linear" beside "do" keeps every frequency's place in time, good on parallel tracks, layered drums and the master, but it makes the whole song react about 90 ms later while playing live and can smear a sharp hit; "natural" goes back. Leave out "effect" to use the strip's first EQ, or to get a new one.
@@ -281,6 +281,8 @@ ${manual(Object.values(DAW.effects).filter(C => C.type !== 'eq'))}`;
   const called = (project, j, r) => r === 'M' ? 'Master' : j.plan.changes.find(c => c.tracks && c.on === r)?.name ?? project.strip(j.refs[r])?.name ?? r;
   const setting = (C, k, v) => { const p = C.schema.find(p => p.id === k); return `${p.label} ${p.options ? p.options.find(o => o[0] === v)?.[1] : p.names ? p.names[v] : DAW.format(p, v)}`; };
   const VOLUME = {unit: 'vol'}, PAN = {unit: 'pan'}, hz = f => DAW.format({unit: 'Hz'}, f), dB = v => DAW.format({unit: 'dB', bipolar: true}, v);
+  /* Whether what `r` names is an effects bus, there already or in the plan. Only those get new sends. */
+  const takes = (project, j, r) => j.plan.changes.some(c => c.on === r && c.do === 'effects bus') || !!project.strip(j.refs[r])?.fx;
   /* A change in words, {strip, text}. Null when it can no longer be made, undefined when it would change nothing. */
   const explain = (project, j, c, volume) => {
     if (c.tracks) { // a new bus
@@ -310,7 +312,7 @@ ${manual(Object.values(DAW.effects).filter(C => C.type !== 'eq'))}`;
       case 'route': return say(`Play into ${called(project, j, c.to)}`);
       case 'send': {
         const had = s.sends?.find(x => x.to === j.refs[c.to]), to = called(project, j, c.to);
-        if (c.stop ? !had : had && near(had.level, c.db)) return;
+        if (c.stop ? !had : had ? near(had.level, c.db) : !takes(project, j, c.to)) return;
         return say(c.stop ? `Stop sending to ${to}` : `Send to ${to}${had ? ` ${DAW.format(VOLUME, had.level)} to` : ' at'} ${DAW.format(VOLUME, c.db)}`);
       }
     }
@@ -372,7 +374,7 @@ ${manual(Object.values(DAW.effects).filter(C => C.type !== 'eq'))}`;
       if (c.do === 'route') engine.send([s], c.to === 'M' ? '' : (made.get(c.to) ?? project.strip(j.refs[c.to]))?.id ?? s.to);
       if (c.do === 'send') {
         const b = made.get(c.to) ?? project.strip(j.refs[c.to]);
-        if (!b) continue;
+        if (!b || !c.stop && !b.fx && !s.sendTo(b.id)) continue;
         if (c.stop) s.setSends(s.sends.filter(x => x.to !== b.id)); else { project.addSend(s, b.id); s.sendTo(b.id)?.set({level: c.db}); }
       }
       count++;

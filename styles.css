@@ -12,10 +12,10 @@
 [hidden]{display:none!important}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 body{--text:var(--ink);margin:0;height:100dvh;min-height:476px;display:flex;flex-direction:column;background:var(--case);color:var(--ink);font:500 13px/1.35 Excon,"Helvetica Neue",Arial,sans-serif;overflow:clip auto}
-/* --on is ink on a painted panel, --off what is written on that ink, and --well the ground of a list. A bus is dark gray, so there they swap.
+/* --on is ink on a painted panel, --off what is written on that ink, and --well the ground of a list. An effects bus is dark gray, so there they swap.
    A track's own color is set on the element, over these, by DAW.tint in src/colors.js. */
 body,[data-type]{--paint:#c3c6d1;--on:#17161c;--off:#fff;--well:#ffffff59}
-body[data-type=bus] main,#effects[data-type=bus],.desk-strip[data-type=bus]{--on:#fff;--off:#2b2d35;--well:#17161c4d}
+body[data-type=bus]:not([data-dyed]) main,#effects[data-type=bus],.desk-strip[data-type=bus]{--on:#fff;--off:#2b2d35;--well:#17161c4d}
 option{color:#17161c;background:#fff}
 dialog{--on:var(--ink);--off:var(--case)}
 button,input,.button{font:inherit;color:inherit}
@@ -131,7 +131,7 @@ body{--loop:light-dark(#2f6fed,#8ab4ff);--bar:light-dark(#bfc1ca,#3d3f49);--beat
 #modules{display:flex;padding:0 12px;gap:4px;flex:none}
 #modules button{min-width:144px;min-height:27px;border:0;border-radius:8px 8px 0 0;background:light-dark(#c9cad1,#33353e);font-size:13.5px;font-weight:600;text-align:left;padding:4px 12px}
 #modules button:not([aria-selected=true]){color:var(--soft)}
-#modules [aria-selected=true]{background:var(--paint);color:var(--on)}body[data-type=bus] #modules [aria-selected=true]:not(#tab-master){color:#fff}
+#modules [aria-selected=true]{background:var(--paint);color:var(--on)}body[data-type=bus]:not([data-dyed]) #modules [aria-selected=true]:not(#tab-master){color:#fff}
 #modules #tab-master[aria-selected=true]{background:#c3c6d1;color:#17161c}
 #modules .lit::after{content:"";display:inline-block;width:8px;height:8px;margin-left:8px;border-radius:50%;background:currentColor}
 main{--trace:#fff;flex:none;height:var(--panel,max(min(240px,34dvh),min(25dvh,320px)));background:var(--paint);color:var(--on);display:grid;grid-template-columns:184px minmax(0,1fr)}

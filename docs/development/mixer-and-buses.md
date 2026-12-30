@@ -16,9 +16,10 @@ A channel and a bus are both a `Strip`: effects, pan, volume, mute, solo, and `t
   `strip.audible` whether it reaches the mix. Soloing a bus solos what plays into it; soloing a channel keeps its buses open.
 - `engine.route()` joins everything and lines up strips whose effects take time, at every bus.
 - Routing and adding or deleting a bus are undo steps; faders and pan are not, as on the track headers.
-- **Sends** (`strip.sends`, class `Send`): some of a strip's sound also goes to a bus, while the strip plays on where it plays. At most
+- **Sends** (`strip.sends`, class `Send`): some of a strip's sound also goes to an effects bus, while the strip plays on where it plays. At most
   one for each bus: `{to, level, pre}`, with `level` in decibels. It is taken after pan and volume, or with `pre` after pan and before volume.
-  A mute silences both. `project.addSend(strip, id)` adds one and `strip.setSends(list)` replaces them; loops are refused by the same `canSend`.
+  A mute silences both. `project.addSend(strip, id)` adds one, to an effects bus only, and `strip.setSends(list)` replaces them; loops are refused by the same `canSend`.
+  Projects from before 2026-12-30 can have sends to other buses. They load, sound and can be turned or deleted as before, but no new ones can be made.
   `strip.goes` lists everywhere a strip's sound goes, `bus.senders` what sends to it, `bus.feeds` what plays into it. Code that asks what
   a bus depends on needs both. Adding, deleting and `pre` are undo steps; the level is not, like volume. Its lane is `send.<bus id>`.
 - **Effects buses** (`bus.fx`) are buses made for sends: `project.addEffectsBus(type, strips)`. The first effect starts at Mix 100% and presets
@@ -36,9 +37,13 @@ back. Both places call `moveEffect(chain, from, to)` in src/app.js, one undo ste
 Picking an effect in a strip, or adding one, opens it below in Details. The master's effects have a tab only while they are open from its strip.
 `ui.console` is whether the Mixer shows (the switch above the bottom panel, or X). Fader, scale and meter share one scale, `DAW.toPos(DAW.VOLUME, dB)`.
 
-Strips are a fixed width (`mixer.css`). Channels scroll on the left; buses and the master stay at the right end, the newest bus first, after the dashed strips that add a bus or an effects bus. Buses are dark
-gray everywhere, so that no track color is used up. A painted panel writes with `--on` (ink), `--off` (on that ink) and `--well`
-(the ground of a list); a bus swaps them for light ink. Use those instead of #17161c in anything that sits on `--paint`.
+Strips are a fixed width (`mixer.css`). Channels scroll on the left; buses and the master stay at the right end, after the dashed strips that add a bus or an effects bus. Effects buses
+come last, beside the master, and in each of the two kinds the newest is the leftmost. `engine.buses` is in that order, and `read` in src/project.js sorts older projects into it.
+
+A bus has a `color` like a track's, saved in the project. A new one takes `DAW.busColor(project.dyedBuses)`: the next hue of the dark row. Buses from
+older projects get theirs on loading, the oldest first. The right-click menu changes it. Effects buses have no color and are dark gray everywhere.
+`DAW.tint` sets `data-dyed` on what it colors, and the styles for the gray leave that out. A painted panel writes with `--on` (ink), `--off` (on that ink) and `--well`
+(the ground of a list); an effects bus and dark colors swap them for light ink. Use those instead of #17161c in anything that sits on `--paint`.
 
 ### Split stereo
 
