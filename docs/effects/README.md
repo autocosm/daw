@@ -18,7 +18,8 @@ Tracks, buses and the master can hold any number of effects, in any order. The s
 | **Space** | [Reverb](reverb.md) | Room, hall and plate with a few knobs | 8 |
 | | [Advanced Reverb](advanced-reverb.md) | Decay by frequency, gated, reversed, frozen | 15 |
 | | [Delay](delay.md) | Echo, ping-pong, left/right, slapback, steps | 18 |
-| **Movement** | [Phaser](phaser.md) | Moving notches | 11 |
+| **Movement** | [Envelope Filter](envelope-filter.md) | Auto-wah, wah pedal, talking vowels: a filter moved by the playing | 26 |
+| | [Phaser](phaser.md) | Moving notches | 11 |
 | | [Flanger](flanger.md) | A moving comb, up to a jet plane | 11 |
 | | [Chorus](chorus.md) | One to six drifting copies | 11 |
 | | [Rotary](rotary.md) | A turning horn and drum | 12 |
@@ -26,14 +27,14 @@ Tracks, buses and the master can hold any number of effects, in any order. The s
 
 ## Hear one band alone
 
-In EQ, Multiband, Width and the Noise Gate, an **S** appears in the picture beside the band you pick. Click it to hear only that band, and click again to stop. Or hold it down to listen for that long, and move sideways to sweep the band through the sound. It is only for listening, and is never saved or exported.
+In EQ, Multiband, Width, the Noise Gate and the Envelope Filter, an **S** appears in the picture beside the band you pick. Click it to hear only that band, and click again to stop. Or hold it down to listen for that long, and move sideways to sweep the band through the sound. It is only for listening, and is never saved or exported.
 
 ## Words that come up often
 
 - **Mix** is how much of an effect you hear. In Compressor, Saturation and Distortion it is a blend. In the others the dry sound stays full up to 50%.
-- **Low cut** in Phaser, Flanger and Chorus leaves everything below it alone, so the bass stays solid. In the reverbs, Delay and Ring Modulator it thins only the effect.
+- **Low cut** in Phaser, Flanger, Chorus and the Envelope Filter leaves everything below it alone, so the bass stays solid. In the reverbs, Delay and Ring Modulator it thins only the effect.
 - **Tempo** makes sweeps and echoes follow the song in note lengths. "dot" is half as long again, and "trip" is a triplet.
 
-**In the desktop app** 18 effects and their presets sound as they do in Chrome, and every setting has a plain knob. The Noise Gate is in the Chrome version only: the desktop app keeps it in the song, plays the track without it and says so. The pictures with points to drag are from the Chrome version. They come to the desktop app in [phase 5](../../README.md#status).
+**In the desktop app** 18 effects and their presets sound as they do in Chrome, and every setting has a plain knob. The Noise Gate and the Envelope Filter are in the Chrome version only: the desktop app keeps them in the song, plays the track without them and says so. The pictures with points to drag are from the Chrome version. They come to the desktop app in [phase 5](../../README.md#status).
 
 The settings and presets on these pages are read from the code. See [how to update them](../README.md#keeping-these-pages-up-to-date). For how the effects are built and how to add one, see the [developer notes](../development/effects.md).

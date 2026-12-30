@@ -80,6 +80,20 @@ const read = () => {
       if (p.ahead) out.push(`look-ahead ${ms(p.ahead)}`);
       return out;
     },
+    envelope(C, p, full) {
+      const ms = v => `${Math.round(v * 1000)} ms`, vowel = (f1, f2) => C.VOWELS.reduce((a, b) => Math.hypot(Math.log(b[1] / f1), Math.log(b[2] / f2)) < Math.hypot(Math.log(a[1] / f1), Math.log(a[2] / f2)) ? b : a)[0], hand = full.mode === 'pedal';
+      const out = [`${option(C.schema.find(q => q.id === 'mode'), full.mode).toLowerCase()}, ${option(C.schema.find(q => q.id === 'type'), full.type).toLowerCase()} ${full.slope} dB`];
+      out.push(full.type === 'talk' ? `from "${vowel(full.f1a, full.f2a)}" to "${vowel(full.f1b, full.f2b)}"` : `${Hz(full.rest)} to ${Hz(full.open)}`, `resonance ${number({unit: 'dB'}, full.res)}`);
+      if (hand) out.push(`pedal at ${percent(full.pedal)}`);
+      else out.push(full.mode === 'follow' ? `from ${number({unit: 'dB'}, full.start)} to ${number({unit: 'dB'}, full.full)}` : `over ${number({unit: 'dB'}, full.start)}`, `attack ${ms(full.attack)}`, ...full.mode === 'follow' ? [] : [`hold ${ms(full.hold)}`], `release ${ms(full.release)}`);
+      if (p.drive) out.push(`drive ${number({unit: 'dB'}, p.drive)}${full.place === 'after' ? ' after the filter' : ''}`);
+      if (p.wobble) out.push(`wobble ${percent(p.wobble)} ${full.sync === 'tempo' ? `every ${C.schema.find(q => q.id === 'note').names[full.note]}` : `at ${full.rate} Hz`}`);
+      if (p.spread) out.push(`spread ${p.spread} octave${p.spread === 1 ? '' : 's'}`);
+      if (p.lowCut) out.push(`low cut ${Hz(p.lowCut)}`);
+      if (full.low > 20 || full.high < 20000) out.push(`reacts to ${between(full.low, full.high)}`);
+      if (p.mix) out.push(`mix ${percent(p.mix)}`);
+      return out;
+    },
     graphic(C, p, full, plain) {
       const sliders = C.schema.filter(q => /^g\d/.test(q.id) && p[q.id]).map(q => `${q.label} ${dB(p[q.id])}`);
       return [...p.curve ? [`curve ${p.curve}`] : [], ...p.keep === 'on' ? ['loudness kept'] : [], ...sliders, ...plain.filter(x => !['Punchy', 'Broad', 'Kept'].includes(x))];

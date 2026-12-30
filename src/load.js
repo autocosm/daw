@@ -4,7 +4,7 @@
    Costs are parts of one processor core: at 1 there is no time left, since the browser plays everything on a single one. */
 {
   const COSTS = 'daw-costs', MOST = 300; // how many costs are remembered
-  const GUESS = {eq: .01, compressor: .02, saturation: .04, reverb: .055, delay: .03, phaser: .03, flanger: .02, chorus: .03, ring: .02, rotary: .03, space: .07, phase: .02, graphic: .004, gain: .001, width: .02, maximizer: .03, distortion: .03, gate: .015, multiband: .04}; // until it is measured
+  const GUESS = {eq: .01, compressor: .02, saturation: .04, reverb: .055, delay: .03, phaser: .03, flanger: .02, chorus: .03, ring: .02, rotary: .03, space: .07, phase: .02, graphic: .004, gain: .001, width: .02, maximizer: .03, distortion: .03, gate: .015, envelope: .03, multiband: .04}; // until it is measured
   const STRIP = .003, PLAYED = .004, VOICE = .02;
   const wait = ms => new Promise(r => setTimeout(r, ms));
 

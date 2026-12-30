@@ -503,3 +503,6 @@ body:is([data-type=synth],[data-type=additive],[data-type=strings],[data-type=sa
 @media(max-height:790px) and (min-width:1001px){.wide-knobs{grid-template-columns:repeat(5,minmax(0,1fr))}.wide-knobs:not(:has(>:last-child[hidden])){grid-template-columns:repeat(6,minmax(0,1fr))}.multi .wide-knobs .knob{white-space:normal;line-height:1.15}}
 /* the noise gate: ten knobs in two rows, the lines in its picture have a handle at the end */
 .gate .multi-knobs .knob:nth-child(8){border-left:0}.gate .multi-knobs .knob[hidden]{display:none}.gate .side .row .choice{flex:1 1 auto}.gate .side .row .choice>div,.gate .side .row .choice button{flex:1 1 auto}.gate .side .row>.toggle{flex:1 1 auto}.gate .band.dot.cap{width:22px;height:12px;margin:-6px 0 0 -11px}
+/* the envelope filter: up to eighteen knobs in three rows, and what the lower right shows is chosen in the picture */
+.enveloped{grid-template-columns:minmax(0,1fr) 336px}.enveloped .multi-knobs{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px 0}.enveloped .side .dial{width:32px;height:30px}.enveloped .side .choice button{padding:2px 4px;font-size:12px}.enveloped .tools>[aria-label="Filter type"]{flex:0 2 auto;min-width:70px}
+.enveloped .plot-tools.lower{top:calc(46.5% + 5px);right:8px;left:auto;bottom:auto}.enveloped .plot-tools .choice>span{display:none}
