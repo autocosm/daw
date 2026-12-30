@@ -156,10 +156,24 @@ Noise Gate (type `gate`) has three modes: `gate` is a switch, `expand` turns dow
 - A new Hold is built beside the old one, which goes on until the new one has heard as much. A new mode does the same for a tenth of a second. So does a jump of the expander's rule (`leaps`), which would click.
 - Range makes silence at 80 dB only; presets that need another track are in the group `Gate.OTHER`.
 
+## Envelope Filter
+
+Envelope Filter (type `envelope`) moves a filter with the playing. Where the filter stands is one number, the place, from 0 (Rest) to 1 (Peak). `mode` says what sets it: `follow` the level, `hits` each new hit,
+`trigger` anything over Start, `pedal` a knob that automation can play like a wah.
+
+- **The place.** The level goes through a table (`turn`), which turns it into one from which the detector (`DAW.Follower`) always gives the same range. So Attack and Release take equally long wherever Start, Full
+  and Bend are, and a new table does not click. The table `decode` turns the detector's gain into the place, and that moves `detune` of the filters by the cents between Rest and Peak. `Envelope.reach` is the same rule for the picture.
+- **Hits and Trigger** put a switch before the detector: a sample over the threshold counts for as long as Hold, with a convolver of ones as in the Noise Gate. For hits the level is first evened out by a slow detector, so a hit counts when it is twice as loud as what came just before.
+- **The filter** is one of `TYPES`: one or two filters of the browser in a row, or three side by side for Talk, whose `VOWELS` are pairs of resonances. `response` works out the curve for the picture. Low cut leaves what is below it alone.
+- **Two sides** are built only when L and R are apart or Spread is above 0. A new type, slope or place of the drive is built beside the old one and faded in.
+- Drive runs at four times the sample rate and takes 192 samples. Everything else waits for it, dry sound included, so the filter begins to move before the hit arrives.
+- The browser's detector can't release slower than about a second, so that is the longest Release.
+- Release and Attack are calibrated in `times`, by measuring. Presets for the pedal are in the group `Envelope.PEDAL`, those that need another track in `Envelope.OTHER`.
+
 ## Solo beside a band
 
 `DAW.soloMark` (src/modulation-view.js) puts an S beside the picked node of a picture. A click keeps the solo on until the next click, holding it down plays it that long, and moving it sideways
-meanwhile moves the band. It goes to whichever side has room. EQ, Multiband, Width and the Noise Gate use it, together with their own Listen button. In Multiband S plays the band as it comes
+meanwhile moves the band. It goes to whichever side has room. EQ, Multiband, Width, the Noise Gate and the Envelope Filter use it, together with their own Listen button. In Multiband S plays the band as it comes
 out (`listen(n)`); when the band reacts to something else, Listen plays that (`listen(n, true)`).
 
 ## Maximizer
