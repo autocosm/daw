@@ -21,7 +21,7 @@
       lanes: Object.fromEntries((c.lanes ?? []).map(l => [l.id, sign(l.points)]))
     });
     for (const c of engine.strips) {
-      const track = c.type !== 'bus', d = project.steadied(c, {strip: c.strip, effects: c.effects.map(e => e.toJSON()), sources: track ? {[c.type]: c.source?.toJSON()} : {}, sends: c.sends.map(x => x.toJSON())}), s = d.strip, lots = {};
+      const track = c.type !== 'bus', d = project.steadied(c, {strip: c.strip, effects: c.effects.map(e => e.toJSON()), sources: track ? {[c.type]: c.source?.heard ?? c.source?.toJSON()} : {}, sends: c.sends.map(x => x.toJSON())}), s = d.strip, lots = {};
       if (track) {
         const warm = Object.create(c, {frozen: {value: null}, tape: {value: c.clips.filter(k => k.kind === 'audio')}});
         for (const x of events(warm)) (lots[Math.floor(x.start / lot + 1e-4)] ??= []).push(x.text);

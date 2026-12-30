@@ -21,6 +21,17 @@ src/colors.js. `project.dyed` counts the tracks made so far, and a new one takes
 reach: it sets `--paint` and the inks that read on it. The colored edge of a track header opens the matrix.
 Buses count by themselves, see [Buses and the Mixer](mixer-and-buses.md), and so do single drums, see [How the sound modules work](sounds.md).
 
+## The order of tracks
+
+A row is dragged up or down by any plain part of its header, a strip in the Mixer left or right, and a drum in Play by its name's row. Option and an arrow do the
+same when the name has the focus. Tracks and the Mixer show one order, `engine.channels`. A track takes its automation and its open drums along. Buses move
+among buses and effects buses among effects buses, so those stay beside the master (`engine.peers(strip)`).
+
+- `DAW.carry(grip, {me, list, move...})` in src/controls.js is the dragging, for strips of any size that stay in the page. `DAW.reorder` is for lists that are built anew, such as effects.
+- `engine.place(strip, to)` moves it. `place` in src/app.js makes that an undo step. No sound changes, so a playing song plays on (`heardNow`).
+- Drums keep their colors when they move: `pad.hue` holds the place a drum had at first. It is only there once a drum of the group was moved. `source.heard` is the
+  group's data without the order, which background recordings and Mastering compare.
+
 ## Copying, and right-click menus
 
 `project.addCopy(saved, at)` adds a track from its saved form, with sound, effects, blocks and color. The clipboard in src/app.js

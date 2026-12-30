@@ -45,7 +45,7 @@
     clip: () => { editButtons(); mixer.dirty = true; if (seen() === 'notes') drawRoll(); else if (seen() === 'sound' && channel()?.type === 'drums') drawEditor(); }, source: setSource, loop: setLoop, effects: () => show('effects'), fold: open => { ui.project = open; save(); }, cues: open => { ui.cues = open; save(); },
     dye: (c, e) => dyeMenu(c, e), menu: (kind, what, e) => menus[kind](what, e),
     close: c => deleteStrip(c), freeze: c => freeze(c), cold: c => cold(c), open: k => { if (!timeline.chosen.has(k.id)) timeline.choose(k.id); const c = project.find(k.id).channel; if (c.type === 'drums' && k.kind === 'notes') DAW.Play.open('drums', k); else if (k.kind === 'notes') show('notes'); else if (!cold(c)) tools.settings(k.id); },
-    folded: () => { mixer.dirty = true; if (ui.console) mixer.build(); if (!project.strip(ui.channel)) ui.channel = strip()?.id ?? ''; save(); }, pattern: k => DAW.Play.open('drums', k)
+    place, folded: () => { mixer.dirty = true; if (ui.console) mixer.build(); if (!project.strip(ui.channel)) ui.channel = strip()?.id ?? ''; save(); }, pattern: k => DAW.Play.open('drums', k)
   });
   timeline.pps = ui.pps;
   const tools = DAW.tools = new DAW.Tools(timeline, project, transport, {say, select, save, cold: c => cold(c), keep: (tool, too) => { Object.assign(ui, {tool, too}); save(); }}, ui);
@@ -56,6 +56,8 @@
     select(c); show('sound');
     say(`${c.name} now plays from ${DAW.types[type].label}. Undo changes it back.`);
   }
+  /* A strip was dragged to another place among its kind. Tracks and the Mixer show the same order. */
+  function place(s, to) { project.edit(() => engine.place(s, to)); say(`Moved ${s.name}. Undo puts it back.`); }
   function select(c) {
     if (ui.view === 'master') { ui.view = 'effects'; if (c.id === ui.channel) render(); }
     if (c.id === ui.channel) return;
@@ -88,7 +90,7 @@
     $('timeline').classList.toggle('marking', !$('bus-them').hidden);
   }
   let heard = '';
-  const heardNow = () => JSON.stringify([project.bpm, project.meter.list, project.channels.map(c => [c.id, c.type, c.clips, c.frozen])]);
+  const heardNow = () => JSON.stringify([project.bpm, project.meter.list, project.channels.map(c => [c.id, c.type, c.clips, c.frozen]).sort((a, b) => a[0] < b[0] ? -1 : 1)]); // in any order they sound the same
   project.onchange = () => {
     tools.tidy();
     if ([...timeline.chosen].some(id => !project.find(id))) timeline.chooseAll([...timeline.chosen].filter(id => project.find(id)));
@@ -758,7 +760,7 @@
     mark: (s, range) => { if (range === undefined) timeline.pick(s.id); else timeline.pickMore(s.id, range); mixer.dirty = true; },
     open: openEffect, add: (s, type) => { let e; project.edit(() => { e = s.addEffect(type); }); openEffect(s, e); }, move: (s, from, to) => moveEffect(s, from, to), effectMenu: (e, s, x) => effectMenu(e, s, x),
     changed: () => { moved = true; save(); }, lamps: () => { lamps(); save(); }, touch: () => host.touch(),
-    bus: list => list ? newBus(list) : busMarked(), effects: effectsMenu, send: sendTo, sendMenu, unsend: (s, x) => unsend([s], x.bus), close: b => deleteStrip(b), menu: (s, e, r) => menus.desk(s, e, r), fold: c => timeline.fold(c),
+    bus: list => list ? newBus(list) : busMarked(), effects: effectsMenu, send: sendTo, sendMenu, unsend: (s, x) => unsend([s], x.bus), close: b => deleteStrip(b), menu: (s, e, r) => menus.desk(s, e, r), fold: c => timeline.fold(c), place,
     master: {get: () => engine.main.strip.volume, set: v => { setMaster(v <= -60 ? 0 : 10 ** (v / 20)); save(); }}
   });
   function showMixer(on) { if (on === !!ui.console && !ui.stage) return; ui.console = on; ui.stage = false; if (ui.view === 'master') ui.view = 'effects'; render(); if (on) mixer.reveal(strip()); save(); }
@@ -767,7 +769,7 @@
   // ---------- Play, in place of the blocks: a tab for each module, see play-view.js
   let below = ''; // what the bottom frame showed before a module's own panel came
   const play = DAW.play = new DAW.PlayView($('play-view'), $('play-panel'), {
-    project, transport, engine, timeline, say, save, select: s => select(s), selected: strip, edit: fn => project.edit(fn),
+    project, transport, engine, timeline, say, save, select: s => select(s), selected: strip, edit: fn => project.edit(fn), place,
     changed: () => { timeline.sync(); mixer.dirty = true; play.look(); save(); }, menu: (s, e, r) => menus.desk(s, e, r), last: () => ui.module, tracks: k => { mainView('tracks'); timeline.choose(k.id); timeline.build(); timeline.scroller.scrollLeft = Math.max(0, k.start * timeline.pps - 60); timeline.reveal(project.find(k.id).channel); }, block: (c, last) => blockOf(c, last),
     enter: () => { if (ui.main !== 'play') mainView('play'); },
     panel: (m, fresh) => {

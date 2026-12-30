@@ -213,6 +213,13 @@ body:is([data-type=synth],[data-type=additive],[data-type=strings],[data-type=sa
 #chain .which{flex:1;margin-left:6px;text-align:left;font-weight:600;display:flex;align-items:center;justify-content:space-between;touch-action:none;user-select:none;-webkit-user-select:none}
 #chain [data-effect]:not(:only-of-type) .which::after{content:"";width:8px;height:13px;background:radial-gradient(circle,currentColor 1.4px,#0000 1.7px) 0 0/4px 4px;opacity:.7}
 button.grip{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.held button.grip{cursor:grabbing}
+/* strips that are dragged by their plain surface, see DAW.carry */
+.carry,.carry :is(.name,.tape,.slim-name):read-only{cursor:grab;user-select:none;-webkit-user-select:none}
+.carrying,.carrying *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+.carrying :is(.channel,.autos,.drum-row,.desk-strip,.kit-frame,.pad){transition:transform .13s}
+.carrying .carried{position:relative;z-index:3;transition:none;box-shadow:0 0 0 2px var(--ink),0 5px 16px #0009}
+.carrying .channel.carried~.carried{box-shadow:none}
+.carried:is(.channel,.autos,.drum-row){background:var(--lane)}.carried.pad{background:var(--dark)}
 #chain li{transition:transform .13s}#chain .held{transition:none;z-index:2}#chain .held .which{box-shadow:0 4px 10px #0007}
 #chain .held:not(.now) .which{background:var(--paint)}
 #chain .now .which{background:var(--on);color:var(--off)}#chain .off .which{text-decoration:line-through}

@@ -16,7 +16,7 @@
 
   DAW.Timeline = class {
     /* on: {select(channel), source(channel, type), freeze(channel), selected(), clip(), loop(on), effects(), save(), snapping(),
-       close(channel), open(clip), fold(open), dye(channel, event), menu(kind, what, event), folded(channel), pattern(clip) to open a drum pattern in Play} */
+       close(channel), open(clip), fold(open), dye(channel, event), menu(kind, what, event), folded(channel), place(strip, to) for another place in the list, pattern(clip) to open a drum pattern in Play} */
     constructor(project, transport, on) {
       Object.assign(this, {project, transport, on, pps: 40, row: 66, selected: null, chosen: new Set(), marked: new Set(), dirty: true});
       const $ = id => document.getElementById(id);
@@ -206,6 +206,8 @@
     }
     /* Shows or hides the drums of a group. */
     fold(c, open = !c.unfolded) { c.unfolded = open; this.build(); this.on.folded(c); }
+    /* A row is dragged up and down by its header. */
+    grab(head, me, list) { DAW.carry(head, {me, list, scroller: () => this.scroller, head: () => this.above, move: (s, to) => { this.on.place(s, to); }}); }
     /* A drum of a group: its controls on one line, and its own hits in the blocks of the group. */
     makeDrum(d) {
       const {on, project} = this, r = {strip: d}, set = v => { d.setStrip(v); this.sync(); on.save(); };
@@ -229,6 +231,7 @@
       r.lane.addEventListener('dblclick', e => { const t = this.timeAt(e.clientX), k = d.host.clips.findLast(k => k.kind === 'notes' && t >= k.start && t < end(k)); if (k) on.pattern(k); });
       r.el = h('div', {className: 'drum-row'}, r.head, r.lane);
       r.el.addEventListener('contextmenu', e => { if (e.target === r.name && !r.name.readOnly && !e.ctrlKey) return; on.menu('strip', d, e); });
+      this.grab(r.head, d, () => d.host.kit.map(x => [x, [this.drums.get(x).el]]));
       return r;
     }
     syncDrums(now) {
@@ -290,6 +293,7 @@
         if (this.tools.covers(c, this.timeAt(e.clientX)) && e.clientX) on.menu('area', c, e); else if (id) on.menu('clip', id, e); else on.menu('lane', c, e);
       });
       r.el = h('div', {className: 'channel'}, r.head, r.lane);
+      this.grab(r.head, c, () => project.channels.map(x => [x, [this.rows.get(x.id).el, ...this.lanes?.open ? [this.lanes.slot(x)] : [], ...x.unfolded ? x.kit.map(d => this.drums.get(d).el) : []]])); // with all that is below it
       return r;
     }
     sync() {

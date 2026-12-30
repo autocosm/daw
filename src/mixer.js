@@ -40,7 +40,7 @@
 
   /* on: {select(strip), selected(), mark(strip, range), marked(), open(strip, effect), add(strip, effect's type), move(strip, from, to) for an
           effect in its chain, effectMenu(event, strip, effect), changed(), lamps(), touch(),
-          fold(channel) shows or hides its drums, bus(strips) for a new one, effects(event) for a new effects bus, close(bus), send(strip, a bus's id or 'new effect's type'),
+          fold(channel) shows or hides its drums, place(strip, to) puts it elsewhere among its kind, bus(strips) for a new one, effects(event) for a new effects bus, close(bus), send(strip, a bus's id or 'new effect's type'),
           sendMenu(strip, send, event), unsend(strip, send), menu(strip, event, row), master: {get(), set(decibels)}} */
   DAW.Mixer = class {
     constructor(el, project, on) {
@@ -135,6 +135,8 @@
       });
       r.el.addEventListener('contextmenu', e => { if (e.target === r.name && !r.name.readOnly && !e.ctrlKey) return; on.menu(s, e, r); });
       r.el.addEventListener('focusin', () => { if (!master) on.select(s); });
+      const whole = x => x.type === 'drums' && x.unfolded ? this.frames.get(x) : this.strips.get(x).el; // an open group goes with its drums
+      if (!master) DAW.carry(r.el, {me: s, across: true, scroller: () => bus ? this.sums : this.row, list: () => project.engine.peers(s).map(x => [x, [whole(x)]]), move: (x, to) => { on.place(x, to); }});
       return r;
     }
     /* The effects, and what a strip can play into. */

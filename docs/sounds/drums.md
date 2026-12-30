@@ -19,6 +19,7 @@ Open **Play**, then **Drums**, or double-click a block of drums in Tracks.
 - **A click makes** one hit, or a roll of 2, 3, 4, 6 or 8, even, louder or softer. With the pointer on a step, the keys 1, 2, 3, 4, 6 and 8 do the same.
 - **Swing** moves every second sixteenth later. At 100% it is a triplet feel.
 - The name of a drum chooses it. The panel below then shows its sound, notes and effects. A double-click on the name edits it, and a right-click has the rest, such as **Fill every 2 steps** or **Split out as an audio track**.
+- Drag a drum up or down by its name to put it in another place. Its steps, sound and color go along.
 
 ## In Tracks and in the Mixer
 
@@ -31,6 +32,7 @@ The group is one row until you open it with the arrow on its left. Then every dr
 - Another track's compressor or EQ can react to a single drum, such as **Drums: Kick**.
 - A drum can play into a bus of its own instead of the group, and send to reverbs and delays on effects buses.
 - The drums of a group have light colors, one hue after the other from the color of the group. Right-click a drum to give it another.
+- Drag a drum's row up or down in Tracks, or its strip left or right in the Mixer. The order is the same everywhere.
 
 ## The five kits
 

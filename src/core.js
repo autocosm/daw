@@ -683,7 +683,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     get name() { return this.pad?.name ?? ''; }
     set name(v) { if (this.pad) this.pad.name = v; }
     get source() { return this.host.sources.drums; }
-    get color() { return DAW.isColor(this.pad.color) ? this.pad.color : DAW.drumColor(this.host.color, this.source.pads.indexOf(this.pad)); }
+    get color() { return DAW.isColor(this.pad.color) ? this.pad.color : DAW.drumColor(this.host.color, this.pad.hue ?? this.source.pads.indexOf(this.pad)); }
     set color(v) { this.pad.color = v; }
     get frozen() { return this.host.frozen; }
     /* Without effects the drum's sound does not come by here at all, and is exactly what it always was. With some, a sound that is the same on
@@ -880,6 +880,16 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
       this.buses.splice(fx ? this.buses.filter(x => !x.fx).length : 0, 0, b);
       this.route();
       return b;
+    }
+    /* The strips that `s` stands among, in order: tracks, buses, effects buses, or the drums of its group. */
+    peers(s) { return s.type === 'drum' ? s.source.strips : s.type === 'bus' ? this.buses.filter(b => !!b.fx === !!s.fx) : this.channels; }
+    /* Puts a strip at the place `to` among them. That is only the order on show: nothing sounds different. */
+    place(s, to) {
+      const list = this.peers(s).filter(x => x !== s);
+      list.splice(to, 0, s);
+      if (s.type === 'drum') s.source.arrange(list.map(d => d.pad));
+      else if (s.type !== 'bus') this.channels = list;
+      else { const rest = this.buses.filter(b => !!b.fx !== !!s.fx); this.buses = s.fx ? [...rest, ...list] : [...list, ...rest]; }
     }
     /* What played into it goes on to where the bus played. What was only sent to it is not. */
     removeBus(b) {
