@@ -8,9 +8,9 @@ A group of up to 16 drums, each a track of its own with its volume, pan, mute, s
 
 ## Patterns and steps, in Play
 
-Open **Play**, then **Drums**, or double-click a block of drums in Tracks.
+Open **Play**, then **Drums**, or double-click a block of drums in Arrange.
 
-- The strip on top shows the blocks in the song. Blocks that play the same have the same letter. Click one to open it, right-click it to repeat, delete or find it in Tracks. **+** makes a new pattern.
+- The strip on top shows the blocks in the song. Blocks that play the same have the same letter. Click one to open it, right-click it to repeat, delete or find it in Arrange. **+** makes a new pattern.
 - Click a step for a hit. Drag sideways to paint, and up or down for how hard it hits.
 - A change goes to every block with the same letter. Choose **Only this block** to make a variation, which gets a letter of its own.
 - The steps show 2, 4 or 8 bars of the song, as many as fit the window, with a letter where each block begins. The block you click in is the one the buttons above work on. A click in an empty part makes a new block there.
@@ -21,7 +21,7 @@ Open **Play**, then **Drums**, or double-click a block of drums in Tracks.
 - The name of a drum chooses it. The panel below then shows its sound, notes and effects. A double-click on the name edits it, and a right-click has the rest, such as **Fill every 2 steps** or **Split out as an audio track**.
 - Drag a drum up or down by its name to put it in another place. Its steps, sound and color go along.
 
-## In Tracks and in the Mixer
+## In Arrange and in the Mixer
 
 The group is one row until you open it with the arrow on its left. Then every drum has a slim row with its hits, and a strip in the Mixer, beside **All drums** for the whole group.
 
@@ -32,7 +32,7 @@ The group is one row until you open it with the arrow on its left. Then every dr
 - Another track's compressor or EQ can react to a single drum, such as **Drums: Kick**.
 - A drum can play into a bus of its own instead of the group, and send to reverbs and delays on effects buses.
 - The drums of a group have light colors, one hue after the other from the color of the group. Right-click a drum to give it another.
-- Drag a drum's row up or down in Tracks, or its strip left or right in the Mixer. The order is the same everywhere.
+- Drag a drum's row up or down in Arrange, or its strip left or right in the Mixer. The order is the same everywhere.
 
 ## The five kits
 

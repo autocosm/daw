@@ -113,7 +113,7 @@
       this.open(k);
       const end = k.start + k.length, room = !g.clips.some(x => x !== k && x.start < end + k.length - .001 && x.start + x.length > end + .001);
       DAW.menu(e, [{text: 'Repeat it after this block', off: cold || !room, run: () => { let c; on.edit(() => { c = {...structuredClone(k), id: DAW.uid(), start: end}; g.clips.push(c); }); this.open(c); }},
-        {text: 'Show in Tracks', run: () => { on.tracks(k); }}, '-',
+        {text: 'Show in Arrange', run: () => { on.tracks(k); }}, '-',
         {text: 'Delete block', off: cold, run: () => { on.edit(() => { g.clips = g.clips.filter(x => x !== k); }); on.say(`Deleted a block of ${g.name}. Undo brings it back.`); }}], `Pattern ${view.letter}`);
     }
 

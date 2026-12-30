@@ -21,6 +21,6 @@
 .slim-level{flex:none;position:relative;width:7px;height:calc(100% - 7px);border-radius:3px;background:var(--line);overflow:hidden}
 .slim-level i{position:absolute;inset:0;transform:scaleY(0);transform-origin:bottom;background:var(--ink)}
 #play-panel{flex:none;height:var(--play-panel,max(min(240px,34dvh),min(25dvh,320px)));overflow:auto;background:var(--paint);color:#17161c}
-#modules #tab-play[aria-selected=true]{color:#17161c}
+body #modules #tab-play#tab-play[aria-selected=true]{color:var(--play-on,#17161c)}
 .in-play .keybed{display:none}.in-play .dock{margin-bottom:0}
 .in-play .handy{display:none}

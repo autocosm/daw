@@ -38,7 +38,7 @@ among buses and effects buses among effects buses, so those stay beside the mast
 holds tracks, blocks or notes, whichever was copied last. `DAW.menu(event, items, label)` opens a menu; call it when
 `DAW.forMenu(event)` is true, which includes Ctrl-click on a Mac. For that reason, adding to a selection asks `DAW.adds(event)`.
 
-## Editing blocks in Tracks
+## Editing blocks in Arrange
 
 - **Fields.** Besides its place, a block (`clip`) may have `mute`, and on audio `gain` (dB), `curve` (points of the gain line), `fadeIn`, `fadeOut` (seconds) and `bendIn`,
   `bendOut` (their curves). They are left out when they do nothing, and set with `DAW.Blocks.set(clip, key, value)`, which keeps the two

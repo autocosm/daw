@@ -131,7 +131,7 @@
   const record = () => {
     if (stunts.recording || play.on && play.now === 'stunts' && !transport.recording) {
       stunts.record(!stunts.recording);
-      say(stunts.recording ? 'Recording. Each stunt you play becomes a block on the Stunts lane in Tracks.' : 'Record is off. Stunts are only played now.');
+      say(stunts.recording ? 'Recording. Each stunt you play becomes a block on the Stunts lane in Arrange.' : 'Record is off. Stunts are only played now.');
       return;
     }
     if (!channel()) { if (strip()) say(QUIET); return; }
@@ -744,7 +744,7 @@
     const b = list[(list.indexOf(document.activeElement) + d + list.length) % list.length];
     b.focus(); b.click();
   };
-  const VIEWS = {sound: 'Sound', notes: 'Piano roll', effects: 'Effects', master: 'Master effects', play: 'Play'}; // the last two have a tab only while they are open: from the master's strip in the Mixer, and for a module of Play
+  const VIEWS = {sound: 'Sound', notes: 'Piano roll', effects: 'Effects', master: 'Master effects', play: 'Play'}; // the last two have a tab only while they are open: from the master's strip in the Mixer, and for a module of Play or Mix
   const tabs = Object.entries(VIEWS).map(([v, label]) => h('button', {type: 'button', role: 'tab', id: 'tab-' + v, 'aria-controls': {sound: 'panel', notes: 'roll', play: 'play-panel'}[v] ?? 'effects', onclick: () => show(v)}, label));
   $('modules').append(...tabs);
   $('modules').addEventListener('keydown', e => arrows(e, tabs));
@@ -768,15 +768,18 @@
 
   // ---------- Play, in place of the blocks: a tab for each module, see play-view.js
   let below = ''; // what the bottom frame showed before a module's own panel came
+  /* The view whose modules are on show, Play or Mix, and what it does when one of them comes: its panel goes into the bottom frame. `key` is where its name is kept. */
+  const front = () => DAW.mix?.on ? DAW.mix : play;
+  const panelOf = (view, key) => (m, fresh) => {
+    if (m) { ui[key] = m.id; if (fresh) { if (ui.view !== 'play') below = ui.view; ui.view = 'play'; ui.console = ui.stage = false; } }
+    else { if (view().on) ui[key] = view().now; if (ui.view === 'play') ui.view = below in VIEWS && below !== 'play' && below !== 'master' ? below : 'sound'; }
+    render(); save();
+  };
   const play = DAW.play = new DAW.PlayView($('play-view'), $('play-panel'), {
     project, transport, engine, timeline, say, save, select: s => select(s), selected: strip, edit: fn => project.edit(fn), place,
     changed: () => { timeline.sync(); mixer.dirty = true; play.look(); save(); }, menu: (s, e, r) => menus.desk(s, e, r), last: () => ui.module, tracks: k => { mainView('tracks'); timeline.choose(k.id); timeline.build(); timeline.scroller.scrollLeft = Math.max(0, k.start * timeline.pps - 60); timeline.reveal(project.find(k.id).channel); }, block: (c, last) => blockOf(c, last),
     enter: () => { if (ui.main !== 'play') mainView('play'); },
-    panel: (m, fresh) => {
-      if (m) { ui.module = m.id; if (fresh) { if (ui.view !== 'play') below = ui.view; ui.view = 'play'; ui.console = ui.stage = false; } }
-      else { if (play.on) ui.module = play.now; if (ui.view === 'play') ui.view = below in VIEWS && below !== 'play' && below !== 'master' ? below : 'sound'; }
-      render(); save();
-    }
+    panel: panelOf(() => play, 'module')
   });
 
   stunts.onwrite = (made, gone) => { timeline.globals.stunts.place(); play.sync(); editButtons(); save(); if (gone) say(`This stunt took the place of ${gone === 1 ? 'the one that was' : `${gone} that were`} here. Undo brings ${gone === 1 ? 'it' : 'them'} back.`); };
@@ -889,13 +892,14 @@
     if (staging) stage.build();
     tabs.forEach(b => { const on = b.id === 'tab-' + ui.view; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
     $('tab-master').hidden = ui.view !== 'master';
-    $('tab-play').hidden = !play.module?.panel || !play.on; $('tab-play').textContent = play.label; $('play-panel').hidden = at !== 'play';
-    for (const id of ['tab-play', 'play-panel']) $(id).style.setProperty('--paint', play.color);
+    const view = front();
+    $('tab-play').hidden = !view.module?.panel || !view.on; $('tab-play').textContent = view.label; $('play-panel').hidden = at !== 'play';
+    for (const id of ['tab-play', 'play-panel']) { $(id).style.setProperty('--paint', view.color); $(id).style.setProperty('--play-on', view.ink ?? '#17161c'); }
     document.body.classList.toggle('fx', effects);
     $('panel').hidden = at !== 'sound'; $('effects').hidden = !effects; $('roll').hidden = at !== 'notes';
     $('effects').setAttribute('aria-labelledby', 'tab-' + ui.view);
     if (rack() && effects) drawChain(); else { closeEffect(); lamps(); }
-    play.sync();
+    front().sync();
     if (!c) return;
     const type = channel()?.type ?? 'bus', cool = channel()?.frozen;
     document.body.dataset.type = type;
@@ -1115,16 +1119,20 @@
     begin: (c, key) => host.touch(key, [c.id]),
     changed: () => { moved = true; host.changed(); }
   };
-  const mix = new DAW.MixView($('mix'), timeline, new DAW.SoundMap($('mix'), placement, {project, transport, on: mapEvents}));
+  const mix = DAW.mix = new DAW.MixView($('mix'), $('play-panel'), {
+    project, transport, engine, timeline, placement, say, save, select: s => mapEvents.select(s), selected: strip, edit: fn => project.edit(fn), begin: (key, placed) => host.touch(key, placed), changed: mapEvents.changed, map: mapEvents,
+    openEffect, last: () => ui.mixModule, enter: () => { if (ui.main !== 'field') mainView('field'); }, panel: panelOf(() => mix, 'mixModule')
+  });
   const space = new DAW.SoundMap(host.field.el, placement, {project, transport, on: mapEvents, single: true});
-  /* What the large frame shows: 'tracks', 'field' or 'play'. */
+  /* What the large frame shows: 'tracks' (called Arrange), 'field' (called Mix) or 'play'. */
   function mainView(what) {
     const was = ui.main;
     ui.main = what;
     for (const [id, v] of [['view-tracks', 'tracks'], ['view-mix', 'field'], ['view-play', 'play']]) $(id).setAttribute('aria-pressed', v === what);
     document.body.classList.toggle('in-play', what === 'play');
-    mix.show(what === 'field');
-    if (what === 'play') { if (!play.on) play.open(); } else play.close();
+    if (what !== 'play') play.close();
+    if (what !== 'field') mix.close(); else if (!mix.on) mix.open();
+    if (what === 'play' && !play.on) play.open();
     if (what !== 'tracks') tools.setArea(null);
     if (what === 'field') timeline.choose(null);
     if (was === 'play') timeline.dirty = true;
@@ -1135,8 +1143,8 @@
     if (moved) { moved = false; timeline.sync(); mixer.dirty = true; open?.view.sync(); }
     const single = seen() === 'effects' && !!open?.view.field;
     space.eq = single ? open.effect : null;
-    placement.listen(ui.main === 'field' || single, transport.playing);
-    if (ui.main === 'field') mix.frame();
+    placement.listen(mix.hears || single, transport.playing);
+    mix.frame();
     if (single) space.frame();
   }
 
@@ -1362,7 +1370,7 @@
       return;
     }
     const text = inText(e), cmd = e.metaKey || e.ctrlKey, act = {z: () => undo(e.shiftKey), e: split, d: duplicate, c: copy, x: cut, v: () => paste(), l: () => setLoop(!project.loop.on), j: () => { if (!inRoll()) tools.join(); }}[e.key.toLowerCase()];
-    if (!text && !cmd && play.key(e, true)) { e.preventDefault(); return; }
+    if (!text && !cmd && front().key(e, true)) { e.preventDefault(); return; }
     if (e.key === 'Escape' && !text && !transport.playing && tools.escape()) return;
     if (e.key === 'Escape') { letGo(); down.clear(); transport.pause(); engine.panic(); light(); return; }
     if (cmd && !text && !e.defaultPrevented && e.key.startsWith('Arrow')) { // as in Logic: Command and the arrows zoom
@@ -1395,7 +1403,7 @@
   const fingers = new Set(); // which of those are down
   const lift = code => { if (fingers.delete(code)) HANDS[code](false); };
   addEventListener('keyup', e => {
-    if (play.key(e, false)) { e.preventDefault(); return; }
+    if (front().key(e, false)) { e.preventDefault(); return; }
     lift(e.code);
     if (e.code === 'Space' && !inText(e)) e.preventDefault(); // or a focused button is pressed too
     if (e.key === 'Meta') releaseAll(); // macOS drops key-ups while Command is down

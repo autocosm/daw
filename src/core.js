@@ -368,7 +368,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
   class Send {
     constructor(strip, {to, level = -12, pre = false}, more) {
       const {ctx} = strip;
-      Object.assign(this, {strip, to, level, pre: !!pre, next: null, from: null, shut: false}, more);
+      Object.assign(this, {strip, to, level, pre: !!pre, next: null, port: null, from: null, shut: false}, more);
       this.amount = ctx.createGain(); this.gate = ctx.createGain(); this.hold = DAW.stereo(ctx.createDelay(LONGEST)); // `hold`: see Engine.route
       this.amount.gain.value = this.amount.gain.aimed = this.gain;
       this.amount.connect(this.gate).connect(this.hold);
@@ -378,7 +378,8 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     get gain() { return DAW.gainOf(this.level); }
     /* Where its sound comes from, and where it goes into the next bus. */
     get source() { return this.pre ? this.strip.placed : this.strip.fader; }
-    get into() { return this.next?.aux; }
+    into(next) { return next.fx && next.effects[0]?.admit?.(this.key) || next.aux; } // a Room takes every sound by itself, if it comes first
+    get key() { return this.strip.id; } // the id of what sends
     take() {
       const from = this.source;
       if (from === this.from) return;
@@ -393,11 +394,11 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     }
     place() { DAW.aim(this.strip.ctx, this.amount.gain, this.gain, .01); }
     lead(next) {
-      if (this.next === next) return;
-      const {asleep} = this.strip;
-      if (this.next && !asleep) this.hold.disconnect(this.into);
-      this.next = next;
-      if (next && !asleep) { this.hold.connect(this.into); next.wake(); }
+      const port = next ? this.into(next) : null, {asleep} = this.strip;
+      if (this.port === port) return;
+      if (this.port && !asleep) this.hold.disconnect(this.port);
+      this.next = next; this.port = port;
+      if (next && !asleep) { this.hold.connect(port); next.wake(); }
     }
     let(open) {
       if (this.shut === !open) return;
@@ -415,7 +416,8 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     constructor(strip, node, d) { super(strip, d, {node, pad: d.pad, main: !!d.main}); }
     get gain() { return this.main ? 1 : DAW.gainOf(this.level) * (this.pre ? 1 : DAW.gainOf(this.strip.strip.volume)); }
     get source() { return this.pre ? this.node.before : this.node.after; }
-    get into() { return this.main ? this.next?.input : super.into; }
+    into(next) { return this.main ? next.input : super.into(next); }
+    get key() { return `${this.strip.id}/${this.pad.id}`; }
     toJSON() { return {...super.toJSON(), main: this.main}; }
   }
 
@@ -446,7 +448,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
     /* All that leaves it beside its output. */
     get sides() { return [...this.sends, ...this.routes]; }
     get tail() { return super.tail + Math.max(this.align.delayTime.value, ...this.sides.map(x => x.hold.delayTime.value)); }
-    get ways() { return [[this.output, this.analyser], ...this.next ? [[this.output, this.next.input]] : [], ...this.sides.filter(x => x.next).map(x => [x.hold, x.into])]; }
+    get ways() { return [[this.output, this.analyser], ...this.next ? [[this.output, this.next.input]] : [], ...this.sides.filter(x => x.next).map(x => [x.hold, x.port])]; }
     wake() { super.wake(); this.next?.wake(); for (const x of this.sides) x.next?.wake(); }
     /* Its sends from now on: a list of {to, level, pre}. The ones that stay go on sounding. With `keep` they also stay as loud as they are. */
     setSends(list, keep) {
@@ -828,16 +830,18 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
         return need;
       };
       const own = c => held(c) + c.effects.reduce((sum, e) => sum + e.latency, 0), through = c => start(c) + own(c);
+      const due = x => late(x.next) + (x.port === x.next.aux || x.port === x.next.input ? 0 : held(x.next)); // a door of a Room lies behind where a bus is held back
       for (const s of strips) if (s.align) {
         const next = this.bus(s.to) ?? main;
         s.lead(next);
         s.arrive = late(next); // how late its sound reaches the next stage
         s.through = through(s); // and how late it leaves its effects
         s.align.delayTime.value = s.arrive - through(s);
-        for (const x of s.sends) { const {bus = null} = x; x.lead(bus); if (bus) x.hold.delayTime.value = late(bus) - through(s); }
-        for (const x of s.routes) { const {bus = null} = x; x.lead(bus); if (bus) x.hold.delayTime.value = late(bus) - lag(s); } // only what holds up all of the drums
+        for (const x of s.sends) { const {bus = null} = x; x.lead(bus); if (bus) x.hold.delayTime.value = due(x) - through(s); }
+        for (const x of s.routes) { const {bus = null} = x; x.lead(bus); if (bus) x.hold.delayTime.value = due(x) - lag(s); } // only what holds up all of the drums
       }
       for (const c of this.channels) if (c.type === 'drums') { const all = lag(c); for (const d of c.kit) d.node.wait(all && all - through(d)); }
+      for (const c of [...strips, ...drums, main]) for (const e of c.effects) if (e.callers) { const doors = [...c.senders ?? [], ...this.channels].flatMap(s => s.sides).filter((x, i, all) => x.next === c && all.indexOf(x) === i && x.port !== c.aux && x.port !== c.input && e === c.effects[0]); e.callers(doors.map(x => x.key), !doors.length || !!c.feeds?.length); }
       this.latency = through(main); // of the whole mix
       main.through = late(main); // before the master's effects
       const eared = new Set([...strips, ...drums, main].flatMap(c => c.effects.flatMap(e => [...e.heeds, e.key])));

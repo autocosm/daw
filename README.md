@@ -2,16 +2,16 @@
 
 A digital audio workstation built from scratch, with Claude, to finish mixing and mastering an album. Everything you hear is homegrown: the synths, the drum machine, the EQ, the compressors, the reverbs and the limiter.
 
-![The Tracks view with the example song](docs/images/window.png)
+![The Arrange view with a demo song](docs/images/window.png)
 
 There are two versions, and they open and save the same projects.
 
 | | [Chrome version](src/README.md) | [Desktop app](desktop/README.md) |
 | --- | --- | --- |
 | **What it is** | The complete DAW, in the browser | The same DAW in C++, for macOS, Windows and Linux |
-| **Tracks, piano roll, Mixer, export** | Yes | Yes |
-| **[8 sound modules](docs/sounds/README.md), [21 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the String Model, the Sampler, the Noise Gate, the Envelope Filter and De-Bleed, and have plain knobs |
-| **The Field (a visualizer of the mix), automation lanes, patch bay, [Play](docs/README.md) with drum patterns and stunts, freeze** | Yes | Not yet |
+| **Arranging, piano roll, Mixer, export** | Yes | Yes |
+| **[8 sound modules](docs/sounds/README.md), [22 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the String Model, the Sampler, the Noise Gate, the Envelope Filter, De-Bleed and Room, and have plain knobs |
+| **[Mix](docs/mix.md) with the Field, a Room to place sounds in and Clash, automation lanes, patch bay, [Play](docs/README.md) with drum patterns and stunts, freeze** | Yes | Not yet |
 | **[Mastering view](docs/mastering.md), Stage cues, Ask Claude** | Yes | Not yet |
 | **Recording from a microphone or line input** | No | Planned |
 

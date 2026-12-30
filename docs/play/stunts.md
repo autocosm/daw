@@ -23,11 +23,11 @@ Eight tricks on eight keys. Hold a key while the song plays, and it stutters, br
 
 ## Keeping them
 
-Stunts are only played until you press **Record** (or R). While it is lit, each stunt becomes a block on the Stunts lane in Tracks. Press Record again to go on playing without keeping anything. It also goes off when the song stops. In the picture, the name of a stunt that is not kept is hollow.
+Stunts are only played until you press **Record** (or R). While it is lit, each stunt becomes a block on the Stunts lane in Arrange. Press Record again to go on playing without keeping anything. It also goes off when the song stops. In the picture, the name of a stunt that is not kept is hollow.
 
 A song can have any number of stunts. Only one can sound at a place on the same tracks, so with Record on, a stunt takes the place of what was there, for instance when a loop comes round. Undo brings the earlier one back.
 
-In Tracks the blocks work like all others:
+In Arrange the blocks work like all others:
 
 - Drag to move, drag an end to stretch, Shift to select several, and drag over empty space to frame them. Blocks on tracks can be in the same selection, and move along.
 - The Eraser, Scissors, Glue, Mute, Pencil and Marquee tools, copy and paste, duplicate, split, join, trim and loop work on them too. The marquee can span the lane and the tracks below it.

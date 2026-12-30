@@ -48,9 +48,10 @@
   let seed = 1;
   const chance = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
   /* Noise in which every frequency dies away in its own time. The real and the imaginary part of one transform are the two sides. */
-  const wash = (p, n, sr, out) => {
+  const wash = DAW.wash = (n, sr, out, color, decay, from) => {
+    if (from) seed = from; // the same noise each time
     const N = sr > 60000 ? 2048 : 1024, hop = N / 2, re = new Float32Array(N), im = new Float32Array(N), level = new Float32Array(hop + 1), fall = new Float32Array(hop + 1), shape = Float32Array.from({length: N}, (_, i) => Math.sin(Math.PI * (i + .5) / N));
-    for (let k = 1; k < hop; k++) { const f = k * sr / N; level[k] = colorAt(p, f); fall[k] = 10 ** (-3 * hop / sr / decayAt(p, f)); }
+    for (let k = 1; k < hop; k++) { const f = k * sr / N; level[k] = color(f); fall[k] = 10 ** (-3 * hop / sr / decay(f)); }
     const [a, b] = out;
     let top = hop - 1;
     for (let at = -hop; at < n; at += hop) {
@@ -119,8 +120,8 @@
     if (p.kind === 'spring') {
       springs(p, n, sr, late);
       const soft = [new Float32Array(n), new Float32Array(n)], much = p.density ** 1.5 * .7;
-      if (much > .01) { wash(p, n, sr, soft); const k = much * Math.sqrt(energy(late) / energy(soft)); late.forEach((d, c) => { for (let i = 0; i < n; i++) d[i] += soft[c][i] * k; }); }
-    } else wash(p, n, sr, late);
+      if (much > .01) { wash(n, sr, soft, f => colorAt(p, f), f => decayAt(p, f)); const k = much * Math.sqrt(energy(late) / energy(soft)); late.forEach((d, c) => { for (let i = 0; i < n; i++) d[i] += soft[c][i] * k; }); }
+    } else wash(n, sr, late, f => colorAt(p, f), f => decayAt(p, f));
     // thin rooms start as single echoes, which get closer together until they run into one another
     const thin = 1 - p.density, mixed = (p.kind === 'plate' ? .03 : .02 + .13 * p.size) * thin * (p.kind === 'vintage' ? 1.6 : 1), grain = .0011;
     if (p.kind !== 'spring' && thin > .1) for (const d of late) {

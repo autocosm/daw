@@ -1,10 +1,17 @@
-# The Field
+# The Mix view
 
 Developer notes. The map of the code is in [`src/`](../../src/README.md).
 
-## The Field (a visualizer)
+## Modules
 
-One picture, used twice: `MixView` puts every channel over the timeline's lanes (Tracks | Field in the ribbon), and the
+The ribbon has Play | Arrange | Mix. Mix (`DAW.MixView`, `src/mix-view.js`) takes the place of the lanes and shows one module, with a tab for each:
+Field, Room, Clash. `DAW.Mix.register({id, label, make(on)})` adds one, and the top of that file says what `make` gives back and what `on` holds.
+A module can have a panel, which gets a tab of its own at the bottom. Every change goes `on.begin(key)`, change, `on.changed()`: one drag is one undo step.
+The names inside are older than the ones on screen: `ui.main` is `tracks` for Arrange and `field` for Mix.
+
+## The Field
+
+One picture, used twice: the Mix view puts every channel over the timeline's lanes, and the
 EQ of a channel shows that channel alone when its View is Field instead of Curve (`host.field` in `src/app.js`; not for the master). Frequency runs up, pan runs across. How far a body
 reaches to each side is its stereo width; a mono sound is a compact body. Brightness, place in front and a little extra
 fullness are its loudness at that frequency, decided row by row.
@@ -22,3 +29,24 @@ fullness are its loudness at that frequency, decided row by row.
   nearest band's gain and frequency, or a free band's. Scrolling on a node changes its Q.
 - `project.mark(placed)` lists channels whose pan belongs to the change, so that Undo restores it. Other pan moves are not undoable.
 - Colors are the tracks' own: `DAW.glow(strip)`.
+
+## Clash
+
+`src/clash.js` compares the shapes of all channels (`DAW.placement.shape`) and lists where one hides another; `src/clash-view.js` draws it.
+
+- What is loud hides what is near it in frequency, more so above it than below, and less so when the two are panned apart. A row counts only if it matters to
+  the hidden track. `marks` holds the worst eight: `{under, over, row, from, to, db}`.
+- Now follows what plays. Loop and Whole song work on pieces of two seconds that are remembered as the song plays, a few milliseconds each frame.
+- Every repair is an ordinary setting: Duck is an EQ band keyed by the other track, Carve an EQ cut, Move apart the two pans, Shift the start of the blocks.
+  Nothing of Clash itself is saved. `note` and `recall` serve Before and After.
+
+## Room
+
+`src/room.js` is the effect (type `room`), `src/room-view.js` the plan, in Mix and in the Effects view.
+
+- Sounds are mirrored at the walls up to four times (`ways`). That gives an early part per sound, a stereo recording of 120 ms or less for a convolver, in seven bands. The tail
+  is one for the whole room: noise shaped by a decay for each band, from size and surfaces (Eyring's formula), as alike left and right as the two microphones would hear it.
+- An effect can take each send by itself: `admit(key)` gives the input for one sender and `callers(keys, others)` says who is there. `Send.into` in `core.js` asks for it. It only
+  works for the first effect of an effects bus. Elsewhere the Room hears one sound, whose key is ''.
+- `places` maps a sender's id to `{x, y, z, turn, kind}`, with x and y as shares of the room. They are saved with the effect. A place stays when its send is taken out.
+- Places are not automated. All settings in `schema` are, and automation makes a new recording at most about six times a second.

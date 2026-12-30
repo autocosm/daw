@@ -4,7 +4,8 @@
 
 - [User guide](daw-user-guide.pdf) (PDF, [download](https://github.com/autocosm/daw/raw/main/docs/daw-user-guide.pdf)): every view, sound and effect of the Chrome version, with pictures and shortcuts
 - [Sound modules](sounds/README.md): what each one is for, its settings and presets
-- [Effects](effects/README.md): the same for all 21 effects
+- [Effects](effects/README.md): the same for all 22 effects
+- [Mix](mix.md): three pictures of all tracks at once: the Field, the Room and Clash
 - [Drums](sounds/drums.md): patterns and steps, in the Play view, with every drum a track of its own
 - [Stunts](play/stunts.md): eight tricks you hold while the song runs on, in the Play view
 - [Mastering](mastering.md): from mix to master, and the ready-made chains
@@ -22,7 +23,7 @@ Start with the map of the code, for the [Chrome version](../src/README.md) or th
 | [Automation](development/automation.md) | Lanes, writing, pedal and wheels |
 | [Sound modules](development/sounds.md) | The drum machine, the synths, the string model, the sampler, the computer's own instruments |
 | [Effects](development/effects.md) | Adding an effect, reacting to other tracks, linear phase, each effect inside |
-| [The Field](development/the-field.md) | The picture of the mix |
+| [The Mix view](development/the-field.md) | The Field, Room and Clash, and how to add a module |
 | [Freeze and heavy projects](development/performance.md) | What is put to sleep, and background recordings |
 | [Exporting and mastering](development/export-and-mastering.md) | Loudness, stems, versions, chain presets |
 | [Ask Claude](development/ask-claude.md) | Songs, tracks and changes to the mix |

@@ -181,7 +181,7 @@
       select.replaceChildren(h('option', {value: ''}, '+ Send'), ...places.filter(g => g[1].length).map(([label, list]) => h('optgroup', {label}, list.map(([value, text]) => h('option', {value}, text)))));
     }
     /* The effects an effects bus can start with: every one that can be mixed with the plain sound, and first what buses are made for most. */
-    static get adding() { const first = ['reverb', 'space', 'delay'], all = Object.values(DAW.effects).filter(E => E.schema?.some(p => p.id === 'mix')); return [...first.map(t => DAW.effects[t]), ...all.filter(E => !first.includes(E.type))]; }
+    static get adding() { const first = ['reverb', 'space', 'room', 'delay'], all = Object.values(DAW.effects).filter(E => E.schema?.some(p => p.id === 'mix')); return [...first.map(t => DAW.effects[t]), ...all.filter(E => !first.includes(E.type))]; }
     /* One send. */
     tap(s, x) {
       const {on} = this;
