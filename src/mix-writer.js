@@ -115,7 +115,7 @@
     buses.forEach((b, i) => { refs[`B${i + 1}`] = b.id; names.set(b.id, `B${i + 1}`); });
     refs.M = 'main';
     let n = 0;
-    const chain = c => c.effects.map(e => {
+    const chain = c => c.effects.filter(e => !e.constructor.mix).map(e => {
       const ref = `E${++n}`, key = names.get(e.key), {constructor: {type, schema}} = e;
       refs[ref] = e.id;
       const set = type === 'eq' ? [...e.bands.flatMap((b, i) => acts(e, b, i) ? [bandText(e, b, i, names)] : []), ...e.gain ? [`output ${h2(e.gain)} dB`] : [], ...e.linear ? ['linear phase'] : []].join('; ') || 'flat'
@@ -131,7 +131,7 @@
     /* Drums of a machine that go a way of their own. */
     const ways = c => c.type !== 'drums' ? [] : c.source.pads.filter(p => p.out || p.sends.length).map(p => `  its drum "${p.name.replace(/\s+/g, ' ')}"${p.out ? ` plays into ${names.get(p.out)} by itself, past the effects, pan and volume of ${names.get(c.id)}` : ''}${p.sends.map((d, i) => `${i || p.out ? ',' : ''} sends to ${names.get(d.to)} at ${h2(d.level)} dB`).join('')}`);
     for (const c of channels) out.push(text(c, c.type === 'audio' ? 'audio' : c.type === 'drums' ? 'drum machine' : `${c.type === 'midi' ? 'instrument' : 'synth'} ${c.source.preset ?? ''}`.trim()), ...ways(c));
-    for (const b of buses) out.push(text(b, b.fx ? 'effects bus' : 'bus'));
+    for (const b of buses) out.push(text(b, b.mix ? `effects bus of the ${b.mix.constructor.label} in the Mix view, which only the musician can set up` : b.fx ? 'effects bus' : 'bus'));
     out.push([`M "Master": volume ${h2(volume)} dB`, heard.mix ? sound(heard.mix) : '  not measured', ...chain(main)].join('\n'));
     return {refs, text: out.join('\n')};
   };
@@ -186,7 +186,7 @@ The effect "width" has 1 to 4 "bands" beside each other, from the lowest, which 
 The effect "maximizer" is a limiter that keeps peaks under "ceiling" (dB). It goes last, normally on M. "gain" turns the sound up into it, so raise that only as far as the measured loudness needs, and keep the ceiling at -1 or lower.
 
 The other effects and their settings:
-${manual(Object.values(DAW.effects).filter(C => C.type !== 'eq'))}`;
+${manual(DAW.offered().filter(C => C.type !== 'eq'))}`;
 
   // ---------- reading the answer
   const DO = new Set(['volume', 'pan', 'mode', 'mute', 'eq', 'add', 'set', 'switch', 'move', 'remove', 'bus', 'route', 'effects bus', 'send']);
@@ -242,7 +242,7 @@ ${manual(Object.values(DAW.effects).filter(C => C.type !== 'eq'))}`;
       }
       if (c.do === 'add') {
         const C = DAW.effects[e];
-        if (!C || e === 'eq') continue;
+        if (!C || C.mix || e === 'eq') continue;
         Object.assign(c, {effect: e, settings: settle(C, x.settings)}, C.reacts && key, C.presets.some(p => p[0] === x.preset) && {preset: x.preset}, num(x.at) && {at: Math.max(0, Math.round(x.at))});
       }
       if (['set', 'switch', 'move', 'remove'].includes(c.do)) { if (!has) continue; c.effect = e; }
@@ -251,7 +251,7 @@ ${manual(Object.values(DAW.effects).filter(C => C.type !== 'eq'))}`;
       if (c.do === 'move') { if (!num(x.to)) continue; c.to = Math.max(0, Math.round(x.to)); }
       if (c.do === 'effects bus') {
         const C = DAW.effects[e];
-        if (!C || e === 'eq') continue;
+        if (!C || C.mix || e === 'eq') continue;
         Object.assign(c, {effect: e, settings: settle(C, x.settings), db: num(x.db) ? clamp(+x.db, -60, 6) : DAW.SEND.def}, C.presets.some(p => p[0] === x.preset) && {preset: x.preset});
       }
       if (c.do === 'send') {

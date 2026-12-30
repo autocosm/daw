@@ -1,5 +1,5 @@
 'use strict';
-/* The floor plan of a Room (room.js), as a module of Mix with a panel of its own, and in the Effects view.
+/* The floor plan of a Room (room.js), as a module of Mix with a panel of its own.
    RoomPlan draws one Room and moves what stands in it. `on`: {begin(key) before a change, changed(), chosen() and choose(key) for the sound that is
    picked, menu(strip, event)}. */
 {
@@ -9,7 +9,7 @@
   const setting = id => Room.schema.find(p => p.id === id);
 
   /* The sounds in a Room: [{key, name, strip}]. */
-  const soundsIn = (room, chain) => [...room.sounds.keys()].map(key => { const strip = key ? DAW.engine.strip(key) : chain; return {key, strip, name: strip?.name ?? 'Everything'}; }).filter(s => s.strip);
+  const soundsIn = (room, chain) => [...room.sounds.keys()].map(key => { const strip = key ? DAW.engine.strip(key) : chain; return {key, strip, name: strip?.name ?? 'Everything'}; }).filter(s => s.strip && (s.key || !chain.fx || chain.feeds.length)); // a Room that nobody was brought into is empty
   /* Every Room in the project: [{room, chain}]. */
   const roomsOf = engine => engine.chains.flatMap(chain => chain.effects.filter(e => e.constructor === Room).map(room => ({room, chain})));
 
@@ -199,9 +199,9 @@
     hide() { this.plan.drag = null; }
     done() { this.on.changed(); this.look(); }
     choose(key) { this.picked = key; const s = this.plan.sounds.find(s => s.key === key); if (s && s.strip !== this.on.engine.main) this.on.select(s.strip); this.look(); }
-    /* An effects bus with a Room, and a send to it from the selected track. */
+    /* A new Room is an effects bus, with a send to it from the selected track. A second one starts empty. */
     make() {
-      const s = this.on.selected(), {project} = this.on;
+      const s = this.it ? null : this.on.selected(), {project} = this.on;
       this.on.edit(() => { const b = project.addEffectsBus('room', s && s.type !== 'bus' ? [s] : []); this.id = b.effects[0].id; });
       this.picked = s?.id ?? null;
       this.sync();
@@ -213,6 +213,8 @@
       this.on.edit(() => { this.on.project.addSend(c, chain.id); if (place) { room.setPlace(c.id, place); this.plan.aim(c.id); } });
       this.choose(c.id);
     }
+    /* Deletes it. That of a single track goes from the track's effects. */
+    drop() { const {chain, room} = this.it; if (chain.fx) this.on.drop(chain); else this.on.edit(() => chain.setEffects(chain.effects.filter(e => e !== room))); }
     takeOut() {
       const {it} = this, s = this.plan.now?.strip;
       if (!s || !it.chain.fx) return;
@@ -238,6 +240,8 @@
       this.turned = h('button', {type: 'button', onclick: () => { this.on.begin(''); this.plan.aim(this.plan.now.key); this.done(); }}, 'Face the mics');
       this.direct = choice('direct'); this.backs = ['early', 'tail', 'level', 'mix'].map(id => knob(id));
       this.solo = h('button', {type: 'button', onclick: () => { const {chain} = this.it; chain.setStrip({solo: !chain.strip.solo}); this.done(); }}, 'Listen to the room alone');
+      this.more = h('button', {type: 'button', onclick: () => this.make()}, 'New Room');
+      this.gone = h('button', {type: 'button', onclick: () => this.drop()}, 'Delete…');
       this.all_ = [...this.sizes, ...this.walls, this.setup, this.pattern, ...this.pairs, this.direct, ...this.backs];
       this.sound = h('section', {className: 'room-sound'}, this.title, this.kind, h('div', {className: 'way-knobs'}, this.send, this.mine), this.far, h('div', {className: 'mix-row'}, this.turned, this.out));
       this.panel.append(
@@ -245,7 +249,7 @@
         h('section', {}, h('h3', {}, 'Surfaces'), ...this.walls.map((el, i) => h('label', {className: 'mix-line'}, h('span', {}, setting(['front', 'back', 'left', 'right', 'ceiling', 'floor'][i]).label), el))),
         h('section', {}, h('h3', {}, 'Mics'), this.setup, this.pattern, h('div', {className: 'way-knobs'}, this.pairs)),
         this.sound,
-        h('section', {}, h('h3', {}, 'What comes back'), this.direct, h('div', {className: 'way-knobs'}, this.backs), this.solo));
+        h('section', {}, h('h3', {}, 'What comes back'), this.direct, h('div', {className: 'way-knobs'}, this.backs), h('div', {className: 'mix-row'}, this.solo), h('div', {className: 'mix-row'}, this.more, this.gone)));
     }
     /* The project changed, or what is selected. */
     sync() {
@@ -253,7 +257,7 @@
       this.plan.room = it?.room ?? null; this.plan.chain = it?.chain ?? null; this.id = it?.room.id ?? null;
       this.start.hidden = !!it; this.panel.inert = !it; this.panel.classList.toggle('idle', !it);
       this.el.firstChild.hidden = this.aside.hidden = !it;
-      if (!it) { const s = now && now.type !== 'bus' ? now : null; this.adds.textContent = s ? `This makes an effects bus with a Room on it, and sends ${s.name} there.` : 'This makes an effects bus with a Room on it. Then bring tracks in.'; return; }
+      if (!it) { const s = now && now.type !== 'bus' ? now : null; this.adds.textContent = s ? `This brings ${s.name} in. Others can follow.` : 'Then bring tracks in.'; return; }
       if (now !== this.seen) { this.seen = now; const mine = this.plan.sounds.find(s => s.strip === now); if (mine) this.picked = mine.key; }
       this.which.replaceChildren(...all.map(({room, chain}) => h('option', {value: room.id}, chain.name))); this.which.value = it.room.id; this.which.hidden = all.length < 2;
       if (this.made !== it.room) { this.made = it.room; this.chooser = DAW.presetChoice(it.room, {touch: k => this.on.begin(k), changed: () => this.on.changed()}, () => this.look()); this.preset.replaceChildren(this.chooser); }
@@ -326,17 +330,6 @@
   DAW.Mix.register({id: 'room', label: 'Room', make: on => new RoomView(on)});
   DAW.Mix.modules.splice(1, 0, ...DAW.Mix.modules.splice(DAW.Mix.modules.findIndex(m => m.id === 'room'), 1)); // beside the Field
 
-  // ---------- in the Effects view: the plan, and the knobs for the room as a whole
-  DAW.effectViews.room = (room, host) => {
-    let key = [...room.sounds.keys()][0] ?? '';
-    const plot = h('div', {className: 'plot'}), chain = () => DAW.engine.chains.find(c => c.effects.includes(room)), done = () => { host.changed(); sync(); };
-    const plan = new RoomPlan(plot, {begin: k => host.touch(k), changed: done, chosen: () => key, choose: k => { key = k; }});
-    const {knob, choice} = controlsFor(() => room, k => host.touch(k), done), preset = DAW.presetChoice(room, host, () => sync()), direct = choice('direct');
-    const knobs = ['width', 'depth', 'height', 'decay', 'scatter', 'air', 'early', 'tail', 'level', 'mix'].map(id => knob(id));
-    const more = h('button', {type: 'button', onclick: () => DAW.Mix.open('room', room)}, 'Open in Mix');
-    const el = h('div', {className: 'eq'}, h('div', {className: 'tools'}, preset, direct, more), plot, h('div', {className: 'side'}, h('div', {className: 'knobs many'}, knobs), h('p', {className: 'mix-hint'}, 'Drag sounds, microphones and walls. Click a wall to choose what it is made of. The rest is in Mix, under Room.')));
-    function sync() { for (const c of [...knobs, preset, direct]) c.sync(); plan.room = room; plan.chain = chain(); more.hidden = !!DAW.mastering?.on; el.classList.toggle('bypassed', !room.on); }
-    sync();
-    return {el, sync, frame: () => plan.frame(), close() {}};
-  };
+  /* A Room on a single track, from the first day of this module, plays on. It has no controls among the effects. */
+  DAW.effectViews.room = room => ({el: h('div', {className: 'room-elsewhere'}, h('p', {}, 'The controls of a Room are in the Mix view.'), h('button', {type: 'button', onclick: () => DAW.Mix.open('room', room)}, 'Open Room in Mix')), sync() {}, frame() {}, close() {}});
 }

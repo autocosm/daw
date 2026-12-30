@@ -132,6 +132,7 @@
   const size = (id, label, def, min, max) => ({id, label, def, min, max, curve: 'log', unit: 'm'}), level = (id, label) => ({id, label, def: 0, min: -60, max: 12, curve: 'fader', unit: 'vol'});
   DAW.registerEffect(class Room extends DAW.ParamEffect {
     static type = 'room';
+    static mix = 'room'; // not an effect to choose: the Room in the Mix view makes it and holds its controls
     static label = 'Room';
     static MATERIALS = MATERIALS;
     static SURFACES = SURFACES;
@@ -153,7 +154,7 @@
       {id: 'turn', label: 'Turn', def: 0, min: -180, max: 180, unit: '°', bipolar: true},
       {id: 'direct', label: 'Direct sound', def: 'off', options: [['off', 'Off'], ['on', 'On']]},
       level('early', 'Early'), level('tail', 'Tail'), level('level', 'Return'),
-      {id: 'mix', label: 'Mix', def: .3, min: 0, max: 1, unit: '%'}
+      {id: 'mix', label: 'Mix', def: .3, min: 0, max: 1, unit: '%', hidden: true} // only for one on a single track
     ];
     static presets = [
       ['Live room', {}],

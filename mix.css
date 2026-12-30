@@ -57,3 +57,4 @@
 .room-panel .mix-line select{width:124px}.room-preset select{width:128px}.room-panel .mix-row select{max-width:128px}
 .room-sound{min-width:206px}
 @media (max-width:1060px){#view-play,#view-tracks,#view-mix{padding-inline:7px}}
+.room-elsewhere{display:grid;place-content:center;justify-items:center;gap:8px;height:100%}.room-elsewhere p{margin:0}

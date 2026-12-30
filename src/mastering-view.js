@@ -519,7 +519,7 @@
       const i = chain().effects.indexOf(e), name = names()[i];
       DAW.menu(ev, [{text: 'On', on: e.on, run: () => power(e)}, '-', {text: 'Move left', off: !i, run: () => move(i, i - 1)}, {text: 'Move right', off: i === chain().effects.length - 1, run: () => move(i, i + 1)}, '-', {text: `Delete ${name}`, run: () => remove(e)}], name);
     };
-    const add = ev => DAW.menu(ev, Object.values(DAW.effects).map(E => ({text: E.label, off: E.last && chain().effects.some(e => e.constructor === E), run: () => { edit(() => { chosen = chain().addEffect(E.type, undefined, E.first ? chain().effects.length - +!!chain().effects.at(-1)?.constructor.last : undefined).id; }); tiles.scrollLeft = 1e5; }})), 'Add an effect');
+    const add = ev => DAW.menu(ev, DAW.offered().map(E => ({text: E.label, off: E.last && chain().effects.some(e => e.constructor === E), run: () => { edit(() => { chosen = chain().addEffect(E.type, undefined, E.first ? chain().effects.length - +!!chain().effects.at(-1)?.constructor.last : undefined).id; }); tiles.scrollLeft = 1e5; }})), 'Add an effect');
     /* The mix can hand over automation of its master. It plays on here, and this takes it off. */
     const automation = ev => {
       const {lanes} = chain(), lines = mastering.desk.auto.lines(chain());

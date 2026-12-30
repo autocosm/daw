@@ -13,7 +13,7 @@
      color, ink      optional: the color of its panel and of the text on it, which may change, see `tint`
      key(e, down)    a key goes down or up while it is on show. True if the module made use of it
    `on` is what the app offers it:
-     {project, transport, engine, timeline, placement, say(text), save(), select(strip), selected(), edit(fn), begin(key, placed), changed(), openEffect(strip, effect)}
+     {project, transport, engine, timeline, placement, say(text), save(), select(strip), selected(), edit(fn), begin(key, placed), changed(), openEffect(strip, effect), drop(strip) which asks before it deletes}
    `begin` goes before a change to effects or pan and makes it an undo step; with the same `key` in quick succession they are one. `placed` lists the ids
    of tracks whose pan changes. `changed` goes after it.
 

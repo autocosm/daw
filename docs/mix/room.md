@@ -1,18 +1,20 @@
 # Room
 
-[Effects](README.md) · Code: [`room.js`](../../src/room.js) and [`room-view.js`](../../src/room-view.js)
+[Mix](README.md) · Code: [`room.js`](../../src/room.js) and [`room-view.js`](../../src/room-view.js)
 
-Sounds and microphones on a floor plan. Where they stand becomes the reverb: a sound near a wall, far from the microphones or turned away from them gets the echoes of that place. It is at its best on an effects bus, where each track that is sent there has a place of its own.
+Sounds and microphones on a floor plan. Where they stand becomes the reverb: a sound near a wall, far from the microphones or turned away from them gets the echoes of that place. Every track that you bring in has a place of its own. Room is a module of the Mix view, not an effect, so it is set up and changed only there.
 
 ![The Room in the Mix view](../images/room.png)
 
 ## Start
 
-1. Select a track, open **Mix**, then **Room**, and click **Add a Room**. That makes an effects bus with a Room on it, and a send from your track.
+1. Select a track, open **Mix**, then **Room**, and click **Add a Room**. Your track is in it right away.
 2. Click a track under **Bring in**, or drag it to its place.
 3. Play the song and drag the sounds around.
 
-Room can also go on a single track or a bus like any other effect. Then it holds one sound, and **Mix** sets how much of the room is added.
+**Take out** removes the picked track again. **New Room** makes another one beside it, and **Delete…** removes the one on show.
+
+In the Mixer the Room has a strip of its own at the right, with its volume, mute and solo. A small knob on each track in it is the same as **Send** here.
 
 ## In the plan
 
@@ -60,7 +62,6 @@ A sound can be a **Voice**, which sends its highs mostly forward, an **Amp**, in
 | Early | −∞ dB to +12 dB | 0 dB | The first 80 ms or so: single echoes from the walls. |
 | Tail | −∞ dB to +12 dB | 0 dB | The long rest, when the echoes run together. |
 | Return | −∞ dB to +12 dB | 0 dB | How loud all of it comes back. |
-| Mix | 0% to 100% | 30% | Up to 50% the dry sound stays full and the room is added. Above that it fades out. On an effects bus it is 100%. |
 
 <!-- /settings -->
 
@@ -89,5 +90,4 @@ A preset changes the room and the microphones. The sounds stay where they stand,
 
 - Direct sound is off at first, because the track itself is already in the mix. The distance is still in the echoes: they arrive later and lower.
 - The settings of the room and the microphones can be automated. The places of the sounds can't yet.
-- To give each track its own place, Room has to be the first effect on the bus. Further effects can follow it.
-- The desktop app doesn't have this effect yet. It keeps it in the song and plays the song without it.
+- The desktop app doesn't have the Room yet. It keeps it in the song and plays the song without it.

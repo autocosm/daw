@@ -37,12 +37,15 @@ fullness are its loudness at that frequency, decided row by row.
 - What is loud hides what is near it in frequency, more so above it than below, and less so when the two are panned apart. A row counts only if it matters to
   the hidden track. `marks` holds the worst eight: `{under, over, row, from, to, db}`.
 - Now follows what plays. Loop and Whole song work on pieces of two seconds that are remembered as the song plays, a few milliseconds each frame.
+  `passed` counts how much of each piece was played, and slivers under half a second at the ends of the range are left out.
 - Every repair is an ordinary setting: Duck is an EQ band keyed by the other track, Carve an EQ cut, Move apart the two pans, Shift the start of the blocks.
   Nothing of Clash itself is saved. `note` and `recall` serve Before and After.
 
 ## Room
 
-`src/room.js` is the effect (type `room`), `src/room-view.js` the plan, in Mix and in the Effects view.
+`src/room.js` is the effect (type `room`), `src/room-view.js` the plan. Inside it is an effect on an effects bus, so it saves, renders and sleeps like one, but it is not an effect
+to the musician: `static mix = 'room'` keeps it out of `DAW.offered()`, which every list of effects uses, and `bus.mix` keeps its bus out of the lists for sends and outputs.
+The strip in the Mixer opens the module. Do the same for later modules that make sound. A Room on a single track (possible on 2026-12-30 only) loads and plays on.
 
 - Sounds are mirrored at the walls up to four times (`ways`). That gives an early part per sound, a stereo recording of 120 ms or less for a convolver, in seven bands. The tail
   is one for the whole room: noise shaped by a decay for each band, from size and surfaces (Eyring's formula), as alike left and right as the two microphones would hear it.

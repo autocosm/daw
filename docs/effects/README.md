@@ -18,7 +18,6 @@ Tracks, buses and the master can hold any number of effects, in any order. The s
 | | [Distortion](distortion.md) | Nine voices and six cabinets, like a guitar rig | 28 |
 | **Space** | [Reverb](reverb.md) | Room, hall and plate with a few knobs | 8 |
 | | [Advanced Reverb](advanced-reverb.md) | Decay by frequency, gated, reversed, frozen | 15 |
-| | [Room](room.md) | Sounds and microphones on a floor plan | 8 |
 | | [Delay](delay.md) | Echo, ping-pong, left/right, slapback, steps | 18 |
 | **Movement** | [Envelope Filter](envelope-filter.md) | Auto-wah, wah pedal, talking vowels: a filter moved by the playing | 26 |
 | | [Phaser](phaser.md) | Moving notches | 11 |
@@ -37,6 +36,6 @@ In EQ, Multiband, Width, the Noise Gate, the Envelope Filter and De-Bleed, an **
 - **Low cut** in Phaser, Flanger, Chorus and the Envelope Filter leaves everything below it alone, so the bass stays solid. In the reverbs, Delay and Ring Modulator it thins only the effect.
 - **Tempo** makes sweeps and echoes follow the song in note lengths. "dot" is half as long again, and "trip" is a triplet.
 
-**In the desktop app** 18 effects and their presets sound as they do in Chrome, and every setting has a plain knob. The Noise Gate, the Envelope Filter, De-Bleed and Room are in the Chrome version only: the desktop app keeps them in the song, plays the track without them and says so. The pictures with points to drag are from the Chrome version. They come to the desktop app in [phase 5](../../README.md#status).
+**In the desktop app** 18 effects and their presets sound as they do in Chrome, and every setting has a plain knob. The Noise Gate, the Envelope Filter and De-Bleed are in the Chrome version only: the desktop app keeps them in the song, plays the track without them and says so. The pictures with points to drag are from the Chrome version. They come to the desktop app in [phase 5](../../README.md#status).
 
 The settings and presets on these pages are read from the code. See [how to update them](../README.md#keeping-these-pages-up-to-date). For how the effects are built and how to add one, see the [developer notes](../development/effects.md).

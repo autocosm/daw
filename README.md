@@ -10,8 +10,8 @@ There are two versions, and they open and save the same projects.
 | --- | --- | --- |
 | **What it is** | The complete DAW, in the browser | The same DAW in C++, for macOS, Windows and Linux |
 | **Arranging, piano roll, Mixer, export** | Yes | Yes |
-| **[8 sound modules](docs/sounds/README.md), [22 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the String Model, the Sampler, the Noise Gate, the Envelope Filter, De-Bleed and Room, and have plain knobs |
-| **[Mix](docs/mix.md) with the Field, a Room to place sounds in and Clash, automation lanes, patch bay, [Play](docs/README.md) with drum patterns and stunts, freeze** | Yes | Not yet |
+| **[8 sound modules](docs/sounds/README.md), [21 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the String Model, the Sampler, the Noise Gate, the Envelope Filter and De-Bleed, and have plain knobs |
+| **[Mix](docs/mix/README.md) with the Field, a Room to place sounds in and Clash, automation lanes, patch bay, [Play](docs/README.md) with drum patterns and stunts, freeze** | Yes | Not yet |
 | **[Mastering view](docs/mastering.md), Stage cues, Ask Claude** | Yes | Not yet |
 | **Recording from a microphone or line input** | No | Planned |
 

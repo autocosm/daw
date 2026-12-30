@@ -145,7 +145,7 @@
       const key = JSON.stringify(s.effects.map(e => e.id));
       if (key !== r.had) {
         r.had = key;
-        const shift = (from, to) => { on.move(s, from, to); r.lights[to].name.focus({preventScroll: true}); };
+        const fixed = s.effects.filter(e => e.constructor.mix), shift = (from, to) => { on.move(s, from, to); r.lights[to].name.focus({preventScroll: true}); };
         r.lights = s.effects.map(e => {
           const label = e.constructor.label;
           const power = h('button', {type: 'button', className: 'power', 'aria-label': `${label} on`, onclick: () => { on.touch(); e.setOn(!e.on); on.lamps(); this.sync(); }});
@@ -155,22 +155,23 @@
             ev.preventDefault();
             if (at >= 0 && at < s.effects.length) shift(at - by, at);
           }}, e.constructor.short ?? label);
-          return {e, power, name, el: h('div', {className: 'slot', oncontextmenu: ev => on.effectMenu(ev, s, e)}, power, name)};
+          if (e.constructor.mix) name.setAttribute('aria-label', `Open ${label} in Mix`);
+          return {e, power, name, el: h('div', {className: 'slot', oncontextmenu: ev => on.effectMenu(ev, s, e)}, e.constructor.mix ? null : power, name)};
         });
         const add = h('select', {className: 'slot add', 'aria-label': 'Add an effect', onchange: () => { const type = add.value; add.blur(); on.add(s, type); }},
-          h('option', {value: ''}, '+ Effect'), Object.values(DAW.effects).map(E => h('option', {value: E.type}, E.label)));
+          h('option', {value: ''}, '+ Effect'), DAW.offered().map(E => h('option', {value: E.type}, E.label)));
         const at = r.slots.scrollTop;
-        r.slots.replaceChildren(...r.lights.map(l => l.el), add);
+        r.slots.replaceChildren(...r.lights.map(l => l.el), ...s.mix ? [] : [add]);
         r.slots.scrollTop = at;
-        DAW.reorder(r.lights.map(l => l.el), r.lights.map(l => l.name), r.slots, shift);
+        if (!fixed.length) DAW.reorder(r.lights.map(l => l.el), r.lights.map(l => l.name), r.slots, shift);
       }
       if (!r.out) return;
-      const options = [['', s.host?.name ?? 'Master'], ...project.buses.filter(b => engine.canSend(s, b.id)).map(b => [b.id, b.name]), [NEW, 'New bus…']], now = JSON.stringify(options);
+      const options = [['', s.host?.name ?? 'Master'], ...project.buses.filter(b => (!b.mix || b.id === s.to) && engine.canSend(s, b.id)).map(b => [b.id, b.name]), [NEW, 'New bus…']], now = JSON.stringify(options);
       if (now !== r.options) { r.options = now; r.out.replaceChildren(...options.map(([value, text]) => h('option', {value}, text))); }
       r.out.value = s.to;
       const sent = JSON.stringify(s.sends.map(x => [x.to, x.bus.name, x.pre]));
       if (sent !== r.sent) { r.sent = sent; r.taps = s.sends.map(x => this.tap(s, x)); r.sends.replaceChildren(...r.taps.map(t => t.el), r.send ??= h('select', {className: 'slot add', 'aria-label': 'Add a send', onchange: () => { const {value} = r.send; r.send.value = ''; r.send.blur(); on.send(s, value); }})); }
-      DAW.Mixer.offer(r.send, project.buses.filter(b => b.fx && b.id !== s.to && !s.sendTo(b.id) && engine.canSend(s, b.id)));
+      DAW.Mixer.offer(r.send, project.buses.filter(b => b.fx && !b.mix && b.id !== s.to && !s.sendTo(b.id) && engine.canSend(s, b.id)));
     }
     /* Fills a "+ Send" list with the effects buses in `free`, and the effects a new effects bus can start with. */
     static offer(select, free) {
@@ -181,7 +182,7 @@
       select.replaceChildren(h('option', {value: ''}, '+ Send'), ...places.filter(g => g[1].length).map(([label, list]) => h('optgroup', {label}, list.map(([value, text]) => h('option', {value}, text)))));
     }
     /* The effects an effects bus can start with: every one that can be mixed with the plain sound, and first what buses are made for most. */
-    static get adding() { const first = ['reverb', 'space', 'room', 'delay'], all = Object.values(DAW.effects).filter(E => E.schema?.some(p => p.id === 'mix')); return [...first.map(t => DAW.effects[t]), ...all.filter(E => !first.includes(E.type))]; }
+    static get adding() { const first = ['reverb', 'space', 'delay'], all = DAW.offered().filter(E => E.schema?.some(p => p.id === 'mix')); return [...first.map(t => DAW.effects[t]), ...all.filter(E => !first.includes(E.type))]; }
     /* One send. */
     tap(s, x) {
       const {on} = this;
@@ -214,7 +215,7 @@
         r.el.dataset.type = master ? 'master' : s.type;
         DAW.tint(r.el, s);
         r.el.setAttribute('aria-label', `${s.name} strip`);
-        r.kind.textContent = master ? 'Output' : s.type === 'bus' ? s.fx ? 'Effects' : 'Bus' : s.type === 'drum' ? 'Drum' : s.unfolded && s.type === 'drums' ? 'All drums' : DAW.types[s.type].short ?? DAW.types[s.type].label;
+        r.kind.textContent = master ? 'Output' : s.type === 'bus' ? s.mix ? 'Mix' : s.fx ? 'Effects' : 'Bus' : s.type === 'drum' ? 'Drum' : s.unfolded && s.type === 'drums' ? 'All drums' : DAW.types[s.type].short ?? DAW.types[s.type].label;
         if (!!s.frozen !== !!r.cold) { r.cold?.remove(); r.cold = s.frozen ? DAW.icon('ice') : null; if (r.cold) r.kind.after(r.cold); }
         for (const {e, power, el} of r.lights) { power.setAttribute('aria-pressed', e.on); el.classList.toggle('off', !e.on); }
         r.fader.sync(); r.value.sync();

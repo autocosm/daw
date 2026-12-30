@@ -64,7 +64,7 @@
     releaseAll();
     ui.channel = c.id;
     if (c.type === 'drum') c.source.now = c.pad.id;
-    if (c.type === 'bus' && ui.view === 'notes') ui.view = 'sound'; // a bus has no notes
+    if (c.type === 'bus' && ui.view === 'notes' || ui.view === 'effects' && c.mix && c.effects.length === 1) ui.view = 'sound'; // a bus has no notes, and that of a Room no effects of its own
     timeline.sync(); render(); save();
   }
   function editButtons() {
@@ -376,7 +376,7 @@
     ];
   };
   /* A line for each effects bus, ticked when all of `list` send to it. */
-  const sendItems = list => project.buses.filter(b => b.fx && list.every(s => engine.canSend(s, b.id))).map(b => {
+  const sendItems = list => project.buses.filter(b => b.fx && (!b.mix || list.some(s => s.sendTo(b.id))) && list.every(s => engine.canSend(s, b.id))).map(b => {
     const on = list.every(s => s.sendTo(b.id));
     return {text: `Send to ${b.name}`, on, run: () => { if (on) unsend(list, b); else { project.edit(() => list.forEach(s => project.addSend(s, b.id))); say(`${listed(list)} now ${list.length === 1 ? 'sends' : 'send'} to ${b.name}.`); } }};
   });
@@ -388,7 +388,7 @@
       if (s.type === 'drum') { drumMenu(s, e, r.name.rename && r.name); return; }
       if (s.type !== 'bus') { DAW.menu(e, trackItems(s, r.name), s.name); return; }
       const put = change => () => { s.setStrip(change); timeline.sync(); mixer.dirty = true; save(); };
-      DAW.menu(e, [r.name && {text: 'Rename', run: () => rename(r.name)}, {text: 'Show effects', run: () => { select(s); show('effects'); }}, '-', ...s.fx ? [] : [colors(s), '-'], {text: 'Mute', on: s.strip.mute, run: put({mute: !s.strip.mute})}, {text: 'Solo', on: s.strip.solo, run: put({solo: !s.strip.solo})}, '-', ...sendItems([s]), '-', {text: 'New bus', run: () => newBus()}, {text: 'Delete bus…', run: () => deleteStrip(s)}], s.name);
+      DAW.menu(e, [r.name && {text: 'Rename', run: () => rename(r.name)}, s.mix ? {text: `Open ${s.mix.constructor.label} in Mix`, run: () => openEffect(s, s.mix)} : {text: 'Show effects', run: () => { select(s); show('effects'); }}, '-', ...s.fx ? [] : [colors(s), '-'], {text: 'Mute', on: s.strip.mute, run: put({mute: !s.strip.mute})}, {text: 'Solo', on: s.strip.solo, run: put({solo: !s.strip.solo})}, '-', ...sendItems([s]), '-', {text: 'New bus', run: () => newBus()}, {text: 'Delete bus…', run: () => deleteStrip(s)}], s.name);
     },
     clip: (id, e) => {
       const {clip, channel: c} = project.find(id);
@@ -557,7 +557,7 @@
   }
   const effectsMenu = e => DAW.menu(e, DAW.Mixer.adding.map(E => ({text: E.label, run: () => newEffects(E.type, severalMarked())})), 'New effects bus');
   const sendMenu = (s, x, e) => DAW.menu(e, [
-    {text: `Show the effects of ${x.bus.name}`, run: () => openEffect(x.bus, x.bus.effects[0])}, '-',
+    {text: x.bus.mix ? `Open ${x.bus.name} in Mix` : `Show the effects of ${x.bus.name}`, run: () => openEffect(x.bus, x.bus.effects[0])}, '-',
     {text: 'Before the fader', on: x.pre, run: () => project.edit(() => x.set({pre: !x.pre}))}, '-',
     {text: 'Delete send', run: () => unsend([s], x.bus)}], `Send to ${x.bus.name}`);
   const busMarked = () => { const list = [...engine.strips, ...engine.drums].filter(s => timeline.marked.has(s.id)); newBus(list.length > 1 ? list : []); };
@@ -750,7 +750,7 @@
   $('modules').addEventListener('keydown', e => arrows(e, tabs));
   function show(view) { ui.view = view; ui.console = ui.stage = false; render(); save(); }
   /* Shows an effect of a strip, or of the master. */
-  function openEffect(s, e) { if (e) chosen.set(s.id, e.id); if (s !== engine.main) select(s); show(s === engine.main ? 'master' : 'effects'); }
+  function openEffect(s, e) { if (e?.constructor.mix) { if (s.fx) select(s); DAW.Mix.open(e.constructor.mix, e); return; } if (e) chosen.set(s.id, e.id); if (s !== engine.main) select(s); show(s === engine.main ? 'master' : 'effects'); }
 
   // ---------- the Mixer, in place of the bottom panel
   /* What the bottom of the window shows: 'mixer' or one of VIEWS. */
@@ -886,7 +886,7 @@
     document.body.classList.toggle('console-on', mixing || staging);
     $('view-details').setAttribute('aria-pressed', !mixing && !staging); $('view-stage').setAttribute('aria-pressed', staging); $('view-mixer').setAttribute('aria-pressed', mixing);
     $('modules').hidden = mixing || staging; $('mixer').hidden = !mixing; $('stage').hidden = !staging;
-    $('tab-sound').textContent = bus ? 'Bus' : VIEWS.sound; $('tab-notes').hidden = bus;
+    $('tab-sound').textContent = bus ? 'Bus' : VIEWS.sound; $('tab-notes').hidden = bus; $('tab-effects').hidden = !!c?.mix && c.effects.length === 1;
     $('sizer').setAttribute('aria-label', mixing ? 'Resize the mixer' : staging ? 'Resize the stage' : 'Resize the sound panel');
     if (mixing) mixer.build();
     if (staging) stage.build();
@@ -923,7 +923,13 @@
     controls = []; when = [];
     $('preset').textContent = b.name;
     $('about').textContent = b.fx ? 'Tracks send some of their sound here and go on playing where they play. Its effects work on what they send.' : 'Adds up what plays into it. Its effects, pan and volume then work on all of it together.';
-    const list = engine.strips.filter(s => s !== b && engine.canSend(s, b.id)).map(s => {
+    if (b.mix) { // a module of the Mix view has the controls
+      const {label} = b.mix.constructor;
+      $('about').textContent = `Belongs to the ${label} in the Mix view, which brings tracks in and shapes the sound. Its volume is in the Mixer.`;
+      $('editor').replaceChildren(h('div', {className: 'row'}, h('button', {type: 'button', className: 'main', onclick: () => openEffect(b, b.mix)}, `Open ${label} in Mix`)));
+      return;
+    }
+    const list = engine.strips.filter(s => s !== b && !s.mix && engine.canSend(s, b.id)).map(s => {
       const chip = h('button', {type: 'button', 'aria-pressed': s.to === b.id, onclick: () => project.edit(() => engine.send([s], s.to === b.id ? b.to : b.id))}, h('i'), h('div', {}, h('b', {}, s.name)));
       chip.firstChild.style.background = DAW.paint(s);
       return chip;
@@ -945,7 +951,7 @@
     const group = (name, ...kids) => h('section', {className: 'group', role: 'group', 'aria-label': name}, h('div', {className: 'top'}, h('h3', {}, name)), ...kids);
     const knobs = levels.length ? h('div', {className: 'knobs send-knobs'}, levels) : null;
     const at = [...document.querySelectorAll('#editor .feeds button')].indexOf(document.activeElement);
-    const out = DAW.choice({id: 'to', label: 'Plays into', group: 'Plays into', options: [['', 'Master'], ...project.buses.filter(x => engine.canSend(b, x.id)).map(x => [x.id, x.name])]}, () => b.to, v => { if (v !== b.to) project.edit(() => engine.send([b], v)); });
+    const out = DAW.choice({id: 'to', label: 'Plays into', group: 'Plays into', options: [['', 'Master'], ...project.buses.filter(x => (!x.mix || x.id === b.to) && engine.canSend(b, x.id)).map(x => [x.id, x.name])]}, () => b.to, v => { if (v !== b.to) project.edit(() => engine.send([b], v)); });
     $('editor').replaceChildren(h('div', {className: 'groups'}, ...[
       (b.fx || sending.length || aside.length) && group('Sends to this bus', could.length ? h('div', {className: 'chosen feeds'}, could) : h('p', {}, 'There are no tracks yet.'), knobs),
       (!b.fx || b.feeds.length || inside.length) && group('Tracks in this bus', list.length ? h('div', {className: 'chosen feeds'}, list) : h('p', {}, 'There are no tracks yet.')),
@@ -1073,6 +1079,7 @@
   }
   const effectMenu = (ev, c, e) => {
     const i = c.effects.indexOf(e), name = effectNames(c)[i];
+    if (e.constructor.mix) { DAW.menu(ev, [{text: `Open ${name} in Mix`, run: () => openEffect(c, e)}, !c.fx && {text: `Delete ${name}`, run: () => structural(() => c.setEffects(c.effects.filter(x => x !== e)))}].filter(Boolean), name); return; }
     DAW.menu(ev, [{text: 'On', on: e.on, run: () => switchEffect(e)}, '-', {text: 'Move up', off: !i, run: () => moveEffect(c, i, i - 1)}, {text: 'Move down', off: i === c.effects.length - 1, run: () => moveEffect(c, i, i + 1)}, '-',
       {text: `Delete ${name}`, run: () => structural(() => c.setEffects(c.effects.filter(x => x !== e)))}], name);
   };
@@ -1098,7 +1105,7 @@
         h('li', {className: 'end'}, master ? 'Master volume' : 'Pan and volume')),
       h('div', {className: 'row'},
         h('select', {id: 'add-effect', 'aria-label': 'Add an effect', onchange: e => structural(() => { chosen.set(c.id, c.addEffect(e.target.value).id); })},
-          h('option', {value: ''}, 'Add an effect'), Object.values(DAW.effects).map(E => h('option', {value: E.type}, E.label))),
+          h('option', {value: ''}, 'Add an effect'), DAW.offered().map(E => h('option', {value: E.type}, E.label))),
         effect ? h('button', {type: 'button', onclick: () => structural(() => c.setEffects(list.filter(e => e !== effect)))}, `Delete ${named[at]}`) : null));
     const items = [...$('chain').querySelectorAll('[data-effect]')];
     DAW.reorder(items, items.map(li => li.querySelector('.which')), $('chain'), (from, to) => { move(from, to); hold(); });
@@ -1121,7 +1128,7 @@
   };
   const mix = DAW.mix = new DAW.MixView($('mix'), $('play-panel'), {
     project, transport, engine, timeline, placement, say, save, select: s => mapEvents.select(s), selected: strip, edit: fn => project.edit(fn), begin: (key, placed) => host.touch(key, placed), changed: mapEvents.changed, map: mapEvents,
-    openEffect, last: () => ui.mixModule, enter: () => { if (ui.main !== 'field') mainView('field'); }, panel: panelOf(() => mix, 'mixModule')
+    openEffect, drop: s => deleteStrip(s), last: () => ui.mixModule, enter: () => { if (ui.main !== 'field') mainView('field'); }, panel: panelOf(() => mix, 'mixModule')
   });
   const space = new DAW.SoundMap(host.field.el, placement, {project, transport, on: mapEvents, single: true});
   /* What the large frame shows: 'tracks' (called Arrange), 'field' (called Mix) or 'play'. */
@@ -1648,7 +1655,7 @@
     if (!project.strip(ui.channel)) ui.channel = strip()?.id ?? '';
     if (ui.view === 'space') ui.field = true; // the Field had a tab of its own
     if (!(ui.view in VIEWS) || ui.view === 'master') ui.view = 'effects'; else if (ui.view === 'play') ui.view = 'sound';
-    if (strip()?.type === 'bus' && ui.view === 'notes') ui.view = 'sound';
+    if (strip()?.type === 'bus' && ui.view === 'notes' || ui.view === 'effects' && strip()?.mix && strip().effects.length === 1) ui.view = 'sound';
     setMaster(project.volume);
     files.draw();
     $('bpm').value = project.bpm;

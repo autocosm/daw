@@ -341,7 +341,7 @@
       DAW.menu(e, [rename && {text: 'Rename', run: rename}, colors, '-', {text: 'Mute', on: p.mute, run: put({mute: !p.mute})}, {text: 'Solo', on: p.solo, run: put({solo: !p.solo})}, '-',
         {text: 'Show sound', run: () => open('sound')}, {text: 'Show piano roll', run: () => open('notes')}, {text: 'Show effects', run: () => open('effects')}, '-',
         {text: 'New bus for this drum', run: () => on.bus(p)}, p.out && {text: `Play in ${this.channel.name} again`, run: () => this.route(p, '')},
-        ...buses.filter(b => b.fx && b.id !== p.out).map(b => { const sends = p.sends.some(d => d.to === b.id); return {text: `Send to ${b.name}`, on: sends, run: () => sends ? on.unsend(p, b) : on.send(p, b.id)}; }), '-',
+        ...buses.filter(b => b.fx && b.id !== p.out && (!b.mix || p.sends.some(d => d.to === b.id))).map(b => { const sends = p.sends.some(d => d.to === b.id); return {text: `Send to ${b.name}`, on: sends, run: () => sends ? on.unsend(p, b) : on.send(p, b.id)}; }), '-',
         {text: 'Split out as a MIDI track', off: only || cold, run: () => on.split(p, false)}, {text: 'Split out as an audio track', off: only || cold, run: () => on.split(p, true)}, '-',
         {text: 'Copy its steps', off: !own, run: () => { copied = this.lift(p); on.say(`Copied the steps of ${p.name}. Paste them on any drum.`); }},
         {text: 'Paste steps', off: !copied || !clip || cold, run: () => this.edit(() => this.lay(p, copied))},
@@ -358,10 +358,10 @@
     ways(p) {
       const {project, on} = this, s = this.source, {buses} = project;
       const out = h('select', {'aria-label': `${p.name} plays into`, onchange: () => { const to = out.value; out.blur(); if (to === NEW) { out.value = p.out; on.bus(p); } else this.route(p, to); }},
-        [['', this.channel.name], ...buses.map(b => [b.id, b.name]), [NEW, 'New bus…']].map(([value, text]) => h('option', {value}, text)));
+        [['', this.channel.name], ...buses.filter(b => !b.mix || b.id === p.out).map(b => [b.id, b.name]), [NEW, 'New bus…']].map(([value, text]) => h('option', {value}, text)));
       out.value = p.out;
       const add = h('select', {className: 'add', 'aria-label': `Add a send to ${p.name}`, onchange: () => { const {value} = add; add.value = ''; add.blur(); on.send(p, value); }});
-      DAW.Mixer.offer(add, buses.filter(b => b.fx && b.id !== p.out && !p.sends.some(d => d.to === b.id)));
+      DAW.Mixer.offer(add, buses.filter(b => b.fx && !b.mix && b.id !== p.out && !p.sends.some(d => d.to === b.id)));
       const taps = p.sends.map(d => ({to: d.to, ...this.tap(p, d, project.strip(d.to))}));
       return {out, taps, add};
     }
@@ -553,7 +553,7 @@
       const pick = h('input', {type: 'file', id: 'drum-file', className: 'file', accept: '.mp3,.wav,audio/*', onchange: e => { const f = e.target.files[0]; e.target.value = ''; if (f) this.loadFile(p, f); }});
       const lost = p.file.fileId && this.project.pool.get(p.file.fileId)?.missing;
       const file = p.kind === 'file' && h('div', {className: 'row'}, h('label', {className: 'button' + (p.file.fileId ? '' : ' main'), htmlFor: 'drum-file'}, p.file.fileId ? 'Change the file' : 'Choose a sound file'), pick, h('span', {className: 'which'}, lost ? `${p.file.name} is missing.` : p.file.fileId ? '' : 'or drop one here'));
-      const add = h('select', {className: 'add', 'aria-label': `Add an effect to ${p.name}`, onchange: () => { let e; const {value} = add; add.blur(); on.edit(() => { e = d.addEffect(value); }); on.fx(d, e); }}, h('option', {value: ''}, '+ Effect'), Object.values(DAW.effects).map(E => h('option', {value: E.type}, E.label)));
+      const add = h('select', {className: 'add', 'aria-label': `Add an effect to ${p.name}`, onchange: () => { let e; const {value} = add; add.blur(); on.edit(() => { e = d.addEffect(value); }); on.fx(d, e); }}, h('option', {value: ''}, '+ Effect'), DAW.offered().map(E => h('option', {value: E.type}, E.label)));
       const line = (text, ...els) => h('div', {className: 'pair'}, h('span', {}, text), ...els);
       const parts = [Object.assign(group(p.name, kind, line('Sound', sound), file || null, line('Cuts off', cut), line('MIDI note', note)), {className: 'group what'}),
         group('This drum', h('div', {className: 'knobs'}, KNOBS.map(x => knob(x, p)), synth ? DROP.map(x => knob(x, p.synth)) : p.kind === 'file' ? SPAN.map(x => knob(x, p.file)) : null)),
