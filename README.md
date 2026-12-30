@@ -27,7 +27,7 @@ There is nothing to build.
 
 1. Click **Code > Download ZIP** at the top of this page and unpack it, or run `git clone https://github.com/autocosm/daw.git`.
 2. Open `index.html` in Chrome.
-3. Click **Load an example** and press the space bar.
+3. Click **Open a demo song…**, choose one of the four, and press the space bar. They are always in the Open window too.
 
 To install it as an app with a window of its own, serve the folder and open it from there:
 

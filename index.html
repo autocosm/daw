@@ -100,7 +100,7 @@
       <div id="playhead"><i></i></div>
     </div>
   </div>
-  <div id="empty" hidden><p>Drop WAV, MP3 or MIDI files here</p><button id="example">Load an example</button><div id="empty-song" hidden><p></p><progress max="1" aria-label="Writing"></progress><button type="button"></button></div></div>
+  <div id="empty" hidden><p>Drop WAV, MP3 or MIDI files here</p><button id="example">Open a demo song…</button><div id="empty-song" hidden><p></p><progress max="1" aria-label="Writing"></progress><button type="button"></button></div></div>
   <div id="mix" class="map" hidden></div>
   <div id="play-view" aria-label="Play" role="group" hidden></div>
 </section>
@@ -190,7 +190,7 @@
 <div id="song-news" role="status" hidden></div>
 <dialog id="project-box" aria-labelledby="project-title"><form id="project-form" novalidate><h2 id="project-title"></h2><div id="project-rows"></div><p id="project-note" role="status"></p><div class="ends"><button type="button" id="project-cancel">Cancel</button><button class="main" id="project-go"></button></div></form></dialog>
 <dialog id="leave" aria-labelledby="leave-title"><h2 id="leave-title"></h2><p id="leave-text"></p><form method="dialog" class="ends"><button value="no">Cancel</button><button value="drop">Don’t save</button><button class="main" value="yes" autofocus>Save</button></form></dialog>
-<dialog id="open-box" aria-labelledby="open-title"><h2 id="open-title">Open a project</h2><ul id="open-list"></ul><p id="open-note" role="status"></p><div class="ends"><span id="open-help"></span><button type="button" id="open-close">Cancel</button><label class="button" for="open-zip">Zip file…</label><input id="open-zip" class="file" type="file" accept=".zip,application/zip"><button type="button" id="open-folder">Another folder…</button></div></dialog>
+<dialog id="open-box" aria-labelledby="open-title"><h2 id="open-title">Open a project</h2><ul id="open-list"></ul><p id="open-note" role="status"></p><h3 id="open-demos-title">Demo songs</h3><ul id="open-demos" aria-labelledby="open-demos-title"></ul><div class="ends"><span id="open-help"></span><button type="button" id="open-close">Cancel</button><label class="button" for="open-zip">Zip file…</label><input id="open-zip" class="file" type="file" accept=".zip,application/zip"><button type="button" id="open-folder">Another folder…</button></div></dialog>
 <dialog id="trouble" aria-labelledby="trouble-title"><h2 id="trouble-title">That did not work</h2><p id="trouble-text"></p><form method="dialog" class="ends"><button class="main" value="yes" autofocus>OK</button></form></dialog>
 <script src="src/core.js"></script>
 <script src="src/voice.js"></script>
@@ -299,6 +299,8 @@
 <script src="src/chain-presets-view.js"></script>
 <script src="src/mastering-view.js"></script>
 <script src="src/project-file.js"></script>
+<script src="src/demos.js"></script>
+<script src="src/demo-songs.js"></script>
 <script src="src/project-view.js"></script>
 <script src="src/cue-play.js"></script>
 <script src="src/stage-view.js"></script>

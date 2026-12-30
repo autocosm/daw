@@ -154,7 +154,7 @@
         this.part.output.connect(this.part.fade).connect(this.wet);
         if (old) {
           this.part.fade.gain.setTargetAtTime(1, t, .015); old.fade.gain.cancelScheduledValues(t); old.fade.gain.setTargetAtTime(0, t, .015);
-          DAW.after(this.ctx, .15, () => this.scrap(old));
+          DAW.after(this.ctx, .15, () => { if (!this.gone) this.scrap(old); });
         }
       }
       this.part.set(p, (param, v) => { if (this.part.done) this.aim(param, v); else param.value = param.aimed = v; });
@@ -162,7 +162,7 @@
     }
     plan() { return ''; }
     scrap(part) { this.high.disconnect(part.input); part.fade.disconnect(); for (const tap of part.taps) tap.drop(); part.stop?.(); }
-    dispose() { super.dispose(); this.scrap(this.part); this.sweep.dispose(); }
+    dispose() { super.dispose(); this.gone = true; this.scrap(this.part); this.sweep.dispose(); }
     /* The effect on a frequency as [real, imaginary], given what it does to the part above Low cut. */
     under(f, [re, im]) {
       const x = f / this.params.lowCut, a = 1 - x * x, b = Math.SQRT2 * x, d = a * a + b * b, hr = -x * x * a / d, hi = x * x * b / d;
