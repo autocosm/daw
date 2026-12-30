@@ -9,14 +9,14 @@
      kinds, songs()}. `kinds` are the types of the starter tracks, in order, and `songs()` is the song view, for starting from a request to Claude.
      Which file a project belongs to is kept by the project's id, so that Undo after New or Open also goes back to the right file. */
   DAW.projectView = host => {
-    const {project, say, ui} = host, files = new Map(); // project id -> {path, print}; no path for a zip
+    const {project, say, ui} = host, files = new Map(); // project id -> {path, print, demo}; no path for a zip, `demo` for a demo song that is not saved yet
     const spots = new Map(); // project id -> a function that writes the zip where the person chose, until the window closes
     let busy = '', timer;
     const {mastering} = host; // see mastering-view.js
     if (ui.file) files.set(ui.file.id, ui.file);
     const file = () => files.get(project.id), print = () => DAW.printOf(project.toJSON());
-    const link = (id, path, mark) => {
-      files.set(id, {id, path, print: mark});
+    const link = (id, path, mark, demo = false) => {
+      files.set(id, {id, path, print: mark, ...demo && {demo}});
       if (path) { ui.recent = [path, ...(ui.recent ?? []).filter(p => p !== path)].slice(0, 20); }
       host.save();
     };
@@ -206,7 +206,7 @@
       if (busy) { say('Still saving. Try again in a moment.'); return false; }
       if (!changed()) return true;
       $('leave-title').textContent = `Save ${project.name} first?`;
-      $('leave-text').textContent = file() ? 'It has changes since it was last saved.' : 'It has not been saved on your computer.';
+      $('leave-text').textContent = file()?.demo ? 'You have changed this demo song.' : file() ? 'It has changes since it was last saved.' : 'It has not been saved on your computer.';
       const a = await host.answer($('leave'));
       return a === 'yes' ? save() : a === 'drop';
     };
@@ -222,11 +222,11 @@
       if (got.start === 'claude') { wish = ''; host.songs().begin(got.ask); }
       say(`Started ${got.name}. ${got.start === 'claude' ? 'Claude is writing the music, and you can keep working meanwhile. ' : ''}Undo goes back to the project before.`);
     };
-    const load = (get, path) => job('Opening…', async () => {
+    const load = (get, path, demo) => job('Opening…', async () => {
       host.rewind();
       const lost = await get();
       host.opened();
-      link(project.id, path, print());
+      link(project.id, path, print(), demo);
       say(`Opened ${project.name}.${DAW.lostSounds(lost)}`);
       return true;
     });
@@ -237,15 +237,18 @@
       const all = await Promise.all([...at].map(async path => { const s = await disk.fs.stat(`${path}/project.json`).catch(() => null); return s && {path, when: s.mtimeMs}; }));
       return all.filter(Boolean).sort((a, b) => b.when - a.when);
     };
+    const openDemo = demo => load(async () => { tell(`Making ${demo.name}…`); await DAW.openDemo(project, demo); return 0; }, '', true);
+    const long = d => { let beats = 0; for (let bar = 1; bar <= d.bars; bar++) beats += (d.meter ?? [[1, 4]]).findLast(m => m[0] <= bar)[1]; const s = Math.round(beats * 60 / d.bpm); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
     const day = new Intl.DateTimeFormat('en', {dateStyle: 'medium', timeStyle: 'short'});
     const open = async () => {
       if (!await leave()) return;
       const box = $('open-box'), disk = await DAW.desktop.disk(), way = disk ? 'granted' : await DAW.desktop.access(), all = disk ? await found(disk) : [];
       const go = fn => { box.close(); fn(); };
       $('open-list').replaceChildren(...all.map(x => h('li', {}, h('button', {type: 'button', onclick: () => go(() => openAt(disk, x.path))}, h('b', {}, baseOf(x.path)), h('span', {}, day.format(x.when)), h('small', {}, nice(folderOf(x.path)))))));
+      $('open-demos').replaceChildren(...DAW.demos.map(d => h('li', {}, h('button', {type: 'button', onclick: () => go(() => openDemo(d))}, h('b', {}, d.name), h('span', {}, `${long(d)}, ${d.bpm} BPM`), h('small', {}, d.about)))));
       const aid = disk ? null : helper(way, now => { if (now !== way) { box.close(); open(); } }, text => { $('open-note').textContent = text; });
       $('open-help').replaceChildren(...aid ? [aid] : []);
-      $('open-note').textContent = !disk ? `Choose a project zip that you saved before.${HELP[way] ? ` ${way === 'open' || way === 'install' ? 'Projects in folders open in the installed app.' : 'Projects in folders can’t be read until this app has access to your computer.'}` : ''}` : all.length ? '' : `There are no projects in ${nice(ui.home ?? HOME)} yet.`;
+      $('open-note').textContent = !disk ? `Choose a project zip that you saved before, or a demo song.${HELP[way] ? ` ${way === 'open' || way === 'install' ? 'Projects in folders open in the installed app.' : 'Projects in folders can’t be read until this app has access to your computer.'}` : ''}` : all.length ? '' : `There are no projects in ${nice(ui.home ?? HOME)} yet.`;
       $('open-folder').hidden = !disk;
       $('open-folder').onclick = async () => {
         try {
@@ -262,7 +265,7 @@
 
     const show = path => DAW.desktop.disk().then(disk => disk?.show(`${path}/project.json`)).catch(e => say(e.message));
     const options = async () => {
-      const path = file()?.path, got = await ask('options', {name: project.name, path, zip: !!file(), show: path && (() => show(path)), move: () => save(true)});
+      const path = file()?.path, got = await ask('options', {name: project.name, path, zip: !!file() && !file().demo, show: path && (() => show(path)), move: () => save(true)});
       if (!got || got.name === project.name) return;
       project.name = got.name;
       host.save(); draw();

@@ -23,3 +23,19 @@ Macs cannot run the current Claude app, so the browser matters most: a page insi
 - `DAW.desktop.disk()` gives access to the disk. Choosing a folder uses the Mac's own window, through `osascript`.
 
 Exports go to the Downloads folder and never replace a file.
+
+## Demo songs
+
+The Open window lists `DAW.demos` under "Demo songs". They are not files: each is code in src/demo-songs.js that builds the project when it is
+opened, so four songs add about 50 KB to the app. `DAW.openDemo(project, demo)` starts a fresh project inside `edit`, so Undo goes back to
+the project before. If something fails on the way, the old project stays. A demo has no file on disk: it opens as "not saved" without asking for it,
+and once it is changed the app asks before it is left.
+
+- A demo is `{id, name, about, bpm, bars, chords, sounds, write}`. `chords` has one name per bar, or several parted by `|`, and `write(s)` adds
+  tracks with the `Score` in src/demos.js: `s.track(type, name, preset, options)`, then `over` (a pattern of chord steps), `line` (a melody written
+  as notes), `beat` (drum steps), `lay` and `auto`. `s.room` makes an effects bus, `s.bus` a group, `s.stunt` a trick.
+- Presets are named, and a name that is gone throws. So open every demo after renaming or removing a preset, a drum or an effect.
+- Tracks lose the reverb, echo and chorus of their preset, since they share rooms on effects buses. That is most of what keeps a song playable. Other
+  costly things are unison, long releases, many voices per chord and multiband effects: check the Load meter before the recordings behind it are ready.
+- Songs with the Sampler need `samples/`, which is not in this repository. Without it those tracks stay silent and the rest plays.
+- Levels were set by measuring each track by itself in every section, not by ear.
