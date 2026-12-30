@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-/* Fills in the tables of settings and presets in docs/sounds, docs/effects and docs/mastering.md, read from the code of the Chrome version.
+/* Fills in the tables of settings and presets in docs/sounds, docs/effects, docs/mix and docs/mastering.md, read from the code of the Chrome version.
 
      cd desktop/reference && npm install && npx playwright install chromium-headless-shell      once
      node docs/tools/reference.js               after a change to settings or presets
@@ -159,7 +159,7 @@ const parts = data => ({
 });
 
 (async () => {
-  const browser = await chromium.launch(), page = await browser.newPage(), files = ['sounds', 'effects'].flatMap(d => fs.readdirSync(path.join(ROOT, 'docs', d)).map(f => `docs/${d}/${f}`)).concat('docs/mastering.md').filter(f => f.endsWith('.md'));
+  const browser = await chromium.launch(), page = await browser.newPage(), files = ['sounds', 'effects', 'mix'].flatMap(d => fs.readdirSync(path.join(ROOT, 'docs', d)).map(f => `docs/${d}/${f}`)).concat('docs/mastering.md').filter(f => f.endsWith('.md'));
   const data = await page.goto(pathToFileURL(path.join(ROOT, 'index.html')).href).then(() => page.waitForFunction(() => window.DAW?.Chains && window.DAW?.project)).then(() => page.evaluate(read)).finally(() => browser.close());
   const make = parts(data), old = [];
   for (const file of files) {

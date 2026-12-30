@@ -747,6 +747,8 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
   class Bus extends Strip {
     type = 'bus';
     fx = false;
+    /* The effect on it that belongs to a module of the Mix view, such as a Room. That module has its controls, and nothing else offers this bus for sends. */
+    get mix() { return this.fx ? this.effects.find(e => e.constructor.mix) ?? null : null; }
     constructor(engine, id, name) {
       super(engine, id, name);
       this.aux = engine.ctx.createGain(); // where sends come in

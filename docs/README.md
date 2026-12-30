@@ -4,8 +4,8 @@
 
 - [User guide](daw-user-guide.pdf) (PDF, [download](https://github.com/autocosm/daw/raw/main/docs/daw-user-guide.pdf)): every view, sound and effect of the Chrome version, with pictures and shortcuts
 - [Sound modules](sounds/README.md): what each one is for, its settings and presets
-- [Effects](effects/README.md): the same for all 22 effects
-- [Mix](mix.md): three pictures of all tracks at once: the Field, the Room and Clash
+- [Effects](effects/README.md): the same for all 21 effects
+- [Mix](mix/README.md): three ways to work on all tracks at once: the Field, the Room and Clash
 - [Drums](sounds/drums.md): patterns and steps, in the Play view, with every drum a track of its own
 - [Stunts](play/stunts.md): eight tricks you hold while the song runs on, in the Play view
 - [Mastering](mastering.md): from mix to master, and the ready-made chains

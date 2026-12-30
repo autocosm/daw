@@ -18,6 +18,9 @@
 DAW.effects = {};
 DAW.effectViews = {};
 DAW.registerEffect = C => { DAW.effects[C.type] = C; };
+/* Those that can be added to a track, a bus or the master. One with `static mix`, the id of a module of the Mix view, is not among them: it treats several
+   tracks together, and only that module sets it up. */
+DAW.offered = () => Object.values(DAW.effects).filter(E => !E.mix);
 {
   const {clamp} = DAW;
 

@@ -86,3 +86,4 @@ body[data-type=bus] .send-knobs{--dial:44px;grid-template-columns:repeat(auto-fi
 body[data-type=bus] .group{flex:0 1 auto;min-width:220px;max-width:none}
 .feeds{padding-top:3px}.feeds button{min-height:29px}body[data-type=bus] .group .choice{padding-top:3px}
 @media(max-width:760px){#mixer{height:440px}#shelf{flex-wrap:wrap}}
+.slot>button:only-child{padding-left:7px}

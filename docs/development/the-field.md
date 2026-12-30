@@ -43,7 +43,9 @@ fullness are its loudness at that frequency, decided row by row.
 
 ## Room
 
-`src/room.js` is the effect (type `room`), `src/room-view.js` the plan, in Mix and in the Effects view.
+`src/room.js` is the effect (type `room`), `src/room-view.js` the plan. Inside it is an effect on an effects bus, so it saves, renders and sleeps like one, but it is not an effect
+to the musician: `static mix = 'room'` keeps it out of `DAW.offered()`, which every list of effects uses, and `bus.mix` keeps its bus out of the lists for sends and outputs.
+The strip in the Mixer opens the module. Do the same for later modules that make sound. A Room on a single track (possible on 2026-12-30 only) loads and plays on.
 
 - Sounds are mirrored at the walls up to four times (`ways`). That gives an early part per sound, a stereo recording of 120 ms or less for a convolver, in seven bands. The tail
   is one for the whole room: noise shaped by a decay for each band, from size and surfaces (Eyring's formula), as alike left and right as the two microphones would hear it.
