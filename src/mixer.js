@@ -1,5 +1,5 @@
 'use strict';
-/* The Mixer: a console with a strip for every channel, and at the right end the buses beside the master.
+/* The Mixer: a console with a strip for every channel, and at the right end the buses, then the effects buses, then the master.
    From the top, a strip has its effects, its sends, where it plays, pan, a fader beside its meter, mute and solo, and its name.
    The knobs and faders are the same settings as on the track headers. A stereo strip can be split, which gives each side
    a fader and a pan of its own. */
@@ -168,12 +168,11 @@
       r.out.value = s.to;
       const sent = JSON.stringify(s.sends.map(x => [x.to, x.bus.name, x.pre]));
       if (sent !== r.sent) { r.sent = sent; r.taps = s.sends.map(x => this.tap(s, x)); r.sends.replaceChildren(...r.taps.map(t => t.el), r.send ??= h('select', {className: 'slot add', 'aria-label': 'Add a send', onchange: () => { const {value} = r.send; r.send.value = ''; r.send.blur(); on.send(s, value); }})); }
-      DAW.Mixer.offer(r.send, project.buses.filter(b => b.id !== s.to && !s.sendTo(b.id) && engine.canSend(s, b.id)));
+      DAW.Mixer.offer(r.send, project.buses.filter(b => b.fx && b.id !== s.to && !s.sendTo(b.id) && engine.canSend(s, b.id)));
     }
-    /* Fills a "+ Send" list with the buses in `free`, and the effects a new effects bus can start with. */
+    /* Fills a "+ Send" list with the effects buses in `free`, and the effects a new effects bus can start with. */
     static offer(select, free) {
-      const places = [['Effects buses', free.filter(b => b.fx)], ['Buses', free.filter(b => !b.fx)]].map(([label, list]) => [label, list.map(b => [b.id, b.name])]);
-      places.push(['New effects bus', DAW.Mixer.adding.map(E => ['new ' + E.type, E.label])]);
+      const places = [['Effects buses', free.map(b => [b.id, b.name])], ['New effects bus', DAW.Mixer.adding.map(E => ['new ' + E.type, E.label])]];
       const said = JSON.stringify(places);
       if (said === select.said) return;
       select.said = said;

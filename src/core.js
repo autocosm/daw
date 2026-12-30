@@ -873,9 +873,11 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
       this.route();
       this.applyMutes();
     }
-    addBus(id, name) {
+    /* The newest is the leftmost of its kind, and effects buses come after the others, so that they are beside the master. */
+    addBus(id, name, fx = false) {
       const b = new Bus(this, id, name);
-      this.buses.unshift(b); // the newest is the leftmost
+      b.fx = fx;
+      this.buses.splice(fx ? this.buses.filter(x => !x.fx).length : 0, 0, b);
       this.route();
       return b;
     }

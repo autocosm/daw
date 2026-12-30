@@ -244,7 +244,7 @@
         g.globalAlpha = dim;
         g.fillStyle = DAW.glow(l.c); g.beginPath(); g.roundRect(l.x - l.w / 2, l.y - 8.5, l.w, 17, 8.5); g.fill();
         g.strokeStyle = l.c === focus ? '#fff' : '#1c1a26'; g.lineWidth = 1.5; g.stroke();
-        g.fillStyle = l.c.type === 'bus' ? '#17161c' : DAW.inkOn(l.c); g.textAlign = 'center'; g.fillText(l.c.name, l.x, l.y + .5);
+        g.fillStyle = l.c.fx === true ? '#17161c' : DAW.inkOn(l.c); g.textAlign = 'center'; g.fillText(l.c.name, l.x, l.y + .5);
       }
       g.globalAlpha = 1; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; };
     }

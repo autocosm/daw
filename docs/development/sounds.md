@@ -13,7 +13,7 @@ so the piano roll, recording, Freeze and export need nothing special. Swing is w
 playback (`drums` in src/app.js), since the transport reads notes as they come up.
 
 A drum plays in the machine, and so through the track's effects, pan and volume, or by itself into a bus (`pad.out`, the bus's id). It can also
-send to buses (`pad.sends`, like a strip's: `{to, level, pre}`). After changing either, call `source.reroute()`.
+send to effects buses (`pad.sends`, like a strip's: `{to, level, pre}`). After changing either, call `source.reroute()`.
 
 - Each of these ways is a `Route` in src/core.js, a kind of `Send`, kept in `channel.routes`. `bus.drums` lists the routes that come to a bus, and
   `bus.comers` every strip that something comes from. Code that asks what a bus depends on should use that.
@@ -43,7 +43,7 @@ A group is still one channel with the source `drums`, so files from before are r
 - Every drum has a `DrumStrip` (src/core.js), a `Chain` like a track's, in `source.strips` and `channel.kit`. Its id is `<channel>/<drum>`; `engine.strip(id)` and
   `project.strip(id)` find it. `engine.drums` lists them all. `engine.strips` and `engine.channels` do not have them, so code that goes over tracks is not surprised.
 - Its volume, pan, mute, solo, output and sends are the drum's data as before. Its effects are saved as `pad.effects`, only when there are any, and its color as `pad.color`
-  when somebody chose one (`DAW.drumColor` gives the others, from the color of the group).
+  when somebody chose one (`DAW.drumColor` gives the others: the light row, one hue after the other, from the hue of the group on).
 - A drum without effects is wired as it always was. Drums whose effects take time are waited for by the rest of the group (`node.wait`).
 - Soloing a drum solos the group as well. A muted drum that an effect listens to goes on playing silently (`eared`, `shut`).
 - Lanes of its effects are called `snd.drums.<drum>.fx.<effect>.<setting>`, and belong to the channel.

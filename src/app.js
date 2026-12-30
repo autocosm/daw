@@ -351,7 +351,7 @@
 
   // ---------- right-click menus
   /* Gives strips a color: the one asked about, and with it the others marked along with it. */
-  const dyeing = c => c.type !== 'drum' && timeline.marked.has(c.id) ? markedTracks() : [c];
+  const dyeing = c => c.type !== 'drum' && timeline.marked.has(c.id) ? engine.strips.filter(s => timeline.marked.has(s.id) && !s.fx) : [c];
   const dye = (c, color) => { project.edit(() => { for (const x of dyeing(c)) x.color = color; }); say(`${names(dyeing(c))}: ${DAW.colorName(color)}.`); };
   const colors = c => ({colors: c.color, pick: v => dye(c, v)});
   function dyeMenu(c, e) { DAW.menu(e, [colors(c)], `Color of ${c.name}`); }
@@ -386,7 +386,7 @@
       if (s.type === 'drum') { drumMenu(s, e, r.name.rename && r.name); return; }
       if (s.type !== 'bus') { DAW.menu(e, trackItems(s, r.name), s.name); return; }
       const put = change => () => { s.setStrip(change); timeline.sync(); mixer.dirty = true; save(); };
-      DAW.menu(e, [r.name && {text: 'Rename', run: () => rename(r.name)}, {text: 'Show effects', run: () => { select(s); show('effects'); }}, '-', {text: 'Mute', on: s.strip.mute, run: put({mute: !s.strip.mute})}, {text: 'Solo', on: s.strip.solo, run: put({solo: !s.strip.solo})}, '-', ...sendItems([s]), '-', {text: 'New bus', run: () => newBus()}, {text: 'Delete bus…', run: () => deleteStrip(s)}], s.name);
+      DAW.menu(e, [r.name && {text: 'Rename', run: () => rename(r.name)}, {text: 'Show effects', run: () => { select(s); show('effects'); }}, '-', ...s.fx ? [] : [colors(s), '-'], {text: 'Mute', on: s.strip.mute, run: put({mute: !s.strip.mute})}, {text: 'Solo', on: s.strip.solo, run: put({solo: !s.strip.solo})}, '-', ...sendItems([s]), '-', {text: 'New bus', run: () => newBus()}, {text: 'Delete bus…', run: () => deleteStrip(s)}], s.name);
     },
     clip: (id, e) => {
       const {clip, channel: c} = project.find(id);
@@ -1015,8 +1015,8 @@
       chip.firstChild.style.background = DAW.paint(s);
       return chip;
     });
-    /* The sends to it: a chip for every strip that can, and a knob for each that does. */
-    const sending = engine.strips.filter(s => s.sendTo(b.id)), could = engine.strips.filter(s => s !== b && engine.canSend(s, b.id)).map(s => {
+    /* The sends to it: a chip for every strip that can, and a knob for each that does. A bus without `fx` takes no new ones, but older projects can have some. */
+    const sending = engine.strips.filter(s => s.sendTo(b.id)), could = engine.strips.filter(s => s !== b && (b.fx ? engine.canSend(s, b.id) : sending.includes(s))).map(s => {
       const chip = h('button', {type: 'button', 'aria-pressed': sending.includes(s), onclick: () => { if (s.sendTo(b.id)) unsend([s], b); else project.edit(() => project.addSend(s, b.id)); }}, h('i'), h('div', {}, h('b', {}, s.name)));
       chip.firstChild.style.background = DAW.paint(s);
       return chip;
