@@ -160,6 +160,7 @@
     /* When the bleed comes, beside the other sound: where the filter is the strongest. */
     const loud = new Float64Array(taps); for (const list of filters) for (const f of list) for (let k = 0; k < taps; k++) loud[k] += f[k] ** 2;
     let peak = 0; for (let k = 1; k < taps - 1; k++) if (loud[k - 1] + loud[k] + loud[k + 1] > loud[peak - 1 < 0 ? 0 : peak - 1] + loud[peak] + loud[peak + 1]) peak = k;
+    for (const k of [peak - 1, peak + 1]) if (loud[k] > loud[peak]) peak = k; // the strongest of the three, since the one beside it may point the other way
     const main = filters.flat().reduce((a, f) => Math.abs(f[peak]) > Math.abs(a) ? f[peak] : a, 0), sum = new Float64Array(4);
     let clean = 0;
     const measure = arrive => round(filters, true, false, (p, e) => {

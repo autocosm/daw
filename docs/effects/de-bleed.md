@@ -48,7 +48,7 @@ A/B and Hear removed are only for listening, and are never saved or exported.
 | Duck | Off to 40 dB | 12 dB | The second step: how far it may turn down what is left, frequency by frequency. Off leaves it out. |
 | Sensitivity | −24 dB to +24 dB | 0 dB | Up takes more for bleed, down less. Turn it down when your own sound gets thin. |
 | Smoothing | 0% to 100% | 70% | Evens Duck out over time and between frequencies. Up when you hear chirping, down for drums. |
-| Release | 5 ms to 1.00 s | 80 ms | How long Duck takes to let go again. |
+| Release | 5 ms to 1.00 s | 80 ms | How long Duck takes to turn down again after your own sound stops. Long keeps its endings, short clears the bleed sooner. |
 | Tail | None to 1.00 s | 50 ms | Keeps Duck working after the other sound stops, for a room that rings on. |
 | From | 20 Hz to 20.0 kHz | 20 Hz | Bleed below this stays. |
 | Up to | 20 Hz to 20.0 kHz | 20.0 kHz | Bleed above this stays. |
