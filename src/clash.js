@@ -13,7 +13,7 @@
    cut (Carve), the pans (Move apart) and Phase Control (Shift). */
 {
   const {clamp, Placement} = DAW, {ROWS, freqOf, rowOf} = Placement;
-  const PIECE = 2, MOST = 24;  // seconds in a piece, and how many pieces are compared: longer songs take several together
+  const PIECE = 2, SLIVER = .5, MOST = 24;  // seconds in a piece, and how many pieces are compared: longer songs take several together
   const BELOW = 7, APART = 8;  // decibels a masking sound must be louder to hide one as loud as itself, and what panning apart is worth
   const MATTERS = 18, FLOOR = 34; // decibels below its loudest frequency, and below its loudest moment, where a track stops to matter
   const TOP = 12;              // the most a duck or a cut takes
@@ -37,6 +37,7 @@
       this.least = 3;         // decibels hidden that are worth a mark
       this.out = new Set();   // ids of tracks to leave out
       this.pieces = new Map(); // channel -> Map(number -> {sum, time})
+      this.passed = new Map(); // number of a piece -> seconds of it that were played, with or without a sound in them
       this.at = new Map();    // channel -> {time of its ear, piece}
       this.marks = []; this.clear = null; this.levels = new Map();
       this.soft = new Map();  // for Now: 'under|over' -> what is hidden a row, smoothed
@@ -44,14 +45,16 @@
     }
     /* The tracks that are compared. Buses are not: what plays into one is here itself. */
     get tracks() { return this.project.channels.filter(c => c.audible && !this.out.has(c.id) && this.placement.ear(c)?.heard); }
-    forget() { this.pieces.clear(); this.at.clear(); this.soft.clear(); this.marks = []; this.clear = null; this.key = ''; this.job = null; }
+    forget() { this.pieces.clear(); this.passed.clear(); this.last = null; this.at.clear(); this.soft.clear(); this.marks = []; this.clear = null; this.key = ''; this.job = null; }
 
     // ---------- keeping what was heard
     listen() {
       const {placement, transport, project} = this;
       if (this.of !== project.id) { this.forget(); this.of = project.id; }
-      if (!transport.playing) { this.at.clear(); return; }
-      const n = Math.floor(Math.max(0, transport.heard) / PIECE);
+      if (!transport.playing) { this.at.clear(); this.last = null; return; }
+      const time = Math.max(0, transport.heard), n = Math.floor(time / PIECE), went = this.last === null ? 0 : time - this.last;
+      this.last = time;
+      if (went > 0 && went < .5) this.passed.set(n, (this.passed.get(n) ?? 0) + went);
       for (const c of project.channels) {
         const ear = placement.ear(c);
         if (!ear) continue;
@@ -68,16 +71,20 @@
         this.grown = (this.grown ?? 0) + 1;
       }
     }
-    /* The pieces of the chosen range, [first, last]. */
+    /* Where the chosen range begins and ends, in seconds. */
+    get ends() { const {loop, end} = this.project; return this.range === 'loop' && loop.end > loop.start ? [loop.start, loop.end] : [0, end]; }
+    /* Its pieces, [first, last]. A sliver of a piece at either end is left out: it is over before it can be measured. */
     get span() {
-      const {loop, end} = this.project, song = [0, Math.max(0, Math.ceil(end / PIECE) - 1)];
-      return this.range === 'loop' && loop.end > loop.start ? [Math.floor(loop.start / PIECE), Math.max(Math.floor(loop.start / PIECE), Math.ceil(loop.end / PIECE) - 1)] : song;
+      const [from, to] = this.ends, a = Math.floor(from / PIECE), b = Math.max(a, Math.ceil(to / PIECE) - 1);
+      const first = a < b && (a + 1) * PIECE - from < SLIVER ? a + 1 : a, last = a < b && to - b * PIECE < SLIVER ? b - 1 : b;
+      return first <= last ? [first, last] : [a, a]; // a tiny loop across the edge of two pieces
     }
-    /* How much of it was heard, 0 to 1. */
+    /* How much of it was played, 0 to 1. */
     get share() {
-      const [a, b] = this.span, heard = new Set();
-      for (const all of this.pieces.values()) for (const [n, p] of all) if (n >= a && n <= b && p.time > .2) heard.add(n);
-      return heard.size / (b - a + 1);
+      const [from, to] = this.ends, [a, b] = this.span;
+      let heard = 0;
+      for (let n = a; n <= b; n++) if ((this.passed.get(n) ?? 0) > .6 * (Math.min(to, (n + 1) * PIECE) - Math.max(from, n * PIECE))) heard++;
+      return heard / (b - a + 1);
     }
 
     // ---------- comparing
