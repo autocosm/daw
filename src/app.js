@@ -1039,6 +1039,7 @@
     },
     changed() { lamps(); save(); },
     route: () => engine.route(),
+    solos() { timeline.sync(); mixer.dirty = true; }, // after an effect's editor changed which tracks are soloed
     /* The channels an effect here can react to. */
     tracks: () => { const me = rack(); return [...engine.strips.filter(c => c !== me && c !== me.host), ...engine.drums.filter(d => d !== me && !d.host.frozen)]; },
     track: id => host.tracks().find(c => c.id === id),

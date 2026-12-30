@@ -88,6 +88,7 @@ DAW.registerEffect = C => { DAW.effects[C.type] = C; };
     /* The ids of the channels that have to arrive in time, whether or not they are there. */
     get heeds() { return this.key ? [this.key] : []; }
     get latency() { return 0; } // seconds the sound takes to pass through, on or off
+    get sooner() { return 0; } // how many seconds before its sound comes out it needs the other channel's
     keyed() {} // the channel listened to has changed
     dispose() { this.setKeyNode(null); clearTimeout(this.timer); for (const g of this.glasses) g.close(); }
     setOn(on) { const was = this.on; this.on = on; this.settle(); if (was !== on) DAW.turned(this, [['on', was]]); }

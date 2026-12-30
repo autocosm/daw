@@ -95,7 +95,7 @@
   /* A chain from storage or a file, with only what can be used here, or null. */
   const clean = d => {
     if (typeof d?.name !== 'string' || !d.name.trim() || !Array.isArray(d.effects)) return null;
-    const effects = d.effects.slice(0, MOST).filter(e => DAW.effects[e?.type]).flatMap(e => DAW.effects[e.type].update?.(e) ?? [e]).filter(e => e.type === 'eq' ? Array.isArray(e.bands) : e.params && typeof e.params === 'object').map(({id, key, show, ...e}) => structuredClone(e));
+    const effects = d.effects.slice(0, MOST).filter(e => DAW.effects[e?.type]).flatMap(e => DAW.effects[e.type].update?.(e) ?? [e]).filter(e => e.type === 'eq' ? Array.isArray(e.bands) : e.params && typeof e.params === 'object').map(({id, key, show, learned, ...e}) => structuredClone(e));
     if (!effects.length) return null;
     const last = effects.filter(e => DAW.effects[e.type].last).slice(-1); // one Maximizer, at the end
     return {name: d.name.trim().slice(0, 60), at: Number.isFinite(d.at) ? clamp(d.at, -60, 0) : null, goal: d.goal === 'keep' ? 'keep' : DAW.Goal.clean(d.goal, null), effects: [...effects.filter(e => !DAW.effects[e.type].last), ...last]};

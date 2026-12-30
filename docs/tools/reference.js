@@ -94,6 +94,15 @@ const read = () => {
       if (p.mix) out.push(`mix ${percent(p.mix)}`);
       return out;
     },
+    debleed(C, p, full) {
+      const ms = v => `${Math.round(v * 1000)} ms`, out = [p.cancel === 0 ? 'no cancel' : `cancel over ${ms(full.length)}`];
+      if (!full.duck) out.push('no duck');
+      else out.push(`duck ${number({unit: 'dB'}, full.duck)}`, ...p.sense ? [`sensitivity ${dB(p.sense)}`] : [], `smoothing ${percent(full.smooth)}`, `release ${ms(full.release)}`, `tail ${ms(full.tail)}`);
+      if (full.low > 20 || full.high < 20000) out.push(`works ${between(full.low, full.high)}`);
+      for (const n of [1, 2, 3]) if (p['amount' + n]) out.push(`${dB(p['amount' + n])} around ${Hz(full['freq' + n])}`);
+      if (full.detail === 'fast') out.push('fast');
+      return out;
+    },
     graphic(C, p, full, plain) {
       const sliders = C.schema.filter(q => /^g\d/.test(q.id) && p[q.id]).map(q => `${q.label} ${dB(p[q.id])}`);
       return [...p.curve ? [`curve ${p.curve}`] : [], ...p.keep === 'on' ? ['loudness kept'] : [], ...sliders, ...plain.filter(x => !['Punchy', 'Broad', 'Kept'].includes(x))];
