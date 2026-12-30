@@ -22,6 +22,8 @@
     const {parts, ...rest} = await render(project, options);
     return {...parts[0], ...rest};
   };
+  /* What an effect gets to hear: {parts: [what comes into it, the channel it listens to]}, each {left, right}. */
+  DAW.renderProbe = (project, options) => render(project, options);
   /* The sound of each bus by itself, in lots small enough for memory. `each` gets {id, left, right, rate, peak} one at a time and may
      take its time. They play together, so that sidechains still work, and all have the same length. The master's effects
      are left out, but not its volume, so together the buses that play into it make up the mix. */
@@ -35,17 +37,18 @@
     }
     return {missing};
   };
-  /* `buses` lists what to record instead of the mix: the id of a bus, REST, or {id, strips} for several strips that play straight into the master, added up. Or `tap` is a channel to record before its pan and volume. `whole` keeps the
+  /* `buses` lists what to record instead of the mix: the id of a bus, REST, or {id, strips} for several strips that play straight into the master, added up. Or `tap` is a channel to record before its pan and volume, or `probe` an effect: then there are two parts, what comes into it and what it hears of the channel it listens to. `whole` keeps the
      full time for echoes at the end. While `busy()` gives a promise, it waits. */
-  const render = async (project, {from = 0, to = null, rate, volume, effects = true, buses = null, tap = null, whole = false, busy = () => null, progress = () => {}, stopped = () => false}) => {
-    const end = to ?? project.end, slow = (project.engine ?? DAW.engine)?.latency ?? 0, length = LEAD + end - from + (to === null ? TAIL : .05) + (tap ? 0 : slow * 1.5); // `slow`: the mix comes later by what its effects take
-    const ctx = new OfflineAudioContext(2 * (buses?.length ?? 1), Math.ceil(length * rate), rate);
+  const render = async (project, {from = 0, to = null, rate, volume, effects = true, buses = null, tap = null, probe = null, whole = false, busy = () => null, progress = () => {}, stopped = () => false}) => {
+    const end = to ?? project.end, slow = (project.engine ?? DAW.engine)?.latency ?? 0, length = LEAD + end - from + (to === null ? TAIL : .05) + (tap || probe ? 0 : slow * 1.5); // `slow`: the mix comes later by what its effects take
+    const ctx = new OfflineAudioContext(probe ? 4 : 2 * (buses?.length ?? 1), Math.ceil(length * rate), rate);
     ctx.songAt = from; // for waves that run on through the song, see the synth's chorus
     const engine = new DAW.Engine(ctx), copy = new DAW.Project(engine);
     // files already decoded at this sample rate are shared; others are decoded again from the original, which beats resampling them
     for (const [id, f] of project.pool.items) if (f.buffer?.sampleRate === rate) copy.pool.items.set(id, f);
     const data = effects ? project.toJSON() : bypassed(project.toJSON());
     if ([...data.channels, ...data.channels.flatMap(c => c.sources.drums?.pads ?? []), ...data.buses, data.master].some(chain => chain.effects?.some(e => e.type === 'maximizer'))) await DAW.limiter.load(ctx);
+    if (!probe && [...data.channels, ...data.channels.flatMap(c => c.sources.drums?.pads ?? []), ...data.buses, data.master].some(chain => chain.effects?.some(e => e.type === 'debleed'))) await DAW.ducker.load(ctx);
     if (data.channels.some(c => c.sources.strings && !c.frozen?.length)) await DAW.strings.load(ctx);
     await DAW.sampler.load(DAW.sampler.of(data));
     copy.fromJSON(data);
@@ -71,6 +74,12 @@
     }
     const auto = new DAW.Automation(engine, copy);
     if (tap) { engine.master.disconnect(ctx.destination); engine.channels.find(c => c.id === tap).tap.connect(ctx.destination); late = [0]; }
+    if (probe) {
+      const e = engine.chains.flatMap(x => x.effects).find(e => e.id === probe), join = ctx.createChannelMerger(4);
+      engine.master.disconnect(ctx.destination); ctx.destination.channelInterpretation = 'discrete';
+      [e.input, e.keyIn].forEach((from, i) => { const both = ctx.createGain(), sides = ctx.createChannelSplitter(2); both.channelCount = 2; both.channelCountMode = 'explicit'; from.connect(both).connect(sides); for (const c of [0, 1]) sides.connect(join, c, 2 * i + c); });
+      join.connect(ctx.destination); late = [0, 0];
+    }
     await Promise.all([...copy.pool.items.keys()].map(id => copy.pool.load(id)));
     for (const [id, f] of copy.pool.items) if (!f.buffer && project.pool.get(id)?.buffer) copy.pool.items.set(id, project.pool.get(id));
     for (const c of copy.channels) copy.loadFiles(c); // sources whose file was only in memory

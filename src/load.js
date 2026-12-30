@@ -4,7 +4,7 @@
    Costs are parts of one processor core: at 1 there is no time left, since the browser plays everything on a single one. */
 {
   const COSTS = 'daw-costs', MOST = 300; // how many costs are remembered
-  const GUESS = {eq: .01, compressor: .02, saturation: .04, reverb: .055, delay: .03, phaser: .03, flanger: .02, chorus: .03, ring: .02, rotary: .03, space: .07, phase: .02, graphic: .004, gain: .001, width: .02, maximizer: .03, distortion: .03, gate: .015, envelope: .03, multiband: .04}; // until it is measured
+  const GUESS = {eq: .01, compressor: .02, saturation: .04, reverb: .055, delay: .03, phaser: .03, flanger: .02, chorus: .03, ring: .02, rotary: .03, space: .07, phase: .02, graphic: .004, gain: .001, width: .02, maximizer: .03, distortion: .03, gate: .015, debleed: .04, envelope: .03, multiband: .04}; // until it is measured
   const STRIP = .003, PLAYED = .004, VOICE = .02;
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -51,7 +51,7 @@
     effect(e) {
       if (!e.active) return 0;
       const json = e.toJSON(), {type} = json;
-      return this.known(this.kind(e, json), GUESS[type] ?? .03, ctx => { const x = new DAW.effects[type](ctx); x.fromJSON(json); return x; });
+      return this.known(this.kind(e, json), GUESS[type] ?? .03, ctx => { const x = new DAW.effects[type](ctx); x.fromJSON(json); x.trial?.(); return x; });
     }
     /* What a channel's instruments cost where the most notes sound together. */
     source(c) {
@@ -102,7 +102,7 @@
       try {
         const [kind, make] = this.ask.entries().next().value, rate = this.ctx.sampleRate, SEC = 2;
         const run = async make => {
-          const ctx = new OfflineAudioContext(2, rate * SEC, rate), src = ctx.createBufferSource(), x = (kind.startsWith('maximizer') && await DAW.limiter.load(ctx), kind.startsWith('strings/') && await DAW.strings.load(ctx), kind.startsWith('sampler/') && await DAW.sampler.load(DAW.sampler.all.filter(x => x.state === 'loading').map(x => x.id)), make?.(ctx));
+          const ctx = new OfflineAudioContext(2, rate * SEC, rate), src = ctx.createBufferSource(), x = (kind.startsWith('maximizer') && await DAW.limiter.load(ctx), kind.startsWith('debleed') && await DAW.ducker.load(ctx), kind.startsWith('strings/') && await DAW.strings.load(ctx), kind.startsWith('sampler/') && await DAW.sampler.load(DAW.sampler.all.filter(x => x.state === 'loading').map(x => x.id)), make?.(ctx));
           src.buffer = this.noise ??= DAW.testNoise(rate); src.loop = true; src.start();
           if (x?.input) { src.connect(x.input); x.output.connect(ctx.destination); } else { src.connect(ctx.destination); x?.output.connect(ctx.destination); }
           if (x) await wait(200); // reverbs are built a moment after they are set up

@@ -170,10 +170,24 @@ Envelope Filter (type `envelope`) moves a filter with the playing. Where the fil
 - The browser's detector can't release slower than about a second, so that is the longest Release.
 - Release and Attack are calibrated in `times`, by measuring. Presets for the pedal are in the group `Envelope.PEDAL`, those that need another track in `Envelope.OTHER`.
 
+## De-Bleed
+
+De-Bleed (type `debleed`) takes the sound of another microphone (`key`) out of the track it is on, in two steps. Both need what `learn` found out, which is saved with the effect as `learned`.
+
+- **Learning.** `Debleed.learn` renders both tracks without a sound (`DAW.renderProbe` in src/export.js: what comes into the effect, and what it hears of the other track) and hands them to `DAW.Debleed.learn`. That looks for the filter which
+  turns the other sound into the bleed: 8192 samples, from 20 ms before to about 165 ms after, one for each side. It is a least-squares fit over the moments with only the bleed. Moments with a sound of their own count for less, by what is left in
+  them, and `keep` holds the filter back from passing on what the other microphone picked up of the wanted sound. Solved with correlations and conjugate gradients, in pieces, so the page goes on.
+- **Cancel** is that filter in a `DAW.Fir`, taken away from the sound. Length and the range cut it in `filter`. When the fit takes out less than 1 dB, there is no filter (`high` is 0): the bleed comes from everywhere at once.
+- **Duck** is an `AudioWorklet` (src/debleed-core.js, with the same three ways in as the Maximizer's). It works on pieces of 2048 samples, or 512 with Detail on Fast, and turns down each frequency that doesn't stand out over the expected bleed: the
+  other sound's level times what was learned (`first` before and `left` after Cancel), Sensitivity and the points. Its settings come as steady signals beside the sound. Pieces that nothing is taken from are put together as they were.
+- **Time.** The sound comes out 2048 samples and 20 ms late, whatever is set. The other track is needed that much sooner than the sound comes out: `Effect.sooner`, which `Engine.route` takes into account.
+- `compare` lets the sound past the effect without switching it off, for A/B. Solo in the editor sets the solos of the two tracks themselves.
+- Project files keep version 24. `learned` takes about 22 kB for one side of each microphone.
+
 ## Solo beside a band
 
 `DAW.soloMark` (src/modulation-view.js) puts an S beside the picked node of a picture. A click keeps the solo on until the next click, holding it down plays it that long, and moving it sideways
-meanwhile moves the band. It goes to whichever side has room. EQ, Multiband, Width, the Noise Gate and the Envelope Filter use it, together with their own Listen button. In Multiband S plays the band as it comes
+meanwhile moves the band. It goes to whichever side has room. EQ, Multiband, Width, the Noise Gate, the Envelope Filter and De-Bleed use it, together with their own Listen button. In Multiband S plays the band as it comes
 out (`listen(n)`); when the band reacts to something else, Listen plays that (`listen(n, true)`).
 
 ## Maximizer

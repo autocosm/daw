@@ -21,6 +21,7 @@ Paths are from the top of the repository.
 - `src/multiband.js`, `src/multiband-view.js`: the multiband compressor and its picture
 - `src/gate.js`, `src/gate-view.js`: the Noise Gate and its picture
 - `src/envelope.js`, `src/envelope-view.js`: the Envelope Filter (auto-wah, wah pedal, vowels) and its picture
+- `src/debleed.js`, `src/debleed-view.js`: De-Bleed, which takes another microphone out of a track, and its picture; `src/debleed-learn.js`: how it learns the way between the two; `src/debleed-core.js`: its second step, as sound code beside the page's
 - `src/distortion.js`, `src/distortion-view.js`: Distortion and its picture
 - `src/graphic.js`, `src/gain.js`: Graphic EQ and Gain Stage; `src/graphic-view.js`, `src/gain-view.js`: their pictures
 - `src/modulation.js`: phaser, flanger and chorus; `src/modulation-view.js`: their pictures, with points to drag

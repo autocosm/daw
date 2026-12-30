@@ -823,7 +823,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
         if (holds.has(c)) return holds.get(c);
         holds.set(c, 0);
         let at = start(c), need = 0;
-        for (const e of c.effects) { at += e.latency; for (const id of e.heeds) { const k = node(id); if (k && k !== c && !c.reaches?.(k)) need = Math.max(need, through(k) - at); } }
+        for (const e of c.effects) { at += e.latency; for (const id of e.heeds) { const k = node(id); if (k && k !== c && !c.reaches?.(k)) need = Math.max(need, through(k) - at + e.sooner); } }
         holds.set(c, need);
         return need;
       };
@@ -846,7 +846,7 @@ const DAW = window.DAW = {types: {}, FONT: 'Excon,"Helvetica Neue",Arial,sans-se
       for (const chain of [...strips, ...drums, main]) { chain.held = held(chain); chain.entry.set(chain === main && chain.box || chain.input, chain.held); }
       for (const chain of [...strips, ...drums, main]) for (const [i, e] of chain.effects.entries()) {
         const find = id => { const c = node(id); return c === chain ? undefined : c; }, tap = id => find(id)?.tap ?? null;
-        const now = start(chain) + chain.held + chain.effects.slice(0, i + 1).reduce((sum, x) => sum + x.latency, 0);
+        const now = start(chain) + chain.held + chain.effects.slice(0, i + 1).reduce((sum, x) => sum + x.latency, 0) - e.sooner;
         e.listenTo(tap, id => { const k = find(id), wait = k ? now - through(k) : 0; return wait > 1e-6 ? wait : 0; });
         e.setShownNode?.(tap(e.show));
         e.follow?.(this.clock);
