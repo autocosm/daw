@@ -14,7 +14,7 @@
      color           optional: a color of its own that may change, see `tint`
      key(e, down)    a key goes down or up while it is on show. True if the module made use of it. Then the rest of the app leaves it alone
    All of these but `el` may be missing. `on` is what the app offers it:
-     {project, transport, engine, timeline, say(text), save(), select(strip), selected(), edit(fn)}
+     {project, transport, engine, timeline, say(text), save(), select(strip), selected(), edit(fn), place(strip, to)}
 
    DAW.Play.open(id, what) goes to the Play view and opens a module there, from anywhere in the app. */
 {

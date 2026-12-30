@@ -71,6 +71,7 @@
       this.rows = view.source.pads.map(p => {
         const d = view.source.strip(p), r = DAW.Play.row(d, on);
         r.name.addEventListener('click', () => { if (r.name.readOnly) view.on.hit(p.note); });
+        DAW.carry(r.el, {me: d, scroller: () => view.field, list: () => this.rows.map(x => [x.strip, [x.el.parentNode]]), move: (s, to) => { on.place(s, to); on.select(s); return this.rows.find(x => x.strip === s)?.name; }});
         return r;
       });
       return this.rows.map(r => r.el);

@@ -72,7 +72,7 @@
        or with `recording`, what `record` made of it, as audio. A drum that goes its own way takes that along. One that plays in the machine gets
        a copy of the machine's effects, pan, volume and sends. With `stays`, the machine keeps the drum. Returns the new track. */
     splitDrum(c, pad, recording = null, stays = false) {
-      const x = structuredClone(this.channelJSON(c)), mine = `snd.drums.${pad.id}.`, own = p => ({...structuredClone(p), out: '', sends: [], mute: false, solo: false}), plus = (a, b) => clamp(20 * Math.log10(DAW.gainOf(a) + DAW.gainOf(b) + 1e-9), -60, 6);
+      const x = structuredClone(this.channelJSON(c)), mine = `snd.drums.${pad.id}.`, own = p => ({...structuredClone(p), hue: undefined, out: '', sends: [], mute: false, solo: false}), plus = (a, b) => clamp(20 * Math.log10(DAW.gainOf(a) + DAW.gainOf(b) + 1e-9), -60, 6);
       const {drums} = x.sources, saved = drums.pads.find(p => p.id === pad.id), volume = pad.volume <= -60 ? 0 : pad.volume;
       // before the drum's fader is before the new track's, and the sound there has the drum's volume in it
       let sends = pad.sends.map(d => ({...d, level: clamp(d.level - (d.pre ? volume : pad.out ? -x.strip.volume : 0), -60, 6)}));

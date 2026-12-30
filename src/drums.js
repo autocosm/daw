@@ -190,6 +190,10 @@
     pad(note) { return this.pads.find(p => p.note === note); }
     setPads(pads) {
       this.pads = pads;
+      if (pads.some(p => p.hue !== undefined)) { // drums that were moved keep their colors, see `arrange`, and others get one that is free
+        const taken = new Set(), left = pads.filter(p => !(Number.isInteger(p.hue) && p.hue >= 0 && !taken.has(p.hue) && taken.add(p.hue)));
+        for (const p of left) { p.hue = 0; while (taken.has(p.hue)) p.hue++; taken.add(p.hue); }
+      }
       for (const [id, n] of this.nodes) if (!pads.some(p => p.id === id)) { this.hush(id); this.nodes.delete(id); setTimeout(() => n.drop(), 100); }
       for (const p of pads) if (!this.nodes.has(p.id)) this.nodes.set(p.id, new Pad(this.ctx, this.output));
       this.apply();
@@ -215,6 +219,14 @@
       } finally { engine.still = was; }
       engine.route();
     }
+    /* Puts the same drums in another order. `hue` is the place a drum had at first, which its color comes from, so that the color goes along. */
+    arrange(pads) {
+      this.pads.forEach((p, i) => { p.hue ??= i; });
+      this.pads = pads;
+      this.strips = pads.map(p => this.strip(p));
+    }
+    /* What there is to hear, for comparing: drums that were only moved make no difference. */
+    get heard() { const d = this.toJSON(); return d.pads.some(p => p.hue !== undefined) ? {...d, pads: d.pads.toSorted((a, b) => a.hue - b.hue).map(({hue, ...p}) => p)} : d; }
     /* The strip of a drum. */
     strip(p) { return this.strips?.find(d => d.pad === p); }
     /* Call after a drum's `out` or `sends` changed. */
@@ -365,7 +377,7 @@
         const p = had.get(x.id);
         if (!p) return make(x);
         const {name, note, kind, group, out = ''} = x, sends = (x.sends ?? []).map(d => ({...d, level: p.sends.find(y => y.to === d.to)?.level ?? d.level}));
-        return Object.assign(p, {name, note, kind, group, out, sends, color: x.color, effects: x.effects ?? []}, flag ? {[flag]: x[flag]} : {}, p.bank.preset !== x.bank.preset ? {bank: x.bank} : {}, p.synth.preset !== x.synth.preset ? {synth: x.synth} : {}, p.file.fileId !== x.file.fileId ? {file: x.file} : {});
+        return Object.assign(p, {name, note, kind, group, out, sends, color: x.color, hue: x.hue, effects: x.effects ?? []}, flag ? {[flag]: x[flag]} : {}, p.bank.preset !== x.bank.preset ? {bank: x.bank} : {}, p.synth.preset !== x.synth.preset ? {synth: x.synth} : {}, p.file.fileId !== x.file.fileId ? {file: x.file} : {});
       }));
     }
   }

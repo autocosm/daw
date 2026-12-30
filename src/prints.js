@@ -61,7 +61,7 @@
     /* Everything but its notes and clips. Channels its effects listen to are part of it. */
     recipe(c, seen = [c]) {
       const {ctx} = this.engine, hears = [...new Set(this.effects(c).flatMap(e => e.hears).map(id => this.heard(id)))].filter(x => x && !seen.includes(x));
-      const lines = this.lines(c), {sources, effects} = this.project.steadied(c, {sources: {[c.type]: c.source?.toJSON()}, effects: c.effects.map(e => e.toJSON()), strip: {}}), own = sources[c.type];
+      const lines = this.lines(c), {sources, effects} = this.project.steadied(c, {sources: {[c.type]: c.source?.heard ?? c.source?.toJSON()}, effects: c.effects.map(e => e.toJSON()), strip: {}}), own = sources[c.type];
       return JSON.stringify([SOUND, this.code, ctx.sampleRate, this.project.bpm, c.type, c.frozen ? 0 : own, c.type === 'audio' ? own.params.level : 1, !!c.wide, DAW.midiBank.current?.fileName ?? '',
         c.effects.map((e, i) => e.engaged ? effects[i] : e.latency), hears.map(x => [x.id, this.recipe(x, [...seen, x])]), ...lines.length ? [lines.map(l => l.id)] : []]);
     }

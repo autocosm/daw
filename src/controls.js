@@ -238,6 +238,83 @@
       grip.addEventListener('click', e => { if (dropped && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); } dropped = false; }, true);
     });
   };
+  /* Lets the person pick up a strip by its plain surface, anywhere but on its knobs and buttons, and put it down at another place among those of its
+     kind: a track, a strip in the Mixer, a drum. A press without a drag still selects. Unlike `DAW.reorder` this is set up once for each strip, and the
+     strips may differ in size. `list()` gives what is on show now as [strip, its elements], in order, and `me` is the strip of `grip`. `head()` is how
+     much of the scroller's start is covered. Escape puts everything back. Option and an arrow do the same from the keyboard.
+     `move(me, to)` puts it there, and can return what should have the focus then. */
+  DAW.carry = (grip, {me, list, scroller, move, across = false, head = () => 0}) => {
+    const [client, from, till, scroll, axis] = across ? ['clientX', 'left', 'right', 'scrollLeft', 'X'] : ['clientY', 'top', 'bottom', 'scrollTop', 'Y'], root = document.documentElement;
+    const plain = e => !e.target.closest('button,select,input:not([readonly]),.knob,.fader,.typed,output');
+    let d = null;
+    grip.classList.add('carry');
+    const begin = () => {
+      const items = list().map(([strip, els]) => { const boxes = els.map(x => x.getBoundingClientRect()); return {strip, els, a: Math.min(...boxes.map(b => b[from])), z: Math.max(...boxes.map(b => b[till]))}; });
+      const at = items.findIndex(x => x.strip === me);
+      if (at < 0 || items.length < 2) return false;
+      const mine = items[at];
+      Object.assign(d, {items, at, to: at, mine, scrolled: scroller()[scroll], room: mine.z - mine.a + items[1].a - items[0].z, moved: true});
+      grip.setPointerCapture(d.id);
+      root.classList.add('carrying');
+      for (const x of mine.els) x.classList.add('carried');
+      creep();
+      return true;
+    };
+    const place = () => {
+      const {items, at, mine, room} = d, by = clamp(d.now - d.start + scroller()[scroll] - d.scrolled, items[0].a - mine.a - 4, items.at(-1).z - mine.z + 4), middle = x => (x.a + x.z) / 2;
+      d.to = at;
+      items.forEach((x, i) => { if (i > at && mine.z + by > middle(x)) d.to = Math.max(d.to, i); if (i < at && mine.a + by < middle(x)) d.to = Math.min(d.to, i); });
+      items.forEach((x, i) => { for (const el of x.els) el.style.transform = `translate${axis}(${x === mine ? by : i > at && i <= d.to ? -room : i < at && i >= d.to ? room : 0}px)`; });
+    };
+    const creep = () => {
+      const el = scroller(), box = el.getBoundingClientRect(), gone = el[scroll] - d.scrolled, a = box[from] + head(), z = box[till];
+      const back = d.now < a + 20 && d.items[0].a - gone < a, on = d.now > z - 20 && d.items.at(-1).z - gone > z;
+      if (back || on) { el[scroll] += (on ? 1 : -1) * clamp(4 + (on ? d.now - z : a - d.now) / 4, 3, 16); place(); }
+      d.frame = requestAnimationFrame(creep);
+    };
+    const stop = () => {
+      const was = d;
+      d = null;
+      removeEventListener('pointermove', go, true); removeEventListener('pointerup', drop, true); removeEventListener('pointercancel', stop, true); removeEventListener('blur', stop); removeEventListener('keydown', key, true);
+      if (!was?.moved) return was;
+      cancelAnimationFrame(was.frame);
+      root.classList.remove('carrying');
+      for (const x of was.items) for (const el of x.els) { el.classList.remove('carried'); el.style.transform = ''; }
+      // the click that ends a drag is none
+      const no = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+      addEventListener('click', no, {capture: true, once: true});
+      const done = () => setTimeout(() => removeEventListener('click', no, true));
+      if (was.up) done(); else addEventListener('pointerup', done, {once: true});
+      return was;
+    };
+    const go = e => {
+      if (e.pointerId !== d.id) return;
+      d.now = e[client];
+      if (!d.moved && (Math.abs(d.now - d.start) < 5 || !begin())) return;
+      place();
+    };
+    const drop = e => {
+      if (e.pointerId !== d.id) return;
+      d.up = true;
+      const was = stop(), now = was.moved && list().map(x => x[0]);
+      if (was.moved && was.to !== was.at && now.length === was.items.length && now.every((s, i) => s === was.items[i].strip)) move(me, was.to); // unless the list changed meanwhile
+    };
+    const key = e => { if (e.key !== 'Escape' || !d?.moved) return; e.preventDefault(); e.stopImmediatePropagation(); stop(); };
+    grip.addEventListener('pointerdown', e => {
+      if (d || e.button || e.pointerType === 'touch' || DAW.forMenu(e) || DAW.adds(e) || e.shiftKey || !plain(e)) return; // a finger scrolls
+      d = {id: e.pointerId, start: e[client], now: e[client], moved: false};
+      addEventListener('pointermove', go, true); addEventListener('pointerup', drop, true); addEventListener('pointercancel', stop, true); addEventListener('blur', stop); addEventListener('keydown', key, true);
+    });
+    grip.addEventListener('keydown', e => {
+      const by = e.altKey && !e.metaKey && !e.ctrlKey && (across ? {ArrowLeft: -1, ArrowRight: 1} : {ArrowUp: -1, ArrowDown: 1})[e.key], {target} = e;
+      if (!by || e.defaultPrevented || !target.matches('button,input[readonly]')) return;
+      e.preventDefault(); e.stopPropagation();
+      const all = list().map(x => x[0]), to = all.indexOf(me) + by;
+      if (!all[to]) return;
+      const el = move(me, to) ?? target;
+      el.focus({preventScroll: true}); el.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    });
+  };
   DAW.iconText = name => ICONS[name];
   DAW.iconPath = name => new Path2D(ICONS[name]); // for a canvas
   DAW.icon = name => {
