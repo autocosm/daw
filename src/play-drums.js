@@ -95,8 +95,7 @@
       this.title.classList.toggle('on', g === now);
       this.count.textContent = `${n} ${n === 1 ? 'track' : 'tracks'}`;
       this.fx.classList.toggle('lit', lit); this.fx.setAttribute('aria-label', `Effects on ${g.name}${lit ? ', in use' : ''}`);
-      this.ice.disabled = !g.frozen && !on.project.canFreeze(g);
-      this.ice.setAttribute('aria-pressed', !!g.frozen); this.ice.setAttribute('aria-label', g.frozen ? `Unfreeze ${g.name}` : `Freeze ${g.name}`);
+      DAW.viewFreeze(this.ice, g, on.project);
     }
     drawLetters() {
       const {view} = this, all = view.patterns, now = view.letter, names = [...new Set(all.map(x => x.letter))].sort((a, b) => a.length - b.length || (a < b ? -1 : 1)), key = names + now, n = all.filter(x => x.letter === now).length;

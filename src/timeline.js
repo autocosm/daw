@@ -261,9 +261,8 @@
       r.level = h('i');
       r.dye = h('button', {type: 'button', className: 'dye', onclick: e => on.dye(c, e)});
       r.close = h('button', {type: 'button', className: 'close', onclick: () => on.close(c)}, DAW.icon('close'));
-      r.tape = h('span', {className: 'on-tape', role: 'img', 'aria-label': 'Plays from a recording', hidden: true}, DAW.icon('tape')); // see prints.js
       r.fold = h('button', {type: 'button', className: 'unfold', onclick: () => this.fold(c)}, DAW.icon('fold'));
-      r.head = h('div', {className: 'strip'}, r.dye, r.close, r.fold, r.tape, h('div', {className: 'who'}, h('div', {className: 'id'}, r.name, r.type),
+      r.head = h('div', {className: 'strip'}, r.dye, r.close, r.fold, h('div', {className: 'who'}, h('div', {className: 'id'}, r.name, r.type),
         h('div', {className: 'keys'}, r.mute, r.solo, r.mode, r.fx, r.ice)),
         r.pan, r.sides, r.volume, h('div', {className: 'level'}, r.level));
       r.head.addEventListener('pointerdown', e => {
@@ -314,11 +313,8 @@
         DAW.showMode(r.mode, c); // one circle, two that overlap, or two apart
         r.el.classList.toggle('frozen', !!c.frozen);
         r.type.disabled = !!c.frozen;
-        r.tape.hidden = !c.print;
-        r.ice.hidden = c.type === 'audio';
         r.fold.hidden = c.type !== 'drums'; r.fold.setAttribute('aria-expanded', !!c.unfolded); r.fold.setAttribute('aria-label', `${c.unfolded ? 'Hide' : 'Show'} the drums of ${c.name}`);
-        r.ice.disabled = !c.frozen && !project.canFreeze(c);
-        r.ice.setAttribute('aria-pressed', !!c.frozen); r.ice.setAttribute('aria-label', c.frozen ? `Unfreeze ${c.name}` : `Freeze ${c.name}`);
+        DAW.viewFreeze(r.ice, c, project);
         for (const k of [r.pan, r.sides, r.volume]) k.sync();
         const want = new Set(c.clips.map(k => k.id));
         for (const [id, el] of r.clips) if (!want.has(id)) { el.remove(); r.clips.delete(id); }

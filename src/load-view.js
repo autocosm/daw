@@ -10,7 +10,7 @@
   DAW.loadView = ({button, box, load, prints, buffer, on}) => {
     let {transport, project} = load, mix = true; // `mix` is false in Mastering, which has a load of its own
     const bar = button.querySelector('i');
-    const need = h('b'), why = h('p', {className: 'why'}), what = h('span', {}, 'This project'), limiter = h('p', {hidden: true}), list = h('ul', {className: 'costs'}), state = h('p', {}), memory = h('p', {});
+    const need = h('b'), why = h('p', {className: 'why'}), what = h('span', {}, 'This project'), limiter = h('p', {hidden: true}), list = h('ul', {className: 'costs'}), state = h('p', {}), frost = h('span', {className: 'ice half'}, DAW.icon('ice')), memory = h('p', {});
     const use = h('input', {type: 'checkbox', id: 'prints-on', checked: prints.on, onchange: () => { prints.on = use.checked; prints.full = false; on.prints(use.checked); prints.check(); draw(); }});
     const note = h('p', {}), frames = h('select', {id: 'buffer', onchange: () => { on.buffer(frames.value); told(); }}, h('option', {value: 'small'}, 'Small'), h('option', {value: 'large'}, 'Large'));
     const told = () => { note.textContent = (frames.value === 'large' ? 'Large means fewer dropouts, but keys you play sound a little late.' : 'Small answers at once when you play keys.') + (frames.value === buffer ? '' : ' Reload the DAW to use it.'); };
@@ -54,8 +54,9 @@
       }));
       for (const s of rows.keys()) if (!all.some(x => x.strip === s)) rows.delete(s);
       const printed = project.channels.filter(c => c.print).length, left = prints.queue?.length ?? 0;
-      state.textContent = prints.full ? 'There is no room to store recordings, so every track plays live.' : !prints.on ? 'Every track plays live.'
+      const words = prints.full ? 'There is no room to store recordings, so every track plays live.' : !prints.on ? 'Every track plays live.'
         : printed || left ? `${printed} ${printed === 1 ? 'track plays' : 'tracks play'} from recordings${left ? `, ${left} to go${prints.strained ? ', waiting until you stop' : ''}` : ''}. The selected track, exports, volume and pan are always live.` : 'Not needed now. Every track plays live.';
+      state.replaceChildren(...printed && prints.on && !prints.full ? [frost] : [], words); // the mark those tracks have
       let held = 0;
       for (const f of project.pool.items.values()) if (f.buffer instanceof AudioBuffer) held += f.buffer.length * f.buffer.numberOfChannels * 4;
       memory.textContent = `Sound in memory: ${size(held + DAW.Reel.held)}. Recordings on disk: ${size(prints.have ? prints.bytes : 0)}.`;

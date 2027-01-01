@@ -107,7 +107,7 @@
   project.pool.onload = () => { project.revision++; timeline.dirty = true; transport.refresh(); };
   prints.working = () => [channel()?.id ?? ui.channel];
   prints.on = ui.prints !== false;
-  prints.onchange = c => { const r = timeline.rows.get(c.id); if (r) r.tape.hidden = !c.print; };
+  prints.onchange = c => { const r = timeline.rows.get(c.id); if (r) DAW.viewFreeze(r.ice, c, project); play.sync(); };
   const loads = DAW.loadView({button: $('load'), box: $('load-box'), load: gauge, prints, buffer: ui.buffer ?? 'small', on: {prints: v => { ui.prints = v; save(); }, buffer: v => { ui.buffer = v; save(); }}});
 
   // ---------- transport
