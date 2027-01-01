@@ -17,11 +17,12 @@ public:
   /* Settings by their names in `daw::edit::Field`. */
   using Changes = std::vector<std::pair<std::string, Json>>;
   Subject (Host&, std::string strip, std::string id);
+  virtual ~Subject() = default;
   Host& host;
   const std::string strip, id;
   std::string type;
   /* Looks at how it is set now, and where automation has it. True if that is another way than before. */
-  bool refresh();
+  virtual bool refresh();
   const Json& data() const { return *had; }
   bool on() const { return lit; }
   daw::Settings p;     // of any effect but an EQ,
@@ -29,12 +30,12 @@ public:
   double gain = 0;
   double operator[] (const std::string& id_) const { return p[id_]; }
   bool is (const char* id_, const char* word) const { return p.is (id_, word); }
-  const daw::edit::Dial& dial (const std::string& field) const;
+  virtual const daw::edit::Dial& dial (const std::string& field) const;
   juce::String say (const std::string& field) const;
   juce::String say (const std::string& field, double v) const { return str (dial (field).say (v)); }
   /* How it is turned. All with the same `key` is one step to undo. What automation moves is left alone. */
-  void turn (const Changes&, const std::string& key);
-  double value (const std::string& field) const;
+  virtual void turn (const Changes&, const std::string& key);
+  virtual double value (const std::string& field) const;
   /* Plays one part of it alone. */
   void listen (const std::string& part) { host.desk().listen (strip, id, part); }
   const std::string& listening() const { return host.desk().listening(); }
@@ -42,7 +43,9 @@ public:
   const daw::edit::Track* track (const std::string& other) const { return other.empty() || other == strip ? nullptr : host.desk().song().strip (other); }
   double rate() const { return host.desk().cardRate(); }
   double beat() const { return host.desk().song().beat(); } // seconds
-private:
+protected:
+  /* For what is no effect: see Synths.h. */
+  Subject (Host&, std::string strip, const std::string& type, const daw::Schema&);
   daw::edit::Shared<Json> had;
   bool lit = true, known = false;
   mutable std::map<std::string, daw::edit::Dial> dials;
@@ -202,6 +205,7 @@ protected:
   Scope scope;
   std::vector<Point> list;
   bool moved = true; // something has to be drawn
+  bool deaf = false; // it has nothing to do with the sound, and is drawn only after a change
 private:
   void grab (int, const juce::MouseEvent&);
   void pull (int, const juce::MouseEvent&);

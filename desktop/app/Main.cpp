@@ -48,9 +48,7 @@ namespace {
       const auto id = d.song().tracks[3]->id;
       if (i == std::size (ALL)) {
         told.add ("Every picture of an effect was shown. The slowest takes " + String (slowest.first, 1) + " ms to draw: " + slowest.second + ".");
-        if (d.player.playing()) d.playPause();
-        shell.details()->showMixer (true); d.tick();
-        if (onlyEffects) finish ({}); else edit();
+        instruments (0);
         return;
       }
       const auto [type, preset] = ALL[i];
@@ -64,6 +62,32 @@ namespace {
           for (int k = 0; k < 10; k++) p->createComponentSnapshot (p->getLocalBounds());
           if (const double ms = (juce::Time::getMillisecondCounterHiRes() - from) / 10; ms > slowest.first) slowest = { ms, type };
           picture ("Effect " + String (i + 1) + ", " + type); shell.desk().undo(); shell.desk().tick(); effects (i + 1); });
+    }
+    /* The same with the panels of instruments. */
+    void instruments (int i) {
+      using Look = ui::SynthView::Look;
+      auto& d = shell.desk();
+      const auto track = [&] (const char* name) { for (const auto& t : d.song().tracks) if (t->name == name) return t->id; return std::string(); };
+      if (i == 3) {
+        shell.sound()->look (Look::graph);
+        if (d.player.playing()) d.playPause();
+        shell.details()->showMixer (true); d.tick();
+        if (onlyEffects) finish ({}); else edit();
+        return;
+      }
+      if (d.player.playing()) d.seek (26);
+      const auto id = track (i == 2 ? "Bells" : "Pluck");
+      if (i == 1) d.turn ([&] (daw::edit::Song& s) { for (auto& [type, x] : s.edit (id)->sources) if (type == "synth") daw::edit::patch::add (x.edit()["params"], daw::edit::patch::Kind::steps); });
+      d.mark (id); shell.details()->show (ui::Panel::View::sound); shell.sound()->look (i == 1 ? Look::modules : Look::graph); d.tick();
+      const auto since = juce::Time::getMillisecondCounter();
+      until ("The panel of this instrument has no sound: " + String (i), 20, [this, since, i] {
+        auto* view = shell.sound()->synth();
+        const auto* p = view ? view->find (i == 1 ? "Steps 1" : i == 2 ? "Harmonics" : "Waves and filter") : nullptr;
+        return p && (! card || ((i == 2 || p->heard()) && juce::Time::getMillisecondCounter() - since > 700)); },
+        [this, i, id] {
+          picture ("Instrument " + String (i + 1));
+          if (i == 1) shell.desk().turn ([&] (daw::edit::Song& s) { for (auto& [type, x] : s.edit (id)->sources) if (type == "synth") daw::edit::patch::remove (x.edit()["params"], "m1"); });
+          instruments (i + 1); });
     }
     String progress() const {
       const auto& p = shell.desk().player;

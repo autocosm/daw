@@ -6,6 +6,8 @@
 
 namespace daw {
 
+bool haveFolder (const juce::File& f) { for (int i = 0; i < 8; i++) if (f.createDirectory().wasOk() || f.isDirectory()) return true; return false; } // each try makes at least one more of them
+
 namespace {
   constexpr int FORMAT = 1;
   const char* const INDEX = "project.json";
@@ -32,7 +34,7 @@ namespace {
       const bool sound = rest.startsWith (juce::String (SOUNDS) + "/") && ! rest.substring ((int) std::strlen (SOUNDS) + 1).containsChar ('/') && ! rest.endsWithChar ('/');
       if (rest != INDEX && ! sound) continue;
       const auto target = to.getChildFile (rest);
-      target.getParentDirectory().createDirectory();
+      haveFolder (target.getParentDirectory());
       const std::unique_ptr<juce::InputStream> in (zip.createStreamForEntry (i));
       juce::FileOutputStream out (target);
       if (! in || ! out.openedOk() || out.writeFromInputStream (*in, -1) != zip.getEntry (i)->uncompressedSize || ! out.getStatus().wasOk()) throw std::runtime_error ("There is not enough room on the disk to unpack this zip, or it is damaged.");
@@ -44,10 +46,10 @@ ProjectFile::ProjectFile (const juce::File& file, const juce::File& unpackInto)
   : place (file.getFileName() == INDEX ? file.getParentDirectory() : file),
     temporary (juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("daw-project-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()), {}, false)) {
   if (! place.exists()) throw std::runtime_error ("There is nothing at " + place.getFullPathName().toStdString() + ".");
-  temporary.createDirectory();
+  haveFolder (temporary);
   try {
     if (place.isDirectory()) base = place;
-    else { base = unpackInto == juce::File() ? temporary.getChildFile ("project") : unpackInto; base.createDirectory(); unpack (place, base); }
+    else { base = unpackInto == juce::File() ? temporary.getChildFile ("project") : unpackInto; haveFolder (base); unpack (place, base); }
     const auto file_ = base.getChildFile (INDEX);
     if (! file_.existsAsFile()) throw std::runtime_error ("There is no project in this folder.");
     juce::MemoryBlock bytes;
@@ -104,7 +106,7 @@ SoundMap ProjectFile::sounds (double rate, bool likeChrome, const std::function<
 
 void ProjectFile::saveTo (const juce::File& folder) const {
   const auto to = folder.getChildFile (SOUNDS);
-  if (! to.createDirectory()) throw std::runtime_error ("Nothing can be saved in " + folder.getFullPathName().toStdString() + ".");
+  if (! haveFolder (to)) throw std::runtime_error ("Nothing can be saved in " + folder.getFullPathName().toStdString() + ".");
   for (const auto& f : index["files"]) {
     const auto name = text (f, "file");
     const auto from = audio (name), target = to.getChildFile (str (name));

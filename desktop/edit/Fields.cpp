@@ -69,6 +69,7 @@ namespace {
   /* Its value from what somebody set, or from a file. */
   Json clean (const Json& d, const Json& v) {
     if (const auto it = d.find ("options"); it != d.end()) { for (const auto& o : *it) if (o.at (0) == v) return v; return d.at ("def"); }
+    if (const auto it = d.find ("def"); it != d.end() && it->is_string()) return v.is_string() ? v : *it; // any text at all
     const auto dial = Dial::from (d);
     if (! v.is_number() || ! std::isfinite (v.get<double>())) return d.value ("def", Json (0));
     double x = std::clamp (v.get<double>(), dial.min, dial.max);
@@ -365,6 +366,13 @@ void usePreset (Fx& e, const Preset& p, bool onBus) {
 }
 
 // ---------- instruments
+Dial dialIn (const std::string& type, const std::string& id) { const auto& all = shapeOf ("sources", type).by; const auto it = all.find (id); return it == all.end() ? Dial() : Dial::from (*it->second); }
+std::vector<Option> optionsIn (const std::string& type, const std::string& id) {
+  std::vector<Option> out;
+  const auto& all = shapeOf ("sources", type).by;
+  if (const auto it = all.find (id); it != all.end() && it->second->contains ("options")) for (const auto& o : it->second->at ("options")) out.push_back ({ o.at (0), o.at (1).get<std::string>() });
+  return out;
+}
 std::vector<Field> settingsOf (const std::string& type, const Json& params) { return listOf ("sources", type, params); }
 Json settingOf (const std::string& type, const Json& params, const std::string& field) { return get ("sources", type, params, field); }
 void setSetting (const std::string& type, Json& params, const std::string& field, Json v) { put ("sources", type, params, field, v); }

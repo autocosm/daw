@@ -35,6 +35,7 @@ Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::
     if (const auto s = settingOf (e, key)) if (auto l = lineOf (m, group, key, *s, e.type)) moving[group].push_back (std::move (*l));
   }
 
+  if (strip) own = Glass::of (Glass::instrument (strip->id));
   input.sides (2);
   main.connect (input);
   if (strip && strip->kind == Channel::Kind::track && ! strip->frozen && ! strip->notes.empty()) {
@@ -264,6 +265,7 @@ void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, S
   };
   fx::Effect* seen = nullptr;
   if (glass) for (size_t i = 0; i < effects.size(); i++) if (glass->sees (names[i])) seen = effects[i].get();
+  const bool played = glass && glass->sees (own);
   bool silent = true;
   for (size_t i = 0; i < ways.size(); i++) apart[i]->silent = true;
   for (int at = 0; at < n; at += QUANTUM) {
@@ -281,6 +283,13 @@ void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, S
       const auto &a = seen->input.pull(), &b = seen->output.pull();
       const auto side = [] (const audio::Bus& x, int i) { return x.silent ? nullptr : x.side (std::min (i, x.count - 1)); };
       glass->add (side (a, 0), side (a, 1), side (b, 0), side (b, 1), told);
+    }
+    if (played) {
+      Glass::Now told;
+      if (player) player->show (told); else told.values[0] = -1;
+      const auto& a = input.pull();
+      const float *const l = a.silent ? nullptr : a.side (0), *const r = a.silent ? nullptr : a.side (a.count > 1 ? 1 : 0);
+      glass->add (l, r, l, r, told);
     }
     ctx.end();
   }

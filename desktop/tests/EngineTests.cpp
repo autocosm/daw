@@ -370,6 +370,25 @@ namespace {
         expectWithinAbsoluteError (c, low, .002, "the low tone afterwards"); expectWithinAbsoluteError (d, high, .002, "the high tone afterwards");
         expectLessThan (step (card.heard.l, at), 1.2f, "clicks");
       }
+      beginTest ("Shows what an instrument plays, and when its last note began");
+      {
+        const auto notes = Json::array ({ { { "id", "n" }, { "kind", "notes" }, { "start", 0 }, { "offset", 0 }, { "length", 9 }, { "notes", Json::array ({ { { "t", .5 }, { "d", 3 }, { "note", 57 }, { "vel", 100 } }, { { "t", 6 }, { "d", 1 }, { "note", 69 }, { "vel", 100 } } }) } } });
+        const auto lead = track ("lead", notes, { { "type", "synth" }, { "sources", { { "synth", { { "params", { { "oscAShape", "sine" }, { "sustain", 1 }, { "reverb", 0 } } } } } } }, { "strip", { { "volume", -30 } } } });
+        for (const bool effect : { false, true }) {
+          auto one = lead; if (effect) one["effects"] = Json::array ({ made ("gain", { { "gain", -24 } }) });
+          Player player; player.prepare (RATE, 256); player.open (std::make_shared<const Project> (song (Json::array ({ one }))), {}); player.play();
+          player.glass.look (Glass::instrument ("lead"), "lead");
+          Card card (player); card.begin(); card.run (1.5);
+          const auto seen = player.glass.count(), also = player.glass.others();
+          expectGreaterThan ((double) seen, RATE, "nothing was seen");
+          std::vector<float> sound_, after; for (int64_t i = 8000; i > 0; i--) { sound_.push_back (player.glass.at (Glass::inL, seen - i)); after.push_back (player.glass.at (Glass::otherL, also - i)); }
+          const double a = level (sound_, 220, 0, 8000), b = level (after, 220, 0, 8000);
+          expectGreaterThan (a, .05, "its sound"); expectWithinAbsoluteError (b, effect ? a * .063 : a, a * .03, "and what its effects make of it");
+          expectWithinAbsoluteError (player.glass.value (0, seen - 1), (float) (player.position() - .5), .1f, "the time since the note");
+          player.glass.leave ("something else"); card.run (.1); expect (player.glass.count() > seen, "it goes on"); const auto there = player.glass.count();
+          player.glass.leave (Glass::instrument ("lead")); card.run (.1); expect (player.glass.count() == there, "it ends");
+        }
+      }
       beginTest ("Shows where an effect that moves is");
       struct Move { Json effect; int turn; double hz; };
       for (const auto& t : std::vector<Move> { { made ("phaser", { { "rate", .8 } }), 0, .8 }, { made ("flanger", { { "rate", 1.5 } }), 0, 1.5 }, { made ("chorus", { { "rate", 2 } }), 0, 2 }, { made ("ring", { { "rate", 1.2 }, { "depth", .5 }, { "mix", 1 } }), 0, 1.2 },

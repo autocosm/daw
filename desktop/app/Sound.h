@@ -4,6 +4,7 @@
 #include "Frozen.h"
 #include "Routing.h"
 #include "Settings.h"
+#include "Synths.h"
 
 namespace ui {
 
@@ -49,6 +50,10 @@ public:
   void save();                                                      // the sound under the name that is typed
   Settings settings;
   juce::TextEditor name;
+  /* What of a synth is shown: its pictures, its knobs, its patch bay or its modules. */
+  void look (SynthView::Look);
+  SynthView* synth() const { return view.get(); }
+  void visibilityChanged() override;
 
 private:
   using Json = daw::Json;
@@ -73,6 +78,7 @@ private:
   Section& section (const juce::String& title = {}, const juce::String& text = {});
   void press (Section&, const juce::String&, std::function<void()>, bool can = true);
   void arrange();
+  SynthView::Look looks() const;
   void use (const daw::edit::Preset&);
   Host& host;
   daw::edit::Shelf shelf;
@@ -85,6 +91,10 @@ private:
   std::string said, shown; // what the sections were made of, and which track and instrument the knobs are about
   juce::String title, about;
   FrozenCard cold { host };
+  OneOf views;
+  Oscilloscope wave;
+  SamplePicture sampled;
+  std::unique_ptr<SynthView> view;
   Colour paper;
   std::unique_ptr<juce::FileChooser> chooser;
   struct Hush : juce::Timer { std::function<void()> f; void timerCallback() override { stopTimer(); f(); } } hush;

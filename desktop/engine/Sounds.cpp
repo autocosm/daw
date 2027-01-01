@@ -1,4 +1,5 @@
 #include "Sounds.h"
+#include "ProjectFile.h"
 #include "Units.h"
 #include "WindowsDecoder.h"
 
@@ -264,7 +265,7 @@ namespace {
     const auto to = cache.getChildFile (juce::String::toHexString ((file.getFullPathName() + " " + juce::String (file.getLastModificationTime().toMilliseconds()) + " " + juce::String (file.getSize())).hashCode64()) + ".wav");
     if (to.existsAsFile()) return to;
     const auto part = to.withFileExtension ("part");
-    cache.createDirectory(); part.deleteFile();
+    haveFolder (cache); part.deleteFile();
     try { write (part); } catch (...) { part.deleteFile(); throw; }
     if (! part.moveFileTo (to)) throw noRoom (file);
     return to;

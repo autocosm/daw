@@ -2,6 +2,9 @@
 #include "DeskSet.h"
 #include "../engine/ProjectFile.h"
 
+#include <atomic>
+#include <thread>
+
 namespace {
   using namespace deskset;
 
@@ -38,6 +41,16 @@ namespace {
         }
       }
 
+      beginTest ("Several threads may make the same folder at the same moment");
+      {
+        const auto base = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("daw-folders-" + juce::String (newId()));
+        std::atomic<int> failed { 0 }, ready { 0 };
+        std::vector<std::thread> all;
+        for (int k = 0; k < 4; k++) all.emplace_back ([&] { for (int i = 0; i < 300; i++) { ++ready; while (ready < (i + 1) * 4) std::this_thread::yield(); if (! daw::haveFolder (base.getChildFile (juce::String (i) + "/data/Autosave/song"))) ++failed; } });
+        for (auto& t : all) t.join();
+        expectEquals (failed.load(), 0);
+        base.deleteRecursively();
+      }
       beginTest ("A new project, saved, opened again and renamed");
       {
         Room room;

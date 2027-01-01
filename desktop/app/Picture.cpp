@@ -9,6 +9,7 @@ using namespace pic;
 
 // ---------- the effect
 Subject::Subject (Host& h, std::string s, std::string i) : host (h), strip (std::move (s)), id (std::move (i)), type ([&] { const auto* e = effectOf (h.desk().song(), strip, id); return e ? e->type : std::string(); }()), p (daw::Schema::effect (type)), bands (daw::fx::flatBands()) { refresh(); }
+Subject::Subject (Host& h, std::string s, const std::string& kind, const daw::Schema& all) : host (h), strip (std::move (s)), type (kind), p (all), bands (daw::fx::flatBands()) {}
 const Dial& Subject::dial (const std::string& f) const { const auto it = dials.find (f); return it != dials.end() ? it->second : dials.emplace (f, dialOf (type, f)).first->second; }
 double Subject::value (const std::string& f) const {
   if (const auto v = moving (host.desk(), strip, "fx." + id + "." + f, dial (f))) return *v;
@@ -290,6 +291,7 @@ void Picture::follow() {
   const double t = juce::Time::getMillisecondCounterHiRes(), ms = std::clamp (t - before, 1., 500.);
   before = t;
   if (fx.refresh()) { synced(); place(); moved = true; }
+  if (deaf) { if (std::exchange (moved, false)) repaint(); return; }
   scope.pull (ms, fx.rate());
   measure (ms);
   if (finding) {

@@ -27,7 +27,8 @@ void Settings::show (const std::vector<Field>& list) {
         if (i < 0 || i >= (int) values.size()) return;
         if (source.moving && source.moving (f)) { if (source.refused) source.refused (str (f.label)); sync(); return; }
         source.set (f.id, values[(size_t) i]);
-      });
+      }, std::ranges::all_of (values, [] (const Json& v) { return v.is_string() && OneOf::isWave (v.get<std::string>()); }) ? 2000 : 250);
+      if (std::ranges::all_of (values, [] (const Json& v) { return v.is_string() && OneOf::isWave (v.get<std::string>()); })) { std::vector<std::string> kinds; for (const auto& v : values) kinds.push_back (v.get<std::string>()); x.choice->waves (kinds, f.label == f.group); }
     } else {
       x.knob = std::make_unique<Knob> (f.dial, Handle {
         [this, f] { if (source.moving) if (const auto v = source.moving (f)) return *v; const auto v = source.get (f.id); return v.is_number() ? v.get<double>() : f.dial.standard; },
@@ -71,10 +72,10 @@ int Settings::arrange (int width) {
     for (auto* c : g.choices) {
       const int w = std::min (wide, c->choice->wide());
       if (left > 0 && left + w > wide) { left = 0; at += OneOf::TALL + 5; }
-      c->choice->setBounds (x + left, y + at, w, OneOf::TALL);
+      c->choice->setBounds (x + left, y + at, w, c->choice->tall());
       left += w + 14;
     }
-    if (! g.choices.empty()) at += OneOf::TALL + 6;
+    if (! g.choices.empty()) at += g.choices.back()->choice->tall() + 6;
     if (! knobsFirst) knobs();
     g.at = { x, y, wide, at };
     row = std::max (row, at); x += wide + BETWEEN;

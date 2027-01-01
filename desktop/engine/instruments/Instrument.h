@@ -94,11 +94,18 @@ public:
   /* Throws away what has died away. */
   void sweep();
   size_t sounding() const { return voices.size(); }
+  /* For whoever looks at it, from the sound's thread: the seconds since its newest note began, or -1. */
+  void show (Glass::Now& now) const noexcept {
+    const auto to = ctx.frame();
+    int64_t last = -1;
+    for (const auto& x : begun) if (const auto at = x.load (std::memory_order_relaxed) - 1; at <= to) last = std::max (last, at);
+    now.values[0] = last < 0 ? -1.f : (float) ((double) (to - last) / ctx.rate);
+  }
 
 protected:
   virtual void panic();            // all of it goes silent at once
   VoicePtr held (const std::string& slot) const;
-  void track (const VoicePtr&);
+  void track (const VoicePtr&, double t);
   void lean (Voice&, double t, const Wheels&);     // has it follow the wheels from a time on
   void aim (Param& x, double v, double soft = .01) { hand.aim (x, v, soft); }
 
@@ -109,6 +116,9 @@ protected:
   std::list<VoicePtr> voices;      // that sound, with those that have been let go of. The oldest first
   std::list<VoicePtr> dying;       // that had to make room
   std::vector<VoicePtr> keys;      // that are held down
+private:
+  std::array<std::atomic<int64_t>, 64> begun {}; // when the last notes begin, and 1 more. Some are still to come
+  size_t count = 0;
 };
 
 /* What a sound on the timeline is made of, for an instrument that plays files. */
