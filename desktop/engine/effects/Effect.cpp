@@ -28,7 +28,7 @@ void Effect::start (const daw::Effect& saved, Moved m, const Clock& c, Walk w) {
 void Effect::move (std::string_view k, Value v) { if (k == "on") on = v.number != 0; }
 
 void Effect::settle() {
-  const bool solo = ! listening.empty(), use = wanted(), want = use || solo || moves ({ "on" }), fresh = hand.now() - born < .05;
+  const bool solo = instead(), use = wanted(), want = use || solo || moves ({ "on" }), fresh = hand.now() - born < .05;
   if (want != plugged) {
     plugged = want;
     if (want) { input.connect (body); for (auto* n : ends) n->connect (*meets); }

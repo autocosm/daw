@@ -42,7 +42,8 @@ namespace {
     }
     /* Opens every effect that has a picture on a track while the song plays. */
     void effects (size_t i) {
-      static constexpr std::pair<const char*, int> ALL[] { { "eq", 3 }, { "graphic", 2 }, { "gain", 1 }, { "compressor", 1 }, { "multiband", 2 }, { "gate", 1 }, { "gate", 4 }, { "saturation", 2 }, { "reverb", 1 }, { "maximizer", 1 } }; // and a preset of each
+      static constexpr std::pair<const char*, int> ALL[] { { "eq", 3 }, { "graphic", 2 }, { "gain", 1 }, { "compressor", 1 }, { "multiband", 2 }, { "gate", 1 }, { "gate", 4 }, { "saturation", 2 }, { "reverb", 1 }, { "maximizer", 1 },
+        { "phaser", 2 }, { "flanger", 1 }, { "chorus", 1 }, { "ring", 7 }, { "rotary", 2 }, { "delay", 5 }, { "delay", 13 }, { "space", 12 }, { "distortion", 2 }, { "phase", 11 }, { "width", 3 } }; // and a preset of each
       auto& d = shell.desk();
       const auto id = d.song().tracks[3]->id;
       if (i == std::size (ALL)) {
@@ -56,7 +57,7 @@ namespace {
       d.change ([&, t = type, p = preset] (daw::edit::Song& s) { s.edit (id)->effects.clear(); usePreset (*effectOf (s, id, daw::edit::addEffect (s, id, t)), daw::edit::presetsOf (t)[(size_t) p], false); });
       shell.routing().open (id); d.tick();
       const auto since = juce::Time::getMillisecondCounter();
-      until (String ("The picture of this effect has no sound: ") + type, 20, [this, since] { const auto* p = shell.effects()->picture(); return p && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 2500u : 700u))); },
+      until (String ("The picture of this effect has no sound: ") + type, 20, [this, since] { const auto* p = shell.effects()->picture(); return p && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 1500u : 700u))); },
         [this, i, type] {
           auto* p = shell.effects()->picture();
           const double from = juce::Time::getMillisecondCounterHiRes();

@@ -403,6 +403,45 @@ namespace {
       pull ("Reacts up to", -60, 0); picture ("points of the Noise Gate");
     }, [&] { return value ("high") < 15000; }, 5);
     once ("Points of the Maximizer", [&] { open ("maximizer", ""); pull ("Loudness", 0, -40); pull ("Ceiling", 0, 20); pull ("Release", 30, 0); }, [&] { return value ("gain") > 3 && value ("ceiling") < -2 && value ("release") > .1; }, 4);
+    /* Every point of a picture changes what it is for, and not by leaping there: a pull to and fro leaves it where it was. */
+    const auto every = [&] (const std::string& type, const std::string& preset, const std::vector<std::pair<const char*, std::vector<std::string>>>& points) {
+      once ("The picture of " + str (type), [&] {
+        open (type, preset);
+        for (const auto& [name, settings] : points) {
+          std::vector<daw::Json> was; for (const auto& k : settings) was.push_back (valueOf (type, *fx()->data, k));
+          const bool rail = settings.size() == 1; auto* n = pic()->node (name); if (! n) { want (false, juce::String (name) + " is not there."); return; }
+          const auto at = n->getBounds().getCentre().toFloat(); const float w = (float) pic()->getWidth(), h = (float) pic()->getHeight();
+          const float dx = at.x < w * .3f || (at.x > w * .68f && at.x < w * .8f) ? 24.f : -24.f, dy = at.y > h / 2 ? -22.f : 22.f;
+          pull (name, dx, dy);
+          for (size_t i = 0; i < settings.size(); i++) want (valueOf (type, *fx()->data, settings[i]) != was[i], juce::String (name) + " does not turn " + str (settings[i]) + (rail ? "." : ", but has two to turn."));
+        }
+        picture ("points, " + str (type));
+      }, [&] { return true; }, (int) points.size() + 1);
+    };
+    every ("phaser", "Script guitar", { { "Low cut", { "lowCut", "mix" } }, { "To", { "high", "feedback" } }, { "From", { "low", "feedback" } }, { "Speed", { "rate", "stereo" } } });
+    every ("flanger", "Jet plane", { { "Low cut", { "lowCut", "mix" } }, { "To", { "far", "feedback" } }, { "From", { "near", "feedback" } }, { "Speed", { "rate", "stereo" } } });
+    every ("chorus", "Lush six", { { "Delay and width", { "delay", "width" } }, { "Depth", { "depth" } }, { "Speed", { "rate", "mix" } } });
+    every ("ring", "Two sides apart", { { "Carrier and mix", { "freq", "mix" } }, { "Low cut", { "lowCut" } }, { "High cut", { "highCut" } }, { "Speed", { "rate", "depth" } } });
+    every ("rotary", "Gospel shout", { { "Crossover and balance", { "split", "balance" } }, { "High cut", { "highCut" } }, { "Microphones", { "angle", "distance" } }, { "Slow speed and drum speed", { "slow", "drum" } }, { "Fast speed and speed-up", { "fast", "rise" } } });
+    every ("delay", "Tape echo", { { "Time and mix", { "time", "mix" } }, { "Feedback", { "time", "feedback" } }, { "Low cut", { "lowCut" } }, { "High cut", { "highCut" } } });
+    every ("space", "Gated snare", { { "Decay 3", { "bandFreq3", "band3" } }, { "Pre-delay and mix", { "predelay", "mix" } }, { "Decay and distance", { "decay", "distance" } }, { "Length", { "hold" } } });
+    every ("distortion", "Classic crunch", { { "Focus", { "focusFreq", "focus" } }, { "Low", { "lowFreq", "low" } }, { "Mid", { "midFreq", "mid" } }, { "High", { "highFreq", "high" } }, { "Tight", { "tight" } }, { "Top", { "top" } }, { "Clean below", { "clean" } }, { "Drive and lean", { "lean", "drive" } } });
+    every ("phase", "", { { "Turn 1", { "freq1", "turn1" } }, { "Turn 2", { "freq2", "turn2" } }, { "Turn 3", { "freq3", "turn3" } }, { "Turn 4", { "freq4", "turn4" } }, { "Rotate", { "rotate" } }, { "Mono below", { "mono" } }, { "Time", { "delay" } } });
+    every ("width", "Pad all around", { { "Band 2", { "width2", "split1" } }, { "Band 2 spread", { "spread2" } }, { "Band 2 pan", { "pan2" } }, { "Border 1", { "split1" } }, { "Mono below", { "under" } } });
+    once ("Steps of the Delay", [&] {
+      open ("delay", "Three, three, two"); const auto& p = *pic(); const double was = value ("level4");
+      juce::Component* step = nullptr; for (auto* c : p.getChildren()) if (c->getTitle() == "Step 4 level") step = c;
+      if (! step || ! step->isVisible()) { want (false, "There are no steps."); return; }
+      over = step; const juce::Point<float> a ((float) step->getWidth() / 2, (float) step->getHeight() * .3f), b (a.x, (float) step->getHeight() * .8f);
+      down (a); move (a, b); up (a, b); d.tick(); want (! same (value ("level4"), was, .01) && value ("level4") > 0 && value ("level4") < .3, "A step does not follow the mouse.");
+      down (a); up (a, a); d.tick(); want (same (value ("level4"), 0), "A click does not turn a step off.");
+    }, [&] { return true; }, 3);
+    once ("Bands of the Width", [&] {
+      open ("width", "Pad all around"); const double many = value ("bands"), edge = value ("split1");
+      twice (.1f, .1f); want (value ("bands") == many + 1 && value ("split1") < edge && same (value ("split2"), edge), "A double-click does not split a band.");
+      pull ("S", 0, 0); want (d.listening() == "2", "S does not play the band alone."); picture ("bands of the Width"); pull ("S", 0, 0);
+      key ("Band 2", juce::KeyPress::deleteKey); want (value ("bands") == many, "Delete does not remove a band.");
+    }, [&] { return true; }, 3);
     over = &view.lanes;
   }
 }

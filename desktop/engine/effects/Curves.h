@@ -35,4 +35,43 @@ std::optional<Law> bandLaw (const Settings&, int n); // nothing if the band neve
 /* The level of a list of frequencies while band n is turned by `gains[n]` decibels. */
 std::function<double (const std::array<double, 7>& gains, size_t i)> bandsCurve (const Settings&, double rate, const std::vector<double>& frequencies);
 
+
+/* Phaser, flanger and chorus: how often their wave goes round in a second, and where it is. */
+double sweepHz (const Settings&, double beat);
+double sweepWave (const Settings&, double turns);
+/* Where a phaser (hertz) or a flanger (seconds) is then, and what that does to a frequency, in decibels. */
+double sweptTo (const Settings&, double turns);
+double sweptDb (const Settings&, double f, double at);
+
+/* Seconds between the repeats of a delay, left and right, or how long a step is. A sound sent to one side: what reaches that side and the other. */
+extern const std::array<double, 14> DELAY_NOTES; // quarter notes
+std::array<double, 2> delayTimes (const Settings&, double beat);
+std::array<double, 2> delaySides (const Settings&);
+
+/* The carrier of a ring modulator on each side, and the wave that sweeps it. Hertz. And what a tone turns into. */
+struct RingPace { double left, right, rate, swing; };
+RingPace ringPace (const Settings&, double beat);
+std::vector<double> ringTurns (const Settings&, double f, double carrier, bool right);
+
+/* Distortion: the filters before the bends and after them in decibels, one sample through the bends, a whole wave through them, and the gain before the first. */
+struct Crunch { Curve before, after, still; std::function<std::vector<double> (std::vector<double>)> bent; double push; };
+Crunch crunch (const Settings&, double rate);
+
+/* The Advanced Reverb: the wait and the length of a room that is cut off, how long a frequency rings (seconds), how much of that is by its six points, its
+   equalizer (decibels), and the room itself. */
+extern const std::array<double, 13> SPACE_NOTES; // quarter notes
+struct SpaceTimes { double wait, hold; };
+SpaceTimes spaceTimes (const Settings&, double beat);
+Curve spaceDecay (const Settings&);
+Curve spaceBands (const Settings&);
+Curve spaceEq (const Settings&, bool side, double rate);
+audio::SamplePtr spaceRoom (const Settings&, double beat, double rate);
+
+/* By how many degrees Phase Control turns a frequency. */
+double phaseTurn (const Settings&, double f);
+
+/* A band of Width: its lowest and highest frequency, and what it does with All in it. */
+struct WideBand { double low, high, width, spread, pan; };
+WideBand wideBand (const Settings&, int n);
+
 } // namespace daw::fx

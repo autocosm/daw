@@ -10,8 +10,9 @@ There are two versions, and they open and save the same projects.
 | --- | --- | --- |
 | **What it is** | The complete DAW, in the browser | The same DAW in C++, for macOS, Windows and Linux |
 | **Arranging, piano roll, Mixer, export** | Yes | Yes |
-| **[8 sound modules](docs/sounds/README.md), [21 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the String Model, the Sampler, the Noise Gate, the Envelope Filter and De-Bleed, and have plain knobs |
-| **[Mix](docs/mix/README.md) with the Field, a Room to place sounds in and Clash, automation lanes, patch bay, [Play](docs/README.md) with drum patterns and stunts, freeze** | Yes | Not yet |
+| **[8 sound modules](docs/sounds/README.md), [21 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the String Model, the Sampler, the Envelope Filter and De-Bleed. The effects have their pictures to drag, the sounds have plain knobs |
+| **[Mix](docs/mix/README.md) with the Field, a Room to place sounds in and Clash, automation lanes, patch bay, [Play](docs/README.md) with drum patterns and stunts** | Yes | Not yet |
+| **Freeze tracks, see what each track costs** | Yes | Yes |
 | **[Mastering view](docs/mastering.md), Ask Claude** | Yes | Not yet |
 | **Recording from a microphone or line input** | No | Planned |
 
@@ -77,7 +78,7 @@ As of December 27, 2026. The Chrome version is fully built out. The desktop app 
 | 2 | Engine: projects play and render as in Chrome | Done |
 | 3 | All instruments and effects | Done |
 | 4 | First version to work in: Tracks, block editing, piano roll, Mixer, export | Done |
-| 5 | The rest of the screens: draggable effect pictures, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Ask Claude | Next, not started |
+| 5 | The rest of the screens: draggable effect pictures, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Ask Claude | In progress |
 | 6 | Recording from inputs, and MIDI keyboards | Planned |
 | 7 | Signed installers, and a user guide for the desktop app | Planned |
 

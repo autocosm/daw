@@ -8,7 +8,7 @@ juce_add_gui_app(daw-app
   MICROPHONE_PERMISSION_ENABLED TRUE
   MICROPHONE_PERMISSION_TEXT "To record from a microphone or line input."
   HARDENED_RUNTIME_ENABLED FALSE)
-target_sources(daw-app PRIVATE Audio.cpp Controls.cpp Effects.cpp Example.cpp Exporting.cpp Keybed.cpp Main.cpp Mixer.cpp Panel.cpp PianoRoll.cpp Picture.cpp PictureBands.cpp PictureEq.cpp Pictures.cpp Ribbons.cpp Routing.cpp Settings.cpp Sheets.cpp Commands.cpp Shell.cpp Frozen.cpp Load.cpp Sound.cpp Theme.cpp Tools.cpp Tracks.cpp Trial.cpp)
+target_sources(daw-app PRIVATE Audio.cpp Controls.cpp Effects.cpp Example.cpp Exporting.cpp Keybed.cpp Main.cpp Mixer.cpp Panel.cpp PianoRoll.cpp Picture.cpp PictureBands.cpp PictureMotion.cpp PictureSpace.cpp PictureDistortion.cpp PicturePhase.cpp PictureWidth.cpp PictureEq.cpp Pictures.cpp Ribbons.cpp Routing.cpp Settings.cpp Sheets.cpp Commands.cpp Shell.cpp Frozen.cpp Load.cpp Sound.cpp Theme.cpp Tools.cpp Tracks.cpp Trial.cpp)
 juce_add_binary_data(daw_demos NAMESPACE DawDemos HEADER_NAME DawDemos.h SOURCES ../../shared/demos/demos.json ../../shared/demos/sodium.zip ../../shared/demos/lanterns.zip ../../shared/demos/tide.zip ../../shared/demos/snap.zip)
 target_link_libraries(daw-app PRIVATE daw_edit daw_demos daw_warnings)
 target_compile_definitions(daw-app PRIVATE JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:daw-app,JUCE_PRODUCT_NAME>" JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:daw-app,JUCE_VERSION>")

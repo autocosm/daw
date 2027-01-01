@@ -2,8 +2,11 @@
 
    A feedback loop can be no shorter than 128 samples, which is too slow for a phaser or a short flanger. Both are therefore built from
    the sum that the loop comes to; `sections` and Flanger::build say how. */
+#include "Curves.h"
 #include "Kinds.h"
 #include "Sweep.h"
+
+#include <complex>
 
 namespace daw::fx {
 
@@ -44,6 +47,13 @@ void Sweep::set (Tap& t) {
   if (t.sine) { put (t.sine->gain, straight ? 0 : 1); put (t.triangle->gain, straight ? 1 : 0); }
   t.first = false;
 }
+Sweep::Place Sweep::seen() const noexcept {
+  if (! eyes[0]) return {};
+  const auto &s = eyes[0]->output->pull(), &c = eyes[1]->output->pull();
+  const auto at = [&] (int i) { return std::atan2 (s.silent ? 0.f : s.side (0)[i], c.silent ? 0.f : c.side (0)[i]) / (float) TURN; };
+  const float a = at (0), b = at (QUANTUM - 1), d = b - a;
+  return { b < 0 ? b + 1 : b, (float) ((d - std::round (d)) * hand.ctx.rate / (QUANTUM - 1)) };
+}
 void Sweep::setSpeed (double hz) {
   if (hz == mark.hz) return;
   const double t = std::max (hand.now(), mark.t);
@@ -60,11 +70,13 @@ class Modulation : public ParamEffect {
 public:
   Modulation (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved),
     high (filter (Biquad::Type::highpass, 350, FLAT)), sweep (h, hz (p), output) {
+    sweep.watch();
     high.sides (2); body.sides (2); // a mono sound fills both sides
     body.connect (high).connect (gain (-1)).connect (wet);
     body.connect (wet); // with the one before, the part below the cut
   }
   bool active() const override { return on && p["mix"] > 0; }
+  void show (Glass::Now& to) noexcept override { to.values[0] = sweep.seen().turn; }
   bool widens() const override { return engaged() && (p["stereo"] > .5 || moves ({ "stereo" })); }
 
   void follow (const Clock& c) override {
@@ -330,7 +342,26 @@ private:
   }
 };
 
+/* What is left of a loop at a frequency where its moving part does x: (d + m x) / (1 - g x), evened out, with everything below Low cut as it was. */
+double looped (const Settings& p, double f, std::complex<double> x) {
+  const double mix = p["mix"], d = std::min (1., 2 - 2 * mix), m = std::min (1., 2 * mix), g = p["feedback"] * m, r = f / p["lowCut"];
+  const auto made = even (d, m, g) * (d + m * x) / (1. - g * x), high = -r * r / std::complex<double> (1 - r * r, std::numbers::sqrt2 * r); // a high-pass of 12 dB per octave
+  return 20 * std::log10 (std::abs (1. + (made - 1.) * high) + 1e-9);
+}
 } // namespace
+
+double sweepHz (const Settings& p, double beat) { return p.is ("sync", "tempo") ? 1 / (SWEEP_NOTES[(size_t) whole (p["note"])].quarters * beat) : p["rate"]; }
+double sweepWave (const Settings& p, double turns) { const double s = std::sin (turns * TURN); return p.is ("shape", "triangle") ? std::asin (s) * 2 / std::numbers::pi : s; }
+double sweptTo (const Settings& p, double turns) {
+  const double u = sweepWave (p, turns);
+  if (p.has ("stages")) return std::sqrt (p["low"] * p["high"]) * std::pow (p["high"] / p["low"], u / 2);
+  const double c1 = (p["far"] - p["near"]) / 2, c2 = c1 / 2;
+  return (p["near"] + p["far"]) / 2 - c2 + c1 * u + c2 * u * u;
+}
+double sweptDb (const Settings& p, double f, double at) {
+  if (p.has ("stages")) return looped (p, f, std::polar (1., -2 * std::atan (f / at) * p["stages"]));
+  return looped (p, f, (p.is ("polarity", "minus") ? -1. : 1.) * std::polar (1., -TURN * f * at));
+}
 std::unique_ptr<Effect> makePhaser (Hand& h, const daw::Effect& e) { return std::make_unique<Phaser> (h, e); }
 std::unique_ptr<Effect> makeFlanger (Hand& h, const daw::Effect& e) { return std::make_unique<Flanger> (h, e); }
 std::unique_ptr<Effect> makeChorus (Hand& h, const daw::Effect& e) { return std::make_unique<Chorus> (h, e); }

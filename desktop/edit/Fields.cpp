@@ -318,6 +318,11 @@ Dial dialOf (const std::string& type, const std::string& field) {
   const auto it = shape.by.find (field);
   return it == shape.by.end() ? Dial() : Dial::from (*it->second);
 }
+std::vector<Option> optionsOf (const std::string& type, const std::string& field) {
+  const auto& shape = shapeOf ("effects", type);
+  const auto it = shape.by.find (field);
+  return it == shape.by.end() ? std::vector<Option>() : fieldOf (*it->second, {}, {}).options;
+}
 Json valueOf (const std::string& type, const Json& data, const std::string& field) {
   if (type == "eq") return eqValue (data, field);
   if (field == "key") return text (data, "key");
