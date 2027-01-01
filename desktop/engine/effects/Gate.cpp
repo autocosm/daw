@@ -58,7 +58,7 @@ namespace {
 
 class Gate final : public ParamEffect {
 public:
-  Gate (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved), past (ctx, dry), trim (gain()), hear (both()) {
+  Gate (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved), past (ctx, dry), trim (gain()), hear (both()), taken (gain (-1)) {
     body.sides (2);
     input.disconnect (dry); past.set (&input, held); // what goes past it has to come as late
     // the sound, and what is taken away from it, side by side
@@ -73,7 +73,7 @@ public:
       split.connect (g, i);
       g.connect (join, 0, i);
     }
-    join.connect (trim);
+    join.connect (trim); join.connect (taken);
     // what it reacts to
     Node* last = nullptr;
     for (size_t i = 0; i < 4; i++) {
@@ -87,6 +87,11 @@ public:
     body.connect (*cuts[0]);
   }
   bool active() const override { return on && (p["range"] > .05 || std::abs (p["output"]) > .01); }
+  void show (Glass::Now& to) noexcept override {
+    ear (to, hear);
+    for (size_t i = 0; i < 2; i++) to.values[i] = (float) (std::clamp (last (*down[i]), -1.f, 0.f) * SILENT);
+  }
+  Node* solo() override { return listening == "key" ? &hear : &taken; }
   double tail() const override { return .1 + held; }
   bool widens() const override { return p.is ("link", "apart"); }
 
@@ -242,7 +247,7 @@ private:
   }
 
   Wire past;
-  Gain &trim, &hear;
+  Gain &trim, &hear, &taken; // `taken` is what is taken away, for somebody who wants to hear that
   std::array<Gain*, 2> down {};     // what goes in here is how far each side is turned down, in decibels and parts of SILENT
   std::array<Biquad*, 4> cuts {};
   std::shared_ptr<Lane> lane;

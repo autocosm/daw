@@ -176,13 +176,13 @@ void Player::process (float* left, float* right, int n) noexcept {
     const float gain = lent;
     if (blend > 0) {
       run = std::min (run, blend);
-      render (*act, l, r, run, out + at, gain);
+      render (*act, l, r, run, out + at, gain, true);
       render (*leaving.load(), spareL.data(), spareR.data(), run, out + at, gain);
       for (int i = 0; i < run; i++) { const float g = (float) (blend - i) / (float) fadeLength; l[i] += (spareL[(size_t) i] - l[i]) * g; r[i] += (spareR[(size_t) i] - r[i]) * g; }
       if ((blend -= run) <= 0) leaving = nullptr;
     } else {
       if (stops) run = std::min (run, fade);
-      render (*act, l, r, run, out + at, gain);
+      render (*act, l, r, run, out + at, gain, true);
     }
     lent = std::min (1.f, gain + (float) run / (float) fadeLength);
     tell();
@@ -210,8 +210,9 @@ void Player::process (float* left, float* right, int n) noexcept {
 }
 
 /* The graph works in whole quanta. What is left of the last ones comes first. */
-void Player::render (Act& x, float* left, float* right, int n, int64_t first, float gain) noexcept {
+void Player::render (Act& x, float* left, float* right, int n, int64_t first, float gain, bool seen) noexcept {
   auto& show = x.show;
+  show.graph.glass = seen ? &glass : nullptr;
   const auto& mix = show.graph.mix();
   for (int at = 0; at < n; ) {
     if (! x.over) {
@@ -260,7 +261,7 @@ void Player::rest (float* left, float* right, int n, int64_t first) noexcept {
   for (int at = 0; at < n; ) {
     int run = std::min (n - at, maxBlock);
     if (turnover > 0) run = std::min (run, turnover);
-    render (*now, spareL.data(), spareR.data(), run, first + at);
+    render (*now, spareL.data(), spareR.data(), run, first + at, 1, ! sounding);
     for (int i = 0; i < run; i++) top = std::max ({ top, std::abs (spareL[(size_t) i]), std::abs (spareR[(size_t) i]) });
     const float step = 1 / (float) fadeLength;
     float g = calm;

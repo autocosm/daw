@@ -97,6 +97,7 @@ Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::
     const auto& schema = Schema::effect (saved.type);
     const int mix = schema.find ("mix");
     adding.push_back (mix >= 0 && schema.all[(size_t) mix].standard.number < 1);
+    names.push_back (Glass::of (e->id));
     effects.push_back (std::move (e));
   }
   last->connect (tap);
@@ -245,7 +246,7 @@ void Rack::advance (int64_t frame) {
   if (player) player->sweep();
 }
 
-void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, Stereo* const* apart, int n) noexcept {
+void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, Stereo* const* apart, int n, Glass* glass) noexcept {
   /* A quantum of nothing but zeros is silence, however long the block around it is. */
   const auto give = [] (audio::Inlet& to, const Stereo* x, int at) {
     auto& bus = to.bus();
@@ -261,6 +262,8 @@ void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, S
     if (bus.silent) { std::fill_n (to.l.data() + at, QUANTUM, 0.f); std::fill_n (to.r.data() + at, QUANTUM, 0.f); return; }
     std::copy_n (bus.side (0), QUANTUM, to.l.data() + at); std::copy_n (bus.side (bus.count > 1 ? 1 : 0), QUANTUM, to.r.data() + at);
   };
+  fx::Effect* seen = nullptr;
+  if (glass) for (size_t i = 0; i < effects.size(); i++) if (glass->sees (names[i])) seen = effects[i].get();
   bool silent = true;
   for (size_t i = 0; i < ways.size(); i++) apart[i]->silent = true;
   for (int at = 0; at < n; at += QUANTUM) {
@@ -272,6 +275,13 @@ void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, S
     if (out.silent) { std::fill_n (sound.l.data() + at, QUANTUM, 0.f); std::fill_n (sound.r.data() + at, QUANTUM, 0.f); }
     else { silent = false; std::copy_n (out.side (0), QUANTUM, sound.l.data() + at); std::copy_n (out.side (out.count > 1 ? 1 : 0), QUANTUM, sound.r.data() + at); }
     for (size_t i = 0; i < ways.size(); i++) if (ways[i]) take (*apart[i], ways[i]->pull(), at);
+    if (seen) {
+      Glass::Now told;
+      seen->show (told);
+      const auto &a = seen->input.pull(), &b = seen->output.pull();
+      const auto side = [] (const audio::Bus& x, int i) { return x.silent ? nullptr : x.side (std::min (i, x.count - 1)); };
+      glass->add (side (a, 0), side (a, 1), side (b, 0), side (b, 1), told);
+    }
     ctx.end();
   }
   sound.silent = silent;

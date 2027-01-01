@@ -59,7 +59,8 @@ public:
   // ----- for the sound's thread
   /* Whole quanta. `sent` is what comes by way of sends, and may be missing. `heard` are the sounds for `ears`. The result is in `sound`, and `apart`
      gets what comes out at `ways`. */
-  void run (Stereo& sound, const Stereo* sent, const Stereo* const* heard, Stereo* const* apart, int n) noexcept;
+  void run (Stereo& sound, const Stereo* sent, const Stereo* const* heard, Stereo* const* apart, int n, Glass* glass = nullptr) noexcept;
+  bool has (Glass::Name effect) const { return std::ranges::find (names, effect) != names.end(); }
 
 private:
   void place (double t, std::optional<double> onClock);
@@ -83,6 +84,7 @@ private:
   audio::Zone doors;
   bool mono = false;
   std::vector<std::unique_ptr<fx::Effect>> effects;
+  std::vector<Glass::Name> names;  // of each, for a glass
   std::vector<bool> adding;        // which of them bring something of their own, such as a reverb
   bool fx = false, shut = false;   // an effects bus, and whether nothing gets in
   std::vector<Line> lines;

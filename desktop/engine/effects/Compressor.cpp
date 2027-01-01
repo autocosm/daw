@@ -1,6 +1,8 @@
 /* Compressor: turns the sound down when it, or another track, gets loud: src/compressor.js, where the five flavors are described. */
 #include "Kinds.h"
 
+#include <array>
+
 namespace daw::fx {
 namespace {
 
@@ -27,12 +29,16 @@ double bend (Tone tone, double x, double much) {
 class CompressorEffect final : public ParamEffect {
 public:
   CompressorEffect (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved),
-    cut (filter (Biquad::Type::highpass, 350, -3)), makeup (gain (1)), through (gain (0)) {
+    cut (filter (Biquad::Type::highpass, 350, -3)), makeup (gain (1)), through (gain (0)), turned { &gain(), &gain() } {
     makeup.connect (wet);
     body.connect (through).connect (wet);
     body.connect (cut);
   }
   bool active() const override { return on && p["mix"] > 0; }
+  void show (Glass::Now& to) noexcept override {
+    ear (to, cut);
+    for (size_t i = 0; i < 2; i++) if (const float g = last (*turned[i]); g > 0) to.values[0] += (float) std::min (0., decibels (g));
+  }
   double tail() const override { return .1 + 3 * p["release"]; } // the sound ends at once, but then it lets go
 
   void apply() override {
@@ -74,6 +80,7 @@ private:
     const double t = hand.now();
     const auto old = core;
     core = std::make_shared<Core>();
+    if (old) for (size_t n = 0; n < old->follows.size(); n++) old->follows[n]->output.disconnect (*turned[n]);
     core->name = p.text ("flavor"); core->flavor = flavorOf (core->name);
     const auto& [slow, average, tone] = core->flavor;
     Group blocks;
@@ -85,6 +92,7 @@ private:
         auto& vca = gain (0); // its gain is the detector's output
         auto& f = *core->follows.emplace_back (std::make_unique<Follower> (hand, average));
         f.output.connect (vca.gain);
+        f.output.connect (*turned[(size_t) n]);
         cut.connect (f.input);
         last = &last->connect (vca);
       }
@@ -112,6 +120,7 @@ private:
   }
   Biquad& cut;
   Gain &makeup, &through;
+  const std::array<Gain*, 2> turned; // by each stage, for a picture
   std::shared_ptr<Core> core;
   bool own = true;
 };

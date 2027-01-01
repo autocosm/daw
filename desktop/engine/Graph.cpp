@@ -158,6 +158,8 @@ struct Graph::Node {
   Stereo tap, before;      // to what comes out of its effects now, or came out a quantum ago
   std::vector<float> gain, level; // scratch
   Turn ll, rl, lr, rr, fader, gate;
+  Glass::Name name = 0;    // for a glass,
+  std::vector<Glass::Name> passed; // and the effects that the rack does not have, since they do nothing
   std::atomic<float> peaks[2] { 0, 0 };
 };
 
@@ -233,6 +235,8 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
       if (! rack->idle) { rack->begin (from); built.push_back (rack.get()); x.rack = std::move (rack); }
       else if (i < n && p.channels[i].fx && ! rack->works()) std::erase_if (into[i], [] (auto& w) { return w.sent; });
     } else if (i < n && p.channels[i].fx) std::erase_if (into[i], [] (auto& w) { return w.sent; }); // an effects bus gets nothing while its effects do nothing
+    x.name = Glass::of (c.id);
+    for (const auto& e : c.effects) if (! x.rack || ! x.rack->has (Glass::of (e.id))) x.passed.push_back (Glass::of (e.id));
   }
   auto& master = *nodes.back();
   master.master = true;
@@ -368,7 +372,12 @@ void Graph::render (Node& x) noexcept {
   for (int i = 0; i < count; i++) play (x, stretches[i]);
   for (const auto& f : x.feeds) (f.sent && x.rack ? x.aux : x.in).add (*f.sound, size);
   if (x.lent) x.in.add (*x.lent, size);
-  if (x.rack) x.rack->run (x.in, &x.aux, x.heard.data(), x.apart.data(), size); else x.late.run (x.in, size);
+  if (x.rack) x.rack->run (x.in, &x.aux, x.heard.data(), x.apart.data(), size, glass); else x.late.run (x.in, size);
+  if (glass) {
+    const float *const l = x.in.silent ? nullptr : x.in.l.data(), *const r = x.in.silent ? nullptr : x.in.r.data();
+    for (const auto e : x.passed) if (glass->sees (e)) for (int at = 0; at < size; at += Glass::STEP) glass->add (l ? l + at : l, r ? r + at : r, l ? l + at : l, r ? r + at : r, {});
+    if (x.name && glass->seesBeside (x.name)) glass->addBeside (l, r, size);
+  }
   if (x.heeded) { x.tap.silent = true; x.tap.add (x.in, size); }
 
   /* Multiplies one or both sides by a gain that may move, through the song or by hand. With `add` it comes on top of what is there. */

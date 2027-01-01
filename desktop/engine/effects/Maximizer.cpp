@@ -16,23 +16,30 @@ class LimiterNode final : public Node {
 public:
   explicit LimiterNode (Context& c) : Node (c, 1, 1, 6), core (c.rate) { sides (6); discrete = true; out[0].count = 2; }
   void clear() override { Node::clear(); core.clear(); }
+  /* The most that was taken off in the last quantum, and the highest peak that came in, both from 0. Only known once somebody has asked. */
+  std::array<float, 2> now() noexcept { asked = ctx.frame(); return { top[0], top[1] }; }
 protected:
   void process() override {
     const auto& from = *in[0].bus;
     auto& to = out[0];
     if (! from.silent) core.set ({ from.side (2)[0] != 0 ? from.side (2)[0] : .09, from.side (3)[0], from.side (4)[0], from.side (5)[0] });
-    core.run (from.side (0), from.side (1), to.side (0), to.side (1), nullptr, nullptr, QUANTUM);
+    const bool tell = ctx.frame() - asked < 2 * QUANTUM;
+    std::array<float, QUANTUM> taken, peak;
+    core.run (from.side (0), from.side (1), to.side (0), to.side (1), tell ? taken.data() : nullptr, tell ? peak.data() : nullptr, QUANTUM);
+    if (tell) top = { *std::ranges::max_element (taken), *std::ranges::max_element (peak) }; else top = {};
     to.silent = false;
   }
   void reshape (int) override {}
   bool asleep() const override { return false; }
 private:
   Limiter core;
+  int64_t asked = -4 * QUANTUM;
+  std::array<float, 2> top {};
 };
 
 class Maximizer final : public ParamEffect {
 public:
-  Maximizer (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved), past (ctx, dry), drive (gain()), level (gain()) {
+  Maximizer (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved), past (ctx, dry), drive (gain()), level (gain()), node (ctx.make<LimiterNode>()) {
     body.sides (2);
     input.disconnect (dry); past.set (&input, held); // what goes past it has to come as late
     auto& split = ctx.make<Splitter>();
@@ -47,12 +54,13 @@ public:
       s.connect (join, 0, i + 2);
       set[(size_t) i] = &s.offset;
     }
-    join.connect (ctx.make<LimiterNode>()).connect (level).connect (wet);
+    join.connect (node).connect (level).connect (wet);
   }
   double tail() const override { return .2 + held * 2; }
+  void show (Glass::Now& to) noexcept override { const auto now = node.now(); to.values[0] = now[0]; to.values[1] = now[1]; }
   void apply() override {
     aim (drive.gain, loud (p["gain"] - p["ceiling"]));
-    aim (level.gain, loud (p["ceiling"]));
+    aim (level.gain, loud (p["ceiling"] - (listening == "same" ? p["gain"] : 0))); // turned back down, to hear what the limiting does
     aim (*set[0], p["release"]); aim (*set[1], p["ahead"]); aim (*set[2], p["link"]);
     hand.put (*set[3], p.is ("kind", "clean") ? 0 : p.is ("kind", "balanced") ? 1 : 2);
   }
@@ -60,6 +68,7 @@ public:
 private:
   Wire past;
   Gain &drive, &level;
+  LimiterNode& node;
   std::array<Param*, 4> set {};
 };
 

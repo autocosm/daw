@@ -137,6 +137,7 @@ int64_t Effect::latency (double rate) const {
   return 0;
 }
 bool Effect::idle() const {
+  if (! text (data, "listen").empty()) return false; // somebody hears a part of it
   if (! on) return true;
   if (type != "eq" || std::abs (number (data, "gain")) > .01) return false;
   for (const auto& b : at (data, "bands")) {

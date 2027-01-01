@@ -95,6 +95,7 @@ struct Law {
 class Multiband final : public ParamEffect {
 public:
   Multiband (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved), past (ctx, dry), trim (gain()) {
+    for (int n = 0; n < COUNT; n++) { auto& s = seen[(size_t) n]; s.level = &gain(); s.turned = &gain(); s.sense = &both(); }
     body.sides (2);
     input.disconnect (dry); past.set (&input, held); // what goes past it has to come as late
     trim.connect (wet);
@@ -105,6 +106,31 @@ public:
     if (std::abs (p["output"]) > .01) return true;
     for (int n = 1; n <= COUNT; n++) if (works (n)) return true;
     return false;
+  }
+  void show (Glass::Now& to) noexcept override {
+    for (size_t n = 0; n < COUNT; n++) {
+      to.values[2 * n] = (float) (last (*seen[n].turned) * SPAN);
+      const auto& b = seen[n].level->pull();
+      to.values[2 * n + 1] = b.silent ? 0 : *std::max_element (b.side (0), b.side (0) + QUANTUM);
+    }
+  }
+  /* One band of what comes out, or with "3 key" what the third one reacts to. */
+  Node* solo() override {
+    const int n = heardBand();
+    if (n < 1) return nullptr;
+    if (listening.ends_with ("key")) return seen[(size_t) n - 1].sense;
+    if (! alone.out) {
+      Node* last = &trim;
+      for (size_t i = 0; i < 4; i++) { auto& f = filter (i < 2 ? T::highpass : T::lowpass, 350, decibels (i % 2 == 0 ? .5412 : 1.3066)); if (! i) f.sides (2); last = &last->connect (f); alone.cuts[i] = &f; }
+      auto& from = split (*last);
+      alone.out = &ctx.make<Merger>();
+      for (int i = 0; i < 4; i++) { auto& g = gain (i == 0 || i == 3); from.connect (g, i >> 1); g.connect (*alone.out, 0, i & 1); alone.cells[(size_t) i] = &g; }
+    }
+    const auto [low, high] = ends (n);
+    for (size_t i = 0; i < 4; i++) aim (alone.cuts[i]->frequency, i < 2 ? low <= LOW ? 0 : low : high >= HIGH ? ctx.rate / 2 : std::min (high, ctx.rate * .49), .01);
+    const Four cells = is ("place", n, "mid") ? Four { .5, .5, .5, .5 } : is ("place", n, "side") ? Four { .5, -.5, -.5, .5 } : Four { 1, 0, 0, 1 };
+    for (size_t i = 0; i < 4; i++) aim (alone.cells[i]->gain, cells[i], .01);
+    return alone.out;
   }
   double tail() const override {
     double most = 0;
@@ -125,6 +151,7 @@ public:
   }
 
 private:
+  int heardBand() const { return listening.empty() || listening[0] < '1' || listening[0] > '0' + COUNT ? 0 : listening[0] - '0'; }
   static std::string named (const char* k, int n) { return k + std::to_string (n); }
   double of (const char* k, int n) const { return p[named (k, n)]; }
   bool is (const char* k, int n, const char* choice) const { return p.is (named (k, n), choice); }
@@ -151,7 +178,7 @@ private:
     return layOut (ends (n), std::clamp (of ("gain", n) + (law (n) ? .6 * of ("range", n) * p["amount"] : 0), -36., 36.), ctx.rate);
   }
   /* Whether a band has to be there: it does something, or automation may make it. */
-  bool runs (int n) const { return there (n) && (works (n) || moves ({ named ("on", n), named ("range", n), named ("ratio", n), named ("gain", n), "amount" })); }
+  bool runs (int n) const { return there (n) && (works (n) || heardBand() == n || moves ({ named ("on", n), named ("range", n), named ("ratio", n), named ("gain", n), "amount" })); }
   /* What the blocks depend on. */
   using Shape = std::vector<std::array<int, 6>>;
   Shape shape() const {
@@ -172,6 +199,7 @@ private:
     std::vector<Fixed> filters;
     std::vector<std::pair<Biquad*, size_t>> cuts; // with the end of the range that each stands at
     std::unique_ptr<LongFilter> fir;
+    Gain* sense;
     Constant* base;                               // the band's own gain
     std::optional<Law> law;
     std::vector<int64_t> rule;
@@ -234,6 +262,7 @@ private:
     core = std::make_shared<Core>();
     auto& now = *core;
     now.shape = shape(); now.made = now.at = t;
+    if (old) look (*old, false);
     Group blocks;
     {
       const Gather gather (ctx, blocks);
@@ -259,6 +288,7 @@ private:
         }
         auto& sense = both();
         hear->connect (sense);
+        b.sense = &sense;
         b.base = &ctx.make<Constant> (0); b.base->offset.aimed = 0; b.base->start (t);
         auto* ears = apart ? &split (sense) : nullptr;
         for (int i = 0; i < (apart ? 2 : 1); i++) {
@@ -300,6 +330,7 @@ private:
       turn (true);
       body.connect (*now.start);
     }
+    look (now, true);
     now.blocks = std::move (blocks);
     if (! old) return;
     const bool early = old->before && t < old->at;
@@ -323,6 +354,16 @@ private:
     now.later = hand.after (at - t + .08, [this, sounding, here = std::weak_ptr (core)] { drop (sounding); if (const auto c = here.lock()) c->before = nullptr; });
   }
 
+  /* Joins the blocks that `show` and `solo` ask to what there is now, or parts them. */
+  void look (Core& c, bool joined) {
+    for (auto& b : c.bands) {
+      const auto& s = seen[(size_t) b.n - 1];
+      const auto to = [&] (Node& from, Node& there) { if (joined) from.connect (there); else from.disconnect (there); };
+      to (*b.sense, *s.sense);
+      for (const auto& l : b.lanes) { to (*l.much, *s.turned); to (l.follower->level, *s.level); }
+      if (joined) s.turned->gain.set (b.lanes.size() > 1 ? .5 : 1);
+    }
+  }
   /* Hands the settings to the bands there are. */
   void turn (bool first = false) {
     const double rate = ctx.rate, top = rate * .49, ahead = std::min (p["ahead"], held);
@@ -388,6 +429,9 @@ private:
 
   Wire past;
   Gain& trim;
+  struct Seen { Gain *level, *turned, *sense; };
+  std::array<Seen, COUNT> seen {};  // of each band, for a picture
+  struct { std::array<Biquad*, 4> cuts {}; std::array<Gain*, 4> cells {}; Merger* out = nullptr; } alone; // one band of what comes out, for `solo`
   CorePtr core;
 };
 

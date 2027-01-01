@@ -88,8 +88,31 @@ namespace {
 class Eq final : public Effect {
 public:
   Eq (Hand& h, const daw::Effect& saved) : Effect (h, saved), trim (gain()) {
+    for (auto& g : ducked) g = &gain();
     if (latency() > 0) { auto& late = wide (1); late.time.set (latency()); input.disconnect (dry); input.connect (late).connect (dry); } // what goes past it has to come as late
     trim.connect (wet);
+  }
+  void show (Glass::Now& to) noexcept override { for (size_t i = 0; i < ducked.size(); i++) to.values[i] = last (*ducked[i]); }
+  /* Only what is around one band. One part of the sound is played in the middle. */
+  Node* solo() override {
+    const int i = std::atoi (listening.c_str());
+    if (i < 0 || i >= BANDS) return nullptr;
+    if (! alone.out) {
+      alone.around = &ctx.make<Biquad> (Biquad::Type::bandpass);
+      auto& both_ = both();
+      auto& split = ctx.make<Splitter>();
+      auto& join = ctx.make<Merger>();
+      body.connect (both_).connect (split);
+      for (int k = 0; k < 4; k++) { auto& g = gain (k == 0 || k == 3); split.connect (g, k & 1); g.connect (join, 0, k >> 1); alone.cells[(size_t) k] = &g; }
+      join.connect (*alone.around);
+      alone.out = alone.around;
+      if (latency() > 0) { auto& late = wide (1); late.time.set (latency()); alone.around->connect (late); alone.out = &late; }
+    }
+    const auto& b = bands[(size_t) i];
+    const std::array<double, 2> part = b.place == Place::left ? std::array { 1., 0. } : b.place == Place::right ? std::array { 0., 1. } : b.place == Place::side ? std::array { .5, -.5 } : std::array { .5, .5 };
+    for (size_t k = 0; k < 4; k++) aim (alone.cells[k]->gain, b.place == Place::both ? k == 0 || k == 3 : part[k & 1], .01);
+    aim (alone.around->frequency, b.freq, .01); aim (alone.around->q, b.cuts() ? 1 : std::max (b.q, .7), .01);
+    return alone.out;
   }
   bool active() const override {
     return on && (std::abs (level) > .01 || std::ranges::any_of (bands, [&] (auto& b) { return b.on && (b.cuts() || b.type == Type::notch || std::abs (b.gain) > .01 || ducks (b)); }));
@@ -213,6 +236,7 @@ private:
   void build() {
     const double t = hand.now();
     const auto old = chain;
+    if (old) for (const auto& d : old->ducks) d.db->disconnect (*ducked[d.i]);
     chain = std::make_shared<Line>();
     auto& now = *chain;
     now.shape = shape(); now.made = now.at = t;
@@ -274,6 +298,7 @@ private:
         Duck d { i, &hear, std::make_unique<Follower> (hand), &db };
         keys.at (b.key)->connect (hear).connect (d.follow->input);
         d.follow->output.connect (db).connect (n.gain);
+        db.connect (*ducked[i]);
         chain->ducks.push_back (std::move (d));
       }
     }
@@ -309,6 +334,8 @@ private:
   }
 
   Gain& trim;
+  std::array<Gain*, BANDS> ducked {}; // how far each band is turned down, in decibels, for a picture
+  struct { Biquad* around = nullptr; std::array<Gain*, 4> cells {}; Node* out = nullptr; } alone; // for `solo`
   Bands bands = flatBands();
   double level = 0;   // of the output, in decibels
   std::string linear; // or how exact it is with linear phase: low, medium or high
