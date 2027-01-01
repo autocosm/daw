@@ -448,8 +448,8 @@ void Sound::sync() {
   const bool file = plays && t->type == "drums" && part >= 0 && text ((*listOf ("drums", *s))[(size_t) part], "kind") == "file";
   const bool finds = plays && (t->type == "midi" || (t->type == "drums" && single() && ! file));
   left.setVisible (list); search.setVisible (finds); name.setVisible (named); keep.setVisible (named);
-  title = t->isFrozen() ? juce::String() : ! plays ? str (t->name) : t->type == "audio" ? [&] { const auto* i = host.desk().pool.get (text (*s, "fileId")); return i ? str (i->name) : juce::String ("No file loaded"); }() : single() ? str (shows->name) : str (presetName (t->type, *s));
-  if (title.isEmpty() && ! t->isFrozen()) title = "Your own sound";
+  title = t->isFrozen() ? juce::String() : ! plays ? str (t->name) : t->type == "audio" ? [&] { const auto* i = host.desk().pool.get (text (*s, "fileId")); return i ? str (i->name) : juce::String ("No file loaded"); }() : single() ? str (shows->name) : t->type == "drums" ? str (text (*s, "preset")) : str (presetName (t->type, *s));
+  if (title.isEmpty() && ! t->isFrozen()) title = t->type == "drums" ? "Your own kit" : "Your own sound";
   about = t->bus ? t->fx ? "Tracks send some of their sound here and go on playing where they play. Its effects work on what they send." : "Adds up what plays into it. Its effects, pan and volume then work on all of it together." : t->isFrozen() ? "" : single() ? "A drum of " + str (t->name) + "." : aboutOf (t->type);
   if (plays) {
     auto all = shelf.of (t->type);

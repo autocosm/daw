@@ -380,6 +380,7 @@ namespace {
     once ("Twice as long", [&] { beat.go (id, clips()[2].id); stage.sync(); button (stage, "Double"); }, [&] { return same (clips()[2].length, 4 * bar) && at (clips()[2], 0, 32).size() == 1; });
     once ("Clearing a pattern", [&] { beat.go (id, clips()[2].id); stage.sync(); button (stage, "Clear"); }, [&] { return clips()[2].notes->empty() && ! clips()[0].notes->empty(); });
     once ("A new pattern", [&] { button (stage, "New pattern"); }, [&] { return clips().size() == 4 && same (clips()[3].start, 6 * bar) && beat.block()->id == clips()[3].id; });
+    beat.grid = 2; // so that four bars fit into any window
     once ("A step between blocks", [&] {
       d.change ([&] (Song& s) { s.edit (id)->clips.back().start += 2 * bar; }); // which leaves two bars free
       beat.go (id, clips()[1].id); stage.sync();
@@ -389,6 +390,7 @@ namespace {
       want (some, "No free bars are on show."); picture ("between blocks");
       if (some) hit (3, (int) free + 4);
     }, [&] { const auto all = clips(); return all.size() == 4 && same (all[2].start, 4 * bar) && at (all[2], 3, 4).size() == 1 && beat.block()->id == all[2].id; }, 2);
+    beat.grid = 4;
     if (wrong.isNotEmpty()) return;
     beat.go (id, clips()[0].id); stage.sync();
 
@@ -430,11 +432,11 @@ namespace {
     d.show (strip (0)); d.tick(); picture ("one in the panel");
     beat.menu (strip (0), {}, stage); picture ("the menu of one"); juce::PopupMenu::dismissAllActiveMenus();
     once ("An effect on one drum", [&] { d.change ([&] (Song& s) { addEffect (s, strip (1), "compressor"); }); shell.routing().open (strip (1)); d.tick(); picture ("an effect on one"); }, [&] { return d.at (strip (1))->effects.size() == 1; });
-    panel.show (View::notes); d.show (strip (2)); d.pick ({ clips()[0].id }); d.tick(); picture ("one in the piano roll");
+    d.pick ({ clips()[0].id }); d.show (strip (2)); panel.show (View::notes); d.tick(); picture ("one in the piano roll");
     once ("A bus for one drum", [&] { shell.main (Main::arrange); panel.showMixer (true); beat.newBus (strip (1)); d.tick(); console.reveal (strip (0)); console.follow(); picture ("in the Mixer"); }, [&] { return d.song().buses.size() == song.buses.size() + 1 && d.at (strip (1))->to == d.song().buses.front()->id; });
     if (wrong.isNotEmpty()) return;
     console.follow(); auto* f = console.find (strip (1), "Volume"); want (f != nullptr, "The Mixer has no strip for a drum."); if (f) { over = f; const juce::Point<float> p (14, (float) f->getHeight() / 2), q = p - juce::Point<float> (0, 30); down (p); move (p, q); up (p, q); d.tick(); want (d.at (strip (1))->strip.volume > 0, "The fader of a drum does not follow the mouse."); d.turn ([&] (Song& s) { turnStrip (s, strip (1), [] (daw::Strip& x) { x.volume = 0; }); }); }
-    view.zoomRows (48, 0); view.reveal (id); d.tick(); picture ("in Arrange");
+    view.zoomRows (48, 0); d.tick(); view.scrollTo (0, view.yOf ((int) d.song().tracks.size() - 1)); d.tick(); picture ("in Arrange");
     shell.routing().fold (id); d.tick(); picture ("folded"); want (! unfolded (track()), "The drums do not fold.");
 
     shell.main (Main::arrange);
