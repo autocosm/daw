@@ -41,7 +41,7 @@ namespace {
 Saved saveFolder (const Song& song, const std::vector<Entry>& entries, const juce::File& folder, const std::function<void (const std::string&)>& told) {
   const auto to = folder.getChildFile (SOUNDS);
   const auto cannot = [&] { return std::runtime_error ("Nothing can be saved in " + folder.getParentDirectory().getFullPathName().toStdString() + ". Choose another folder, or see whether the disk is full."); };
-  if (! to.createDirectory()) throw cannot();
+  if (! haveFolder (to)) throw cannot();
   Saved out;
   std::set<juce::String> used; // names that are taken, in small letters since most disks take those for the same
   for (const auto& f : juce::RangedDirectoryIterator (to, false)) used.insert (decomposed (f.getFile().getFileName()).toLowerCase());
@@ -97,13 +97,13 @@ Opened openProject (const juce::File& file, const juce::File& room) {
 // ---------- what is not saved yet
 void Rescue::write (const Song& s, const std::vector<Entry>& entries) const {
   const auto to = room (s.id);
-  to.createDirectory();
+  haveFolder (to);
   Json files = Json::array();
   for (const auto& e : entries) { auto x = entryOf (e); if (e.file != juce::File()) x["path"] = e.file.getFullPathName().toStdString(); files.push_back (std::move (x)); }
   replace (to.getChildFile (INDEX), indexOf (s, std::move (files)));
 }
 void Rescue::note (const State& s) const {
-  place.createDirectory();
+  haveFolder (place);
   replace (place.getChildFile (STATE), { { "id", s.id }, { "folder", s.folder.getFullPathName().toStdString() }, { "unsaved", s.unsaved }, { "opening", s.opening } });
 }
 Rescue::State Rescue::state() const {

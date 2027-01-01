@@ -74,7 +74,7 @@ Export::Export (const Song& s, const Pool& pool, ExportPlan p, const juce::File&
 }
 
 Export::Done Export::run (const Progress& progress) const {
-  if (! folder.createDirectory()) throw std::runtime_error ("Nothing can be written to " + folder.getFullPathName().toStdString() + ".");
+  if (! haveFolder (folder)) throw std::runtime_error ("Nothing can be written to " + folder.getFullPathName().toStdString() + ".");
   if (! progress (0, "Reading the sounds\u2026")) throw std::runtime_error ("Stopped.");
   SoundMap sounds;
   for (const auto& [id, open] : openers) {
@@ -130,7 +130,7 @@ Export::Done Export::buses (const SoundMap& sounds, const Progress& progress) co
   for (const auto& p : list) o.parts.push_back (p.first);
   o.progress = [&] (double x) { return progress (x, "Mixing each bus\u2026"); };
   const auto into = unused (folder, wide (name) + " buses", {});
-  if (! into.createDirectory()) throw std::runtime_error ("Nothing can be written to " + folder.getFullPathName().toStdString() + ".");
+  if (! haveFolder (into)) throw std::runtime_error ("Nothing can be written to " + folder.getFullPathName().toStdString() + ".");
   /* The folder is ours, so it goes again when nothing comes of it. */
   struct Tidy { juce::File at; bool kept = false; ~Tidy() { if (! kept) at.deleteRecursively(); } } tidy { into };
   std::vector<std::unique_ptr<Draft>> drafts;
