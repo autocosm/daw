@@ -137,24 +137,30 @@ namespace {
       real.late = .02;
       x.desk.show (t); touch.sync();
       std::vector<float> l (512), r (512);
-      for (int round = 0; ; round++) { // a busy computer may hold the test up for longer than what it measures. Then it is played again
-        x.desk.seek (8); x.settle();
-        real.start (t);
-        const auto begun = juce::Time::getMillisecondCounterHiRes();
-        double played = 0, held = 0;
-        for (int i = 0; i < 90; i++) {
-          const auto due = begun + i * 512 / 44.1;
-          while (juce::Time::getMillisecondCounterHiRes() < due) juce::Thread::sleep (1);
-          x.player.process (l.data(), r.data(), 512); x.desk.tick(); touch.tick();
-          if (i == 50) { touch.press ("a", 60, 100); played = x.player.position(); } if (i == 70) touch.release ("a");
-          held = std::max (held, juce::Time::getMillisecondCounterHiRes() - due);
-        }
-        x.desk.stop();
-        if (held > 6 && round < 20) { x.desk.undo(); continue; }
-        const auto k2 = clips().back();
-        expectWithinAbsoluteError (k2.start + (*k2.notes)[0].t, played - .0116 - .02, .012); expectWithinAbsoluteError ((*k2.notes)[0].d, 20 * 512 / 44100., .012);
-        break;
+      x.desk.seek (8); x.settle();
+      real.start (t);
+      /* A busy computer may hold the test up at any moment, so it looks at the clock around everything that counts: a key is heard as long after the
+         beginning of the block as it was pressed after the player began to make it. `tick` takes the
+         key before the next block, whose beginning may be late. */
+      struct Span { double least = 0, most = 0; } down, up;
+      const auto now = [] { return juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks()); };
+      const auto begun = now();
+      for (int i = 0; i < 90; i++) {
+        while (now() < begun + i * 512 / 44100.) juce::Thread::sleep (1);
+        const double at = x.player.position(), before = now();
+        x.player.process (l.data(), r.data(), 512);
+        const double after = now();
+        x.desk.tick(); touch.tick();
+        const auto key = [&] (const std::function<void()>& f) { const double pressed = now(); f(); const double done = now(); touch.tick(); return Span { at + pressed - after - .02, at + done - before - .02 }; };
+        if (i == 50) down = key ([&] { touch.press ("a", 60, 100); });
+        if (i == 70) up = key ([&] { touch.release ("a"); });
       }
+      x.desk.stop();
+      const auto k2 = clips().back();
+      const double first = k2.start + (*k2.notes)[0].t, last = first + (*k2.notes)[0].d;
+      expect (first > down.least - .001 && first < down.most + .001, juce::String (first, 4) + " is not from " + juce::String (down.least, 4) + " to " + juce::String (down.most, 4));
+      expect (last > up.least - .001 && last < up.most + .001, juce::String (last, 4) + " is not from " + juce::String (up.least, 4) + " to " + juce::String (up.most, 4));
+      expect (first > 8.3 && last > first);
 
       beginTest ("Dragging the playhead holds the song, and it goes on from there");
       const auto pass = [&] (int n) { for (int i = 0; i < n; i++) { x.player.process (l.data(), r.data(), 512); x.desk.tick(); juce::Thread::sleep (2); } };
