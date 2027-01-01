@@ -16,6 +16,45 @@ void setBend (Clip& k, bool in, double v) { if ((in ? k.fadeIn : k.fadeOut) > 0)
 void setGain (Clip& k, double dB) { k.gain = whole (std::clamp (dB, QUIETEST, LOUDEST) * 100) / 100; }
 void fit (Clip& k) { if (k.fadeIn > 0) setFade (k, true, k.fadeIn); if (k.fadeOut > 0) setFade (k, false, k.fadeOut); }
 
+// ---------- the gain line
+namespace { constexpr double NEAR = .003; } // seconds: a point this close to an edge is on it
+double dbAt (const Clip& k, double t) { return slopeAt (k.curve, k.gain, k.offset + t); }
+Block shapeOf (const Clip& k) { Block b; b.offset = k.offset; b.length = k.length; b.gain = k.gain; b.curve = k.curve; b.fadeIn = k.fadeIn; b.fadeOut = k.fadeOut; b.bendIn = k.bendIn; b.bendOut = k.bendOut; return b; }
+Slope points (const Clip& k) { auto out = k.curve; for (auto& p : out) p.second += k.gain; return out; }
+std::vector<Corner> corners (const Clip& k) {
+  const double a = k.offset, b = k.offset + k.length;
+  std::vector<Corner> out { { a, dbAt (k, 0), Corner::Edge::left } };
+  for (const auto& [t, v] : points (k)) if (t > a + NEAR && t < b - NEAR) out.push_back ({ t, v });
+  out.push_back ({ b, dbAt (k, k.length), Corner::Edge::right });
+  return out;
+}
+void setLine (Clip& k, Slope all) {
+  for (auto& p : all) p.second = std::clamp (p.second, QUIETEST, LOUDEST);
+  std::ranges::stable_sort (all, {}, &std::pair<double, double>::first);
+  const double first = all.empty() ? k.gain : all[0].second;
+  setGain (k, first);
+  if (all.size() <= 2 && std::ranges::none_of (all, [&] (const auto& p) { return std::abs (p.second - first) > .005; })) all.clear();
+  for (auto& p : all) p.second = whole ((p.second - k.gain) * 100) / 100;
+  k.curve = std::move (all);
+}
+std::pair<Slope, size_t> withPoint (const Clip& k, double at) {
+  auto list = points (k);
+  const auto near = [] (double t) { return [t] (const auto& p) { return std::abs (p.first - t) <= NEAR; }; };
+  const auto put = [&] (double t) { if (std::ranges::none_of (list, near (t))) list.emplace_back (t, dbAt (k, t - k.offset)); };
+  if (list.empty()) { put (k.offset); put (k.offset + k.length); }
+  put (at);
+  std::ranges::stable_sort (list, {}, &std::pair<double, double>::first);
+  const auto i = (size_t) (std::ranges::find_if (list, near (at)) - list.begin());
+  return { std::move (list), i };
+}
+std::string sayDb (double v) { v = whole (v * 10) / 10; if (v == 0) return "0"; char text[32]; std::snprintf (text, sizeof text, "%.1f", std::abs (v)); return (v > 0 ? "+" : "\u2212") + std::string (text); }
+std::string sayGain (const Clip& k) {
+  const auto all = corners (k);
+  const auto [lo, hi] = std::ranges::minmax (all, {}, &Corner::dB);
+  const auto a = sayDb (lo.dB), b = sayDb (hi.dB);
+  return a == b ? a : a + " to " + b;
+}
+
 std::vector<Crossing> crossed (const Track& t) {
   std::vector<Crossing> out;
   for (const auto& a : t.clips) for (const auto& b : t.clips) {
@@ -181,9 +220,8 @@ std::string apart (const Song& s, const Ids& ids, const std::function<bool (cons
 namespace {
   /* Whether `b` goes on exactly where `a` ends. */
   bool goesOn (const Clip& a, const Clip& b) {
-    return a.sound && b.sound && a.fileId == b.fileId && std::abs (a.end() - b.start) < SAME && std::abs (a.offset + a.length - b.offset) < SAME && ! a.mute && ! b.mute && a.fadeOut == 0 && b.fadeIn == 0 && a.gain == b.gain;
+    return a.sound && b.sound && a.fileId == b.fileId && std::abs (a.end() - b.start) < SAME && std::abs (a.offset + a.length - b.offset) < SAME && ! a.mute && ! b.mute && a.fadeOut == 0 && b.fadeIn == 0 && a.gain == b.gain && a.curve == b.curve;
   }
-  double rise (double x, double bend) { return x <= 0 ? 0 : x >= 1 ? 1 : bend != 0 ? std::pow (x, std::exp2 (-2 * bend)) : x; }
 }
 
 Joined fuse (std::vector<Clip> all) {
@@ -264,12 +302,11 @@ void mix (const std::vector<Clip>& heard, double start, double length, double ra
       float* const into[2] { part[0].data(), part[1].data() };
       x.sound->read (into, x.from + a - x.at, (int) (b - a));
       const auto& k = *x.k;
-      const double gain = k.gain != 0 ? std::pow (10., k.gain / 20) : 1;
+      const auto shape = shapeOf (k);
+      const bool plain = shape.plain();
       for (int64_t i = a; i < b; i++) {
-        const double t = (double) (i - x.at) / rate, left = k.length - t;
-        double g = gain;
-        if (t < k.fadeIn) g *= rise (t / k.fadeIn, k.bendIn);
-        if (left < k.fadeOut) g *= rise (left / k.fadeOut, k.bendOut);
+        const double t = (double) (i - x.at) / rate;
+        double g = plain ? 1 : shape.level (t);
         if (t < x.in) g *= t / x.in;
         if (x.seconds - t < x.out) g *= std::max (0., (x.seconds - t) / x.out);
         for (int c = 0; c < sides; c++) sum[c][(size_t) (i - at)] += (float) (g * part[x.sound->sides > 1 ? c : 0][(size_t) (i - a)]);
@@ -286,15 +323,18 @@ std::pair<double, double> slack (const Clip& k, const Length& length) {
   if (k.sound) most = std::max (most, (length ? length (k.fileId) : 0) - k.length); else for (const auto& n : *k.notes) most = std::max (most, n.t);
   return { 0, most };
 }
-double peak (const Clip& k, const Peaks* p) {
+double peak (const Clip& k, const Peaks* p, bool shaped) {
   if (! p) return 0;
   const double per = p->rate / Peaks::STEP;
   const auto a = (size_t) std::max (0., std::floor (k.offset * per)), b = (size_t) std::max (0., std::ceil ((k.offset + k.length) * per));
   float top = 0;
-  for (int c = 0; c < p->sides; c++) for (size_t i = a; i < std::min (b, p->side[c].size()); i++) top = std::max ({ top, p->side[c][i].hi, -p->side[c][i].lo });
+  for (int c = 0; c < p->sides; c++) for (size_t i = a; i < std::min (b, p->side[c].size()); i++) top = std::max (top, std::max (p->side[c][i].hi, -p->side[c][i].lo) * (shaped ? (float) std::pow (10., dbAt (k, (double) i / per - k.offset) / 20) : 1));
   return top;
 }
-bool normalize (Clip& k, const Peaks* p) { const double top = peak (k, p); if (top < 1e-4) return false; setGain (k, -20 * std::log10 (top)); return true; }
-void reverse (Clip& k, const std::string& fileId, double length) { k.offset = std::max (0., length - k.offset - k.length); k.fileId = fileId; }
+bool normalize (Clip& k, const Peaks* p) { if (peak (k, p) < 1e-4) return false; setGain (k, k.gain - 20 * std::log10 (peak (k, p, true))); return true; }
+void reverse (Clip& k, const std::string& fileId, double length) {
+  if (! k.curve.empty()) { auto line = points (k); for (auto& x : line) x.first = length - x.first; setLine (k, std::move (line)); }
+  k.offset = std::max (0., length - k.offset - k.length); k.fileId = fileId;
+}
 
 } // namespace daw::edit::blocks

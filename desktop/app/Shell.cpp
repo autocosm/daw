@@ -383,6 +383,7 @@ bool Shell::keyPressed (const juce::KeyPress& k) {
     if (side || up_) { notes.arrow (side, up_, shift); notes.sync(); return true; }
   }
   if (const int by = k.isKeyCode (juce::KeyPress::rightKey) ? 1 : k.isKeyCode (juce::KeyPress::leftKey) ? -1 : 0) { if (d.blocks().empty()) return false; rows->tools.nudge (by, shift); return true; }
+  if (const int up_ = k.isKeyCode (juce::KeyPress::upKey) ? 1 : k.isKeyCode (juce::KeyPress::downKey) ? -1 : 0; up_ && m.isAltDown() && ! d.blocks().empty()) { rows->tools.bench.louder (up_ * (shift ? .1 : 1)); return true; }
   if (! m.isAnyModifierKeyDown()) {
     if (rows->tools.letter (k.getKeyCode())) return true;
     if (c == 'r') { record(); return true; }

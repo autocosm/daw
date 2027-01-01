@@ -26,17 +26,27 @@ struct Lane {
 /* The same for a setting of an effect or an instrument, as it is in the file, since what it can be is for those to say. */
 struct Motion { std::string id; Json points; };
 
+/* The gain line of a block: times in its file, so that it stays with the sound, and decibels on top of the gain of the block. Between two points
+   it is straight as it is drawn, on a scale with more room for small changes. */
+using Slope = std::vector<std::pair<double, double>>;
+Slope slopeOf (const Json&); // from a file, without anything impossible
+inline double slopePlace (double dB) { return std::asinh (dB / 6); }
+inline double slopeFrom (double place) { return 6 * std::sinh (place); }
+/* Decibels at a time in the file, with the gain of the block. */
+double slopeAt (const Slope&, double gain, double t);
+
 /* A stretch of a sound on the timeline, see src/blocks.js. Times in seconds, `gain` in decibels. */
 struct Block {
   std::string id, name, fileId;
   double start = 0, offset = 0, length = 0;
   double gain = 0, fadeIn = 0, fadeOut = 0, bendIn = 0, bendOut = 0;
+  Slope curve;
   bool mute = false;
   bool frozen = false; // a recording of the track's notes, so the level of its instrument is in it already
   std::string pad;     // of a single drum, when it goes its own way
 
   double end() const { return start + length; }
-  bool plain() const { return gain == 0 && fadeIn == 0 && fadeOut == 0; }
+  bool plain() const { return gain == 0 && curve.empty() && fadeIn == 0 && fadeOut == 0; }
   /* How loud it is `t` seconds after its start. */
   double level (double t) const;
   /* Whether `next` goes on exactly where this one ends, so that nothing should be heard of the cut. */

@@ -31,6 +31,7 @@ struct Clip {
   bool sound = false;
   double start = 0, offset = 0, length = 0;
   double gain = 0, fadeIn = 0, fadeOut = 0, bendIn = 0, bendOut = 0; // of a block of sound
+  Slope curve; // its gain line
   bool mute = false;
   Shared<Notes> notes;
   Shared<Json> more; // `ctl`, which is what the pedal and the wheels did, and whatever a newer version has added

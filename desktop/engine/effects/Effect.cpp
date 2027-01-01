@@ -59,7 +59,7 @@ std::vector<std::string_view> paceOf (std::string_view type) {
 std::unique_ptr<Effect> make (Hand& hand, const daw::Effect& saved, const Clock& clock, Moved moved, Walk walk) {
   using Maker = std::unique_ptr<Effect> (*) (Hand&, const daw::Effect&);
   static const std::map<std::string, Maker, std::less<>> kinds {
-    { "eq", makeEq }, { "compressor", makeCompressor }, { "gain", makeGain }, { "graphic", makeGraphic }, { "reverb", makeReverb }, { "saturation", makeSaturation },
+    { "eq", makeEq }, { "compressor", makeCompressor }, { "gate", makeGate }, { "gain", makeGain }, { "graphic", makeGraphic }, { "reverb", makeReverb }, { "saturation", makeSaturation },
     { "distortion", makeDistortion }, { "phaser", makePhaser }, { "flanger", makeFlanger }, { "chorus", makeChorus }, { "delay", makeDelay }, { "ring", makeRing }, { "rotary", makeRotary },
     { "space", makeSpace }, { "phase", makePhase }, { "width", makeWidth }, { "multiband", makeMultiband }, { "maximizer", makeMaximizer } };
   const auto kind = kinds.find (saved.type);

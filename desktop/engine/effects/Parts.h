@@ -1,5 +1,6 @@
 #pragma once
 /* What several effects are made of: src/effects.js, and DAW.Wire in src/core.js. */
+#include "../Catalog.h"
 #include "Hand.h"
 
 #include <cmath>
@@ -110,6 +111,10 @@ private:
   Hand& hand;
   Constant& steady;
 };
+
+/* The Noise Gate's rule as an expander: by how many decibels it turns down at a level. It works between `lo` and `hi`. */
+struct GateLaw { double slope, lo, hi, threshold, knee, range; double out (double level) const; };
+std::optional<GateLaw> gateLaw (const Settings&); // nothing if it does nothing
 
 /* One stage of a filter, with `q` as it is, not in decibels. */
 struct Stage { Biquad::Type type; double freq, gain, q; };

@@ -1,12 +1,9 @@
 'use strict';
 /* Made-up songs that use most of the DAW at once: instruments, effects, buses, sends, automation. Each is a function that fills the open project. */
 const Songs = {
-  /* The song that the Example button of the Chrome version makes. */
+  /* The first demo song of the Chrome version. */
   async example(project) {
-    project.edit(() => project.fresh('Example'));
-    const made = new Promise(done => { const look = () => project.name === 'Example' && project.channels.length > 5 && project.buses.length ? done() : setTimeout(look, 50); look(); });
-    document.getElementById('example').click();
-    await made;
+    await DAW.openDemo(project, DAW.demos[0]);
     await Promise.all(project.clips.filter(k => k.fileId).map(k => project.pool.load(k.fileId)));
   },
 
@@ -45,6 +42,30 @@ const Songs = {
     all.setLanes([{id: `fx.${wide.id}.all`, points: [[0, .5], [4, 1.5]]}]);
     const {main} = project.engine;
     fx(main, 'multiband'); fx(main, 'maximizer', 'Gentle master');
+  },
+
+  /* Blocks of sound with gain lines: slopes, flat parts, points where a fade is, a cut in the middle of a slope, and crossfades. And noise gates in all their ways,
+     one of them opened by another track, with automation. */
+  async sloped(project) {
+    const {add, fx, notes, roll} = Songs.tools(project, 'Sloped', 120), rate = 44100, n = rate * 6;
+    const buffer = new AudioBuffer({length: n, numberOfChannels: 2, sampleRate: rate});
+    for (let c = 0; c < 2; c++) { const d = buffer.getChannelData(c); let seed = 7 + c; for (let i = 0; i < n; i++) { seed = seed * 16807 % 2147483647; const t = i / rate, hit = Math.exp(-(t * 2 % 1) * 6); d[i] = .4 * hit * Math.sin(2 * Math.PI * (110 * (c + 1)) * t) + .1 * hit * (seed / 1073741823.5 - 1) + .002 * (seed / 1073741823.5 - 1); } }
+    const item = await project.pool.make('sloped', 'Take', buffer, () => DAW.writeWav({left: buffer.getChannelData(0), right: buffer.getChannelData(1), rate}, 32).buffer);
+    const track = name => { const c = project.addChannel('audio', name); c.setStrip({volume: -6}); return c; }, block = (id, start, offset, length, more) => ({id, kind: 'audio', name: id, fileId: item.id, start, offset, length, ...more});
+    const one = track('One'), two = track('Two'), three = track('Three');
+    one.clips = [
+      block('up', 0, 0, 3, {gain: -12, curve: [[0, 0], [1, 18], [2, 18], [2.5, -12]]}),
+      block('fades', 3.5, 1, 4, {gain: 3, curve: [[.5, 0], [1.4, -30], [3, 6], [6, -6]], fadeIn: 1, bendIn: .5, fadeOut: .8}),
+      block('first', 8, 0, 1.5, {gain: -2, curve: [[1, 0], [2, 9]]}), block('second', 9.5, 1.5, 2, {gain: -2, curve: [[1, 0], [2, 9]]})
+    ];
+    two.clips = [block('a', .25, 0, 3, {curve: [[0, 0], [3, -18]], fadeOut: .5, bendOut: .5}), block('b', 2.75, 2, 3, {gain: 1, fadeIn: .5, bendIn: .5, curve: [[2, 0], [2.0005, -6], [4, 0]]}), block('c', 7, .5, 5, {})];
+    three.clips = [block('d', 0, 0, 6, {}), block('e', 6, 0, 6, {})];
+    const beat = add('drums', 'Drums', null, {volume: -4}, notes(roll({36: 'x...x...x..xx...', 38: '....x.......x...'}, 6, .25)));
+    const g = fx(two, 'gate', 'Chopped by the drums'); g.key = beat.id;
+    const apart = fx(three, 'gate', 'Less spill'); apart.set('link', 'apart');
+    const moved = fx(one, 'gate', 'Snare without the hi-hat');
+    one.setLanes([{id: `fx.${moved.id}.threshold`, points: [[0, -60], [4, -12], [8, -30]]}, {id: `fx.${moved.id}.hold`, points: [[1, .05], [6, .4]]}, {id: `fx.${moved.id}.range`, points: [[0, 60], [5, 10], [9, 40]]}]);
+    three.setLanes([{id: `fx.${apart.id}.ratio`, points: [[0, 1.5], [6, 6]]}, {id: `fx.${apart.id}.mode`, points: [[0, 'expand'], [7, 'gate'], [9, 'duck']]}]);
   },
 
   /* What the songs above are made with. */

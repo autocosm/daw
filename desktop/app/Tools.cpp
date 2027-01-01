@@ -37,6 +37,15 @@ namespace {
   Tool toolOf (const juce::String& id, Tool other) { for (int i = 0; i < Tools::MANY; i++) if (id == KINDS_[i].id) return (Tool) i; return other; }
 }
 
+namespace {
+  const double LOW = daw::slopePlace (blocks::QUIETEST), ALL = daw::slopePlace (blocks::LOUDEST) - LOW;
+  constexpr float HEAD = 21; // above the line, for the name
+  float room (float high) { return std::max (4.f, high - 26); }
+}
+float gainY (double dB, float high) { return HEAD + (float) (1 - (daw::slopePlace (std::clamp (dB, blocks::QUIETEST, blocks::LOUDEST)) - LOW) / ALL) * room (high); }
+double gainAt (float y, float high) { return std::abs (y - gainY (0, high)) < 1 ? 0 : std::clamp (daw::slopeFrom ((1 - (y - HEAD) / room (high)) * ALL + LOW), blocks::QUIETEST, blocks::LOUDEST); }
+double cornerX (const Clip& k, const blocks::Corner& p, double pps) { const double wide = k.length * pps; return std::clamp ((p.t - k.offset) * pps, 12., std::max (12., wide - 12)); }
+
 const Tools::Kind& Tools::kind (Tool t) { return KINDS_[(int) t]; }
 
 /* A name that is typed on its block. */
@@ -124,9 +133,30 @@ Tools::Part Tools::partAt (const Track& t, const Clip& k, juce::Point<float> p) 
   if (t.isFrozen()) return Part::body;
   const auto list = handles (t, k);
   for (const auto& h : list | std::views::reverse) if (h.at.contains (p)) return h.part;
+  if (amountOf (t, k).contains (p)) return Part::loud;
+  if (const auto l = lineAt (t, k, p)) return l->first;
   const auto b = boxOf (t, k);
   const float edge_ = std::min (7.f, b.getWidth() / 3);
   return p.x < b.getX() + edge_ ? Part::left : p.x >= b.getRight() - edge_ ? Part::right : Part::body;
+}
+std::optional<std::pair<Tools::Part, blocks::Corner>> Tools::lineAt (const Track& t, const Clip& k, juce::Point<float> p) const {
+  const double wide = k.length * view.at.pps;
+  if (! k.sound || t.isFrozen() || wide < LINED) return {};
+  const auto b = boxOf (t, k);
+  const double x = p.x - view.at.x (k.start);
+  const float y = p.y - b.getY();
+  std::optional<blocks::Corner> best;
+  double least = 8;
+  if (wide >= CORNERED) for (const auto& c : blocks::corners (k)) { const double at = cornerX (k, c, view.at.pps), d = std::hypot (at - x, gainY (blocks::dbAt (k, at / view.at.pps), b.getHeight()) - y); if (d < least) { least = d; best = c; } }
+  if (best) return std::pair { Part::point, *best };
+  if (std::abs (gainY (blocks::dbAt (k, x / view.at.pps), b.getHeight()) - y) > 4) return {};
+  return std::pair { Part::line, blocks::Corner { k.offset + x / view.at.pps, 0 } };
+}
+juce::Rectangle<float> Tools::amountOf (const Track& t, const Clip& k) const {
+  const auto b = boxOf (t, k);
+  if (! k.sound || ! host.desk().isPicked (k.id) || host.desk().blocks().size() > 20 || b.getWidth() < 60 || b.getHeight() < 44 || now() != Tool::pointer) return {};
+  const auto text = str (blocks::sayGain (k)) + (b.getWidth() < 84 ? "" : " dB");
+  return { std::max (b.getX(), 0.f) + 5, b.getBottom() - 20, textWidth (font (11), text) + 10, 15 };
 }
 bool Tools::showsHandles (const Track&, const Clip& k) const { const auto& d = host.desk(); return now() == Tool::pointer && (k.id == over || (d.isPicked (k.id) && d.blocks().size() < 20)); }
 Tools::Ids Tools::withIt (const Hit& h) const { return host.desk().isPicked (h.clip->id) ? bench.open() : bench.open (Ids { h.clip->id }); }
@@ -159,7 +189,7 @@ void Tools::point (const juce::MouseEvent& e) {
   juce::MouseCursor c = hit.track && hit.track->isFrozen() && t != Tool::marquee ? juce::MouseCursor (juce::MouseCursor::NormalCursor) : cursor (t);
   if (t == Tool::pointer && hit && ! hit.track->isFrozen()) switch (bench.covers (*hit.track, view.at.time (e.position.x)) ? Part::body : partAt (*hit.track, *hit.clip, e.position)) {
     case Part::body: c = juce::MouseCursor::DraggingHandCursor; break;
-    case Part::bowIn: case Part::bowOut: c = juce::MouseCursor::UpDownResizeCursor; break;
+    case Part::bowIn: case Part::bowOut: case Part::line: case Part::point: case Part::loud: c = juce::MouseCursor::UpDownResizeCursor; break;
     case Part::left: case Part::right: case Part::fadeIn: case Part::fadeOut: c = juce::MouseCursor::LeftRightResizeCursor; break;
   }
   view.lanes.setMouseCursor (c);
@@ -216,7 +246,7 @@ void Tools::drag (const juce::MouseEvent& e) {
   if (! moved && std::abs (e.getDistanceFromDragStartX()) < 4 && std::abs (e.getDistanceFromDragStartY()) < (act->sensitive ? 3 : 6)) return;
   moved = true;
   if (! act->move) return;
-  if (pressed != Part::bowIn && pressed != Part::bowOut) view.nudge (e.getEventRelativeTo (&view).x);
+  if (pressed != Part::bowIn && pressed != Part::bowOut && pressed != Part::line && pressed != Part::point && pressed != Part::loud) view.nudge (e.getEventRelativeTo (&view).x);
   act->move (e, view.at.time (e.position.x));
   view.lanes.repaint(); repaint();
 }
@@ -225,11 +255,11 @@ void Tools::release (const juce::MouseEvent& e) {
   const auto was = std::move (*act);
   act.reset();
   if (was.up) was.up (e, view.at.time (e.position.x), moved);
-  moved = false;
+  moved = false; riding = {};
   if (host.desk().holding()) host.desk().end();
   view.lanes.repaint(); repaint();
 }
-void Tools::drop() { act.reset(); moved = false; frame.reset(); line ({}); if (host.desk().holding()) host.desk().giveUp(); view.lanes.repaint(); repaint(); }
+void Tools::drop() { act.reset(); moved = false; riding = {}; frame.reset(); line ({}); if (host.desk().holding()) host.desk().giveUp(); view.lanes.repaint(); repaint(); }
 void Tools::again (const juce::MouseEvent& e) {
   auto& d = host.desk();
   if (now() != Tool::pointer || e.mods.isPopupMenu()) return;
@@ -238,6 +268,16 @@ void Tools::again (const juce::MouseEvent& e) {
   act.reset();
   const auto track = hit.track->id, id = hit.clip->id;
   if (pressed == Part::body || pressed == Part::left || pressed == Part::right) { host.openBlock (id); return; }
+  if (pressed == Part::loud) { bench.louder ({}); return; }
+  if (pressed == Part::line || pressed == Part::point) { // a point more, or one less
+    const auto& k = *hit.clip;
+    const bool out = pressed == Part::point;
+    auto [list, i] = blocks::withPoint (k, corner.t);
+    if (out) { const auto own = blocks::points (k); if (std::ranges::none_of (own, [&, t = list[i].first] (const auto& p) { return p.first == t; })) return; list.erase (list.begin() + (std::ptrdiff_t) i); } // the end of a line may have none
+    d.change ([&] (Song& s) { blocks::setLine (*s.edit (track)->clip (id), list); });
+    host.say (out ? "Removed the gain point." : "Added a gain point. Drag it up, down or sideways, and double-click it to remove it.");
+    return;
+  }
   const bool in = pressed == Part::fadeIn || pressed == Part::bowIn, bow = pressed == Part::bowIn || pressed == Part::bowOut;
   d.change ([&] (Song& s) { auto& k = *s.edit (track)->clip (id); if (bow) blocks::setBend (k, in, 0); else blocks::setFade (k, in, 0); }); // a straight line, or no fade
 }
@@ -273,6 +313,7 @@ std::optional<Tools::Act> Tools::grab (const juce::MouseEvent& e, const Track& t
   const bool area = bench.covers (track, t0);
   const auto part = pressed = area ? Part::body : partAt (track, clip, e.position);
   d.show (track.id);
+  if (part == Part::line || part == Part::point || part == Part::loud) return gainAct (e, track, clip, part, t0);
   if (e.mods.isShiftDown() && part == Part::body && ! area) { auto ids = d.blocks(); if (std::erase (ids, clip.id) == 0) ids.push_back (clip.id); d.pick (ids); return {}; }
   if (! area && ! d.isPicked (clip.id)) d.pick ({ clip.id });
 
@@ -388,6 +429,65 @@ std::optional<Tools::Act> Tools::grab (const juce::MouseEvent& e, const Track& t
     if (area) x.setArea ({});
     x.pick ({ id });
     x.seek (x0); // a plain press also places the playhead
+  };
+  return out;
+}
+
+/* The gain line and the number for the gain, up and down. All chosen blocks go along, until one of them can go no further. A point moves alone, and
+   also sideways. With Shift it is slower. */
+std::optional<Tools::Act> Tools::gainAct (const juce::MouseEvent& e, const Track& track, const Clip& clip, Part part, double t0) {
+  auto& d = host.desk();
+  const auto at = lineAt (track, clip, e.position);
+  corner = at ? at->second : blocks::Corner {};
+  const bool had = d.isPicked (clip.id), shift = e.mods.isShiftDown();
+  if (! had) { auto ids = shift ? d.blocks() : Ids(); ids.push_back (clip.id); d.pick (ids); }
+  struct Ride { std::vector<Item> items; float last; double by = 0; bool begun = false, sideways = false; };
+  auto ride = std::make_shared<Ride>();
+  ride->last = e.position.y;
+  Act out;
+  out.sensitive = true;
+  out.move = [this, ride, part, id = clip.id, track = track.id, was = clip, c = corner, x0 = e.position.x, high = boxOf (track, clip).getHeight()] (const juce::MouseEvent& m, double) {
+    auto& x = host.desk();
+    if (! ride->begun) {
+      ride->begun = true;
+      const auto ids = part == Part::point ? Ids { id } : bench.open();
+      for (const auto& k : ids) if (const auto f = x.song().find (k); f && f->clip->sound) ride->items.push_back ({ k, f->track->id, 0, *f->clip });
+    }
+    const float went = m.position.y - ride->last;
+    ride->last = m.position.y;
+    /* The gain that is dragged from `v`. In low rows it moves slower than the mouse. */
+    const float scale = std::max (70.f, high);
+    const auto pulled = [&] (double v) { ride->by += went * (m.mods.isShiftDown() ? .15 : 1); return daw::whole (gainAt (gainY (v, scale) + (float) ride->by, scale) * 10) / 10; };
+    const auto lift = [&] (double by, bool tenths = false) {
+      double lo = 1e9, hi = -1e9;
+      for (const auto& it : ride->items) for (const auto& p : blocks::corners (it.was)) { lo = std::min (lo, p.dB); hi = std::max (hi, p.dB); }
+      by = std::clamp (by, std::min (0., blocks::QUIETEST - lo), std::max (0., blocks::LOUDEST - hi));
+      x.keep ([&] (Song& s) { for (const auto& it : ride->items) blocks::setGain (*s.edit (it.from)->clip (it.id), it.was.gain + (tenths ? daw::whole (by * 10) / 10 : by)); });
+      bench.tellGain (id, ride->items.size());
+      return by;
+    };
+    if (part == Part::loud) { ride->by -= went * (m.mods.isShiftDown() ? .02 : .2); ride->by = lift (ride->by, true); return; }
+    if (part == Part::line) { const double v = blocks::dbAt (was, c.t - was.offset); riding = { id, c.t }; lift (pulled (v) - v); return; }
+    auto [list, i] = blocks::withPoint (was, c.t);
+    const double a = was.offset, gap = .005;
+    double to = list[i].first;
+    if (c.edge == blocks::Corner::Edge::none && (ride->sideways = ride->sideways || std::abs (m.position.x - x0) > 4)) {
+      const double least = std::max (a, i > 0 ? list[i - 1].first : a) + gap, most = std::min (a + was.length, i + 1 < list.size() ? list[i + 1].first : 1e12) - gap;
+      to = std::max (least, std::min (most, snap (was.start + c.t - a + (m.position.x - x0) / view.at.pps, m) - was.start + a));
+    }
+    list[i] = std::pair { to, pulled (c.dB) };
+    const double v = list[i].second;
+    x.keep ([&] (Song& s) { blocks::setLine (*s.edit (track)->clip (id), list); });
+    riding = { id, to };
+    host.say ("Gain at " + str (x.song().bars().say (was.start + to - a)) + ": " + str (blocks::sayDb (v)) + " dB");
+  };
+  out.up = [this, part, had, shift, id = clip.id, t0] (const juce::MouseEvent&, double, bool dragged) {
+    auto& x = host.desk();
+    if (dragged) { x.end(); return; }
+    if (part != Part::line) return;
+    if (shift) { if (had) { auto ids = x.blocks(); std::erase (ids, id); x.pick (ids); } return; }
+    x.pick ({ id });
+    x.seek (t0); // as a plain press on the block does
   };
   return out;
 }
@@ -591,6 +691,17 @@ void Tools::settings (const std::string& id) {
 }
 
 // ---------- what lies over the blocks
+/* The number for the gain of a chosen block, and what a gain is set to beside the mouse. */
+void Tools::paintGain (juce::Graphics& g, const Track& t, const Clip& k) const {
+  const auto chip = [&] (juce::Rectangle<float> r, const juce::String& text) { g.setColour (INK); g.fillRoundedRectangle (r, 3); g.setColour (WHITE); g.setFont (font (11)); g.drawText (text, r, juce::Justification::centred, false); };
+  const auto b = boxOf (t, k);
+  if (const auto r = amountOf (t, k); ! r.isEmpty()) chip (r, str (blocks::sayGain (k)) + (b.getWidth() < 84 ? "" : " dB"));
+  if (riding.id != k.id) return;
+  const double at = riding.t - k.offset, v = blocks::dbAt (k, at);
+  const auto text = str (blocks::sayDb (v)) + " dB";
+  const float w = textWidth (font (11), text) + 10, x = (float) view.at.x (k.start + at), y = b.getY() + std::max (1.f, std::min (b.getHeight() - 17, gainY (v, b.getHeight()) - 8));
+  chip ({ x + 10 + w > (float) getWidth() ? x - w - 10 : x + 10, y, w, 16 }, text);
+}
 void Tools::paint (juce::Graphics& g) {
   const auto& d = host.desk();
   const auto& all = d.song().tracks;
@@ -605,6 +716,7 @@ void Tools::paint (juce::Graphics& g) {
       g.setColour (ink.withAlpha (theme().dark ? .18f : .15f)); g.fillRect (r);
       g.setColour (ink); g.fillRect (r.withWidth (1.5f)); g.fillRect (r.withLeft (r.getRight() - 1.5f));
     }
+    if (now() == Tool::pointer) for (const auto& k : t.clips) if (k.sound) paintGain (g, t, k);
     if (now() == Tool::pointer) for (const auto& k : t.clips) if (k.sound && showsHandles (t, k)) {
       g.saveState();
       g.reduceClipRegion (boxOf (t, k).getSmallestIntegerContainer());

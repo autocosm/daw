@@ -21,6 +21,24 @@ void setGain (Clip&, double dB);
 /* Shortens fades that no longer fit into a block. */
 void fit (Clip&);
 
+// ---------- the gain line
+/* Decibels, `t` seconds after the start of a block. */
+double dbAt (const Clip&, double t);
+/* The block as the engine has it, for how loud it is with its line and its fades. */
+Block shapeOf (const Clip&);
+/* What can be taken hold of on the line: `t` in the file and decibels. There is always one at each edge, a point or not. */
+struct Corner { double t, dB; enum class Edge { none, left, right } edge = Edge::none; };
+std::vector<Corner> corners (const Clip&);
+/* The points of the line, those outside of the block too, with their whole gain. */
+Slope points (const Clip&);
+/* Gives the line other points. A flat line needs none, unless there are points between its ends. */
+void setLine (Clip&, Slope);
+/* The points with one at `t` in the file, and its place among them. The first one on a flat line comes with one at each edge. */
+std::pair<Slope, size_t> withPoint (const Clip&, double t);
+/* "+3.0", or how far the line goes: "−6.0 to +3.0". */
+std::string sayGain (const Clip&);
+std::string sayDb (double);
+
 /* The blocks of a track that fade into each other: the earlier and the later, with the bends that they have. A crossfade is two blocks that
    overlap, where the fades of both are as long as the overlap. */
 struct Crossing { std::string earlier, later; double bendOut = 0, bendIn = 0; };
@@ -69,8 +87,8 @@ void mix (const std::vector<Clip>&, double start, double length, double rate, co
 // ---------- what a block plays
 /* The least and the greatest `offset` that a block can have. */
 std::pair<double, double> slack (const Clip&, const Length&);
-/* The highest sample that a block of sound plays, before its gain. */
-double peak (const Clip&, const Peaks*);
+/* The highest sample that a block of sound plays, before its gain, or with its gain line. */
+double peak (const Clip&, const Peaks*, bool shaped = false);
 /* Brings that to 0 dB with its gain. False if the block is silent. */
 bool normalize (Clip&, const Peaks*);
 /* Plays a block backward, `fileId` being its sound backward. What it plays stays the same part. */

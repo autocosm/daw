@@ -241,6 +241,19 @@ void Bench::normalize() {
   static const Dial decibels = [] { Dial d; d.unit = "dB"; d.bipolar = true; return d; }();
   say (! done ? "There is no sound in this block." : done > 1 ? "The peaks of " + count (done) + " are at 0 dB now." : "The peak of " + name + " is at 0 dB now, with a gain of " + decibels.say (gain) + ".");
 }
+void Bench::tellGain (const std::string& id, size_t all) const {
+  if (const auto f = desk.song().find (id)) say ("Gain of " + f->clip->name + ": " + blocks::sayGain (*f->clip) + " dB" + (all > 1 ? ", and " + std::to_string (all - 1) + " more changed with it" : ""));
+}
+void Bench::louder (std::optional<double> by) {
+  if (! ready ([] (const Clip& k) { return k.sound; }, "Only audio blocks have a gain.")) return;
+  if (! by && ! std::ranges::any_of (open(), [&] (const auto& id) { const auto f = desk.song().find (id); return f && f->clip->sound && (f->clip->gain != 0 || ! f->clip->curve.empty()); })) return;
+  blocks::Ids done;
+  edit ([&] (Song& s, const Ids& got) {
+    each (s, got, [&] (Clip& k) { if (! k.sound) return; if (! by) k.curve.clear(); blocks::setGain (k, by ? k.gain + *by : 0); done.push_back (k.id); });
+    return got;
+  });
+  if (! done.empty()) tellGain (std::ranges::find (done, desk.blocks().empty() ? std::string() : desk.blocks().back()) != done.end() ? desk.blocks().back() : done[0], done.size());
+}
 void Bench::reverse() {
   if (! ready ([] (const Clip& k) { return k.sound; }, "Only audio blocks can be reversed.")) return;
   std::string name; size_t done = 0;

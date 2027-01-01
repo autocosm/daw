@@ -9,6 +9,14 @@ namespace ui {
 
 class Tracks;
 
+/* Where a gain lies in a block that is `high` tall, from its top, and back: as loud as it gets at the top, and 0 dB a little above the middle. */
+float gainY (double dB, float high);
+double gainAt (float y, float high);
+/* Whether a block this wide has a gain line, and where one of its corners is then, from its left edge. Those at the edges are drawn a little
+   inside, beside the handles that trim. */
+constexpr double LINED = 12, CORNERED = 48;
+double cornerX (const daw::edit::Clip&, const daw::edit::blocks::Corner&, double pps);
+
 enum class Tool { pointer, pencil, eraser, scissors, glue, mute, fade, slip, marquee };
 
 class Tools : public juce::Component {
@@ -55,7 +63,7 @@ private:
   using Clip = daw::edit::Clip;
   using Track = daw::edit::Track;
   using Ids = daw::edit::blocks::Ids;
-  enum class Part { body, left, right, fadeIn, fadeOut, bowIn, bowOut };
+  enum class Part { body, left, right, fadeIn, fadeOut, bowIn, bowOut, line, point, loud };
   /* What a press has begun. */
   struct Act { std::function<void (const juce::MouseEvent&, double t)> move; std::function<void (const juce::MouseEvent&, double t, bool moved)> up; bool sensitive = false; };
   struct Hit { const Track* track = nullptr; const Clip* clip = nullptr; explicit operator bool() const { return clip != nullptr; } };
@@ -64,6 +72,7 @@ private:
 
   std::optional<Act> begin (Tool, const juce::MouseEvent&, const Track&, Hit, double t);
   std::optional<Act> grab (const juce::MouseEvent&, const Track&, const Clip&, double t);
+  std::optional<Act> gainAct (const juce::MouseEvent&, const Track&, const Clip&, Part, double t);
   std::optional<Act> frameAct (const juce::MouseEvent&, double t);
   std::optional<Act> marqueeAct (const juce::MouseEvent&, const Track&, double t);
   std::optional<Act> eraseAct (Hit);
@@ -79,6 +88,10 @@ private:
   juce::Rectangle<float> boxOf (const Track&, const Clip&) const;
   std::vector<Handle> handles (const Track&, const Clip&) const;
   Part partAt (const Track&, const Clip&, juce::Point<float>) const;
+  /* A point of the gain line there, or the line itself. */
+  std::optional<std::pair<Part, daw::edit::blocks::Corner>> lineAt (const Track&, const Clip&, juce::Point<float>) const;
+  juce::Rectangle<float> amountOf (const Track&, const Clip&) const; // the number for its gain, where that is shown
+  void paintGain (juce::Graphics&, const Track&, const Clip&) const;
   bool showsHandles (const Track&, const Clip&) const;
   double snap (double t, const juce::MouseEvent&) const;
   double seconds (const std::string& sound) const;
@@ -94,6 +107,8 @@ private:
   int menuOf = 0; // 1 for the menu of the first tool, 2 for that of the second
   std::optional<Act> act;
   Part pressed = Part::body;
+  daw::edit::blocks::Corner corner {};    // that was pressed
+  struct { std::string id; double t = 0; } riding; // where the gain is being dragged, in the file
   std::string over;                       // the block under the mouse
   std::optional<juce::Rectangle<float>> frame;
   std::optional<double> cut; std::string cutIn;

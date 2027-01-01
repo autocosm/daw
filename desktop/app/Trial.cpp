@@ -95,6 +95,13 @@ namespace {
     const auto air = blocks (AIR)[0];
     const double bow = air.fadeIn / 2;
     once ("Bending a fade", [&] { drag ({ bow, AIR, 3 + 59 * .5 }, { bow, AIR, 3 + 59 * .5 - 35 }); picture ("Bending"); }, [&] { return same (blocks (AIR)[0].bendIn, .5, .02); });
+    const auto line = [&] (double dB) { return 3 + (double) ui::gainY (dB, 59); };
+    const auto sound = blocks (AIR)[0];
+    const double half = sound.start + sound.length / 2;
+    once ("Dragging a gain line", [&] { drag ({ half, AIR, line (0) }, { half, AIR, line (-12) }); picture ("Gain line"); }, [&] { return same (blocks (AIR)[0].gain, -8, 1.5) && blocks (AIR)[0].curve.empty(); });
+    once ("A point on a gain line", [&] { twice ({ half, AIR, line (0) }); drag ({ half, AIR, line (0) }, { half + 1, AIR, line (-9) }); picture ("Gain point"); },
+          [&] { const auto k = blocks (AIR)[0]; return same (daw::edit::blocks::dbAt (k, 0), 0, .01) && same (daw::edit::blocks::dbAt (k, half + 1 - k.start), -6, 2); }, 2);
+    once ("Gain by the keys", [&] { d.pick ({ sound.id }); shell.keyPressed (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys (ALT), 0)); }, [&] { return blocks (AIR)[0].gain == 1; });
     once ("Removing a fade by a double-click", [&] { twice ({ air.fadeIn, AIR, 8 }); }, [&] { return blocks (AIR)[0].fadeIn == 0; });
     once ("A plain click", [&] { click ({ mid, BASS }); want (d.isPicked (lead), "A click does not choose a block."); click ({ mid + 1, CHORDS }, SHIFT); want (d.blocks().size() == 2, "Shift does not add a block."); }, [&] { return same (d.player.position(), mid, .02) || d.player.playing(); }, 0);
     once ("Framing blocks", [&] { drag ({ .1, KICK, .1 }, { mid, BASS }); }, [&] { return d.blocks().size() > 5 && d.isPicked (lead); }, 0);

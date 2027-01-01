@@ -63,6 +63,26 @@ namespace {
   }
 }
 
+Slope slopeOf (const Json& d) {
+  Slope out;
+  if (! d.is_array()) return out;
+  for (const auto& p : d) if (p.is_array() && p.size() == 2 && p[0].is_number() && p[1].is_number()) out.emplace_back (p[0].get<double>(), p[1].get<double>());
+  std::ranges::stable_sort (out, {}, &std::pair<double, double>::first);
+  for (size_t i = out.size(); i-- > 1; ) if (out[i].first - out[i - 1].first <= SAME) out.erase (out.begin() + (std::ptrdiff_t) i);
+  for (auto& p : out) p.second = std::clamp (p.second, -60., 60.);
+  return out;
+}
+double slopeAt (const Slope& c, double gain, double t) {
+  if (c.empty()) return gain;
+  if (t <= c[0].first) return gain + c[0].second;
+  for (size_t i = 1; i < c.size(); i++) if (t < c[i].first) {
+    const auto [a, v] = c[i - 1]; const auto [b, w] = c[i];
+    const double x = slopePlace (gain + v);
+    return v == w ? gain + v : slopeFrom (x + (slopePlace (gain + w) - x) * (t - a) / (b - a));
+  }
+  return gain + c.back().second;
+}
+
 /* A block of sound without anything impossible, see Blocks.clean. */
 Block Block::from (const Json& d, bool frozen) {
   Block b;
@@ -74,6 +94,7 @@ Block Block::from (const Json& d, bool frozen) {
   if ((b.fadeIn = std::min (b.fadeIn, b.length - b.fadeOut)) < LEAST) b.fadeIn = 0; // the two never meet
   if ((b.fadeOut = std::min (b.fadeOut, b.length - b.fadeIn)) < LEAST) b.fadeOut = 0;
   if (b.fadeIn > 0) b.bendIn = hundredths (std::clamp (number (d, "bendIn"), -1.0, 1.0));
+  b.curve = slopeOf (at (d, "curve"));
   if (b.fadeOut > 0) b.bendOut = hundredths (std::clamp (number (d, "bendOut"), -1.0, 1.0));
   return b;
 }
@@ -90,10 +111,10 @@ Strip stripOf (const Json& d) {
 }
 
 double Block::level (double t) const {
-  return (gain != 0 ? std::pow (10.0, gain / 20) : 1.0) * (fadeIn > 0 && t < fadeIn ? rise (t / fadeIn, bendIn) : 1.0) * (fadeOut > 0 && length - t < fadeOut ? rise ((length - t) / fadeOut, bendOut) : 1.0);
+  return (! curve.empty() ? std::pow (10.0, slopeAt (curve, gain, offset + t) / 20) : gain != 0 ? std::pow (10.0, gain / 20) : 1.0) * (fadeIn > 0 && t < fadeIn ? rise (t / fadeIn, bendIn) : 1.0) * (fadeOut > 0 && length - t < fadeOut ? rise ((length - t) / fadeOut, bendOut) : 1.0);
 }
 bool Block::joins (const Block& b) const {
-  return fileId == b.fileId && std::abs (end() - b.start) < SAME && std::abs (offset + length - b.offset) < SAME && ! mute && ! b.mute && fadeOut == 0 && b.fadeIn == 0 && gain == b.gain;
+  return fileId == b.fileId && std::abs (end() - b.start) < SAME && std::abs (offset + length - b.offset) < SAME && ! mute && ! b.mute && fadeOut == 0 && b.fadeIn == 0 && gain == b.gain && curve == b.curve;
 }
 
 /* Taken from what each effect's `latency` says in the Chrome version. */
@@ -107,6 +128,7 @@ int64_t Effect::latency (double rate) const {
   if (type == "distortion") return 384;
   if (type == "maximizer") return samples (.008) + samples (.0015) + 16;
   if (type == "multiband") { const auto phase = text (params, "phase", "natural"); return phase == "natural" ? samples (std::clamp (number (params, "ahead"), 0.0, .02)) : taps (phase) / 2; }
+  if (type == "gate") return samples (number (params, "ahead"));
   if (type == "phase") {
     bool turned = number (params, "mono", 20) > 20;
     for (const char* knob : { "rotate", "turn1", "turn2", "turn3", "turn4" }) turned = turned || number (params, knob) != 0;
@@ -238,7 +260,7 @@ int Project::find (std::string_view id) const {
 }
 
 bool knowsEffect (std::string_view type) {
-  static const std::set<std::string, std::less<>> all { "eq", "graphic", "gain", "width", "compressor", "multiband", "maximizer", "reverb", "saturation", "distortion", "phaser", "flanger", "chorus", "delay", "ring", "rotary", "space", "phase" };
+  static const std::set<std::string, std::less<>> all { "eq", "graphic", "gate", "gain", "width", "compressor", "multiband", "maximizer", "reverb", "saturation", "distortion", "phaser", "flanger", "chorus", "delay", "ring", "rotary", "space", "phase" };
   return all.contains (type);
 }
 bool knowsSource (std::string_view type) {
@@ -248,7 +270,7 @@ bool knowsSource (std::string_view type) {
 std::vector<std::string> Project::missing() const {
   using Names = std::vector<std::string>;
   std::vector<std::pair<std::string, Names>> silent; // the tracks of every kind that cannot be played
-  Names past, drums, sloped;
+  Names past, drums;
   const auto once = [] (Names& all, const std::string& x) { if (std::ranges::find (all, x) == all.end()) all.push_back (x); };
   const auto called = [] (const char* part, const std::string& type) { const auto& all = at (Schema::catalog(), part); return text (at (all, type.c_str()), "label", type.empty() ? "something unknown" : type); };
   const auto look = [&] (const Chain& c) { for (const auto& e : c.effects) if (e.on && ! knowsEffect (e.type)) once (past, called ("effects", e.type) + " on " + c.name); };
@@ -264,14 +286,12 @@ std::vector<std::string> Project::missing() const {
     if (c.type == "drums" && ! c.frozen) for (const auto& x : at (c.source, "pads")) if (at (x, "effects").is_array() && std::ranges::any_of (at (x, "effects"), [] (const Json& e) { return e.is_object() && flag (e, "on", true); })) once (drums, text (x, "name") + " on " + c.name);
   }
   look (master);
-  for (const auto& c : at (json, "channels")) for (const auto& k : at (c, "clips")) if (at (k, "curve").is_array() && ! at (k, "curve").empty()) once (sloped, text (c, "name"));
   const auto list = [] (const Names& all) { std::string out; for (size_t i = 0; i < all.size(); i++) out += (i == 0 ? "" : i + 1 < all.size() ? ", " : all.size() > 2 ? ", and " : " and ") + all[i]; return out; };
   Names out;
   for (const auto& [kind, names] : silent) out.push_back ((names.size() == 1 ? "Silent, since it is played by the " : "Silent, since they are played by the ") + kind + ": " + list (names) + ".");
   if (! past.empty()) out.push_back ("Effects that are skipped: " + list (past) + ".");
   if (! drums.empty()) out.push_back ("Single drums without their own effects: " + list (drums) + ".");
   if (! at (at (json, "stunts"), "list").empty()) out.push_back ("The stunts are skipped.");
-  if (! sloped.empty()) out.push_back ("Blocks at one level, without their gain line, on " + list (sloped) + ".");
   return out;
 }
 
