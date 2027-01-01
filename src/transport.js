@@ -21,7 +21,6 @@
       this.gaps = 0;          // how often a piece of a long sound came too late
       this.onplay = null;     // called before anything is played or played anew
       this.onpass = null;     // called when a pass over the song is planned, and when it all stops, see stunt-play.js
-      this.oncues = null;     // (from, to) => void, as notes between two song times are scheduled. Only the live transport has it, so renders send nothing
       this.onstart = null;    // called when somebody presses Play
     }
     /* While playing, time is a list of passes {t0, pos}: at audio-clock time t0 the project was
@@ -328,7 +327,7 @@
       }
       this.reach(this.ctx.currentTime);
       this.read();
-      const end = this.project.end && Math.max(this.project.end, this.project.cues.end);
+      const {end} = this.project;
       if (!this.recording && this.last.until === Infinity && end && this.last.pos < end && this.position > end + 4) { this.pause(); this.pos = this.over = end; this.onstate?.(); } // leaves room for echoes to die away
     }
     /* Has storage bring what comes next, also where a loop starts again. */
@@ -347,7 +346,6 @@
       for (const n of events) { until(n.start); this.on(n, n.start); } // a note that begins with a change has it already
       until(to);
       if (this.click) this.clicks(from, to);
-      this.oncues?.(from, to);
       this.edge = to;
     }
     sendOffs(t) {

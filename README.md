@@ -12,7 +12,7 @@ There are two versions, and they open and save the same projects.
 | **Arranging, piano roll, Mixer, export** | Yes | Yes |
 | **[8 sound modules](docs/sounds/README.md), [21 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the String Model, the Sampler, the Noise Gate, the Envelope Filter and De-Bleed, and have plain knobs |
 | **[Mix](docs/mix/README.md) with the Field, a Room to place sounds in and Clash, automation lanes, patch bay, [Play](docs/README.md) with drum patterns and stunts, freeze** | Yes | Not yet |
-| **[Mastering view](docs/mastering.md), Stage cues, Ask Claude** | Yes | Not yet |
+| **[Mastering view](docs/mastering.md), Ask Claude** | Yes | Not yet |
 | **Recording from a microphone or line input** | No | Planned |
 
 Use the Chrome version if you want everything. What the desktop app can't edit yet, such as automation, it still plays and keeps in the project.
@@ -39,7 +39,7 @@ python3 -m http.server 8000
 Open <http://localhost:8000> in Chrome, then choose **Cast, save and share > Install page as app** from Chrome's menu. The server has to be running when you open the app.
 
 - Your work is kept in the browser, separately for each address. A project from the opened file does not show up at `localhost`, so save it to a zip and open that.
-- **Ask Claude**, and the second screen for Stage cues, only work when the DAW runs inside Claude, as an artifact.
+- **Ask Claude** only works when the DAW runs inside Claude, as an artifact.
 - Other browsers than Chrome have not been tested.
 
 ### Desktop app
@@ -77,8 +77,8 @@ As of December 27, 2026. The Chrome version is fully built out. The desktop app 
 | 2 | Engine: projects play and render as in Chrome | Done |
 | 3 | All instruments and effects | Done |
 | 4 | First version to work in: Tracks, block editing, piano roll, Mixer, export | Done |
-| 5 | The rest of the screens: draggable effect pictures, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Stage, Ask Claude | Next, not started |
-| 6 | Recording from inputs, MIDI keyboards, and gear on stage | Planned |
+| 5 | The rest of the screens: draggable effect pictures, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Ask Claude | Next, not started |
+| 6 | Recording from inputs, and MIDI keyboards | Planned |
 | 7 | Signed installers, and a user guide for the desktop app | Planned |
 
 The [feature checklist](desktop/docs/feature-checklist.md) has every single feature and its phase.

@@ -28,7 +28,6 @@ Start with the map of the code, for the [Chrome version](../src/README.md) or th
 | [Exporting and mastering](development/export-and-mastering.md) | Loudness, stems, versions, chain presets |
 | [Ask Claude](development/ask-claude.md) | Songs, tracks and changes to the mix |
 | [Play and Stunts](development/stunts.md) | How a stunt reads the song's own past, what is kept as blocks, live against export |
-| [The Stage](development/stage.md) | Cues for lights, signs, pages and MIDI |
 | [Projects on disk](development/projects.md) | The folder and zip format |
 | [The interface](development/interface.md) | Density, light and dark, wording |
 

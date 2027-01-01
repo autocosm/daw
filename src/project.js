@@ -175,7 +175,7 @@
       this.volume = null; // the master fader, as a gain. The app keeps it here so that it is saved along
       this.bpm = 120;
       this.meter = new DAW.Meter(this);
-      this.cues = new DAW.Cues(this); // messages to the stage, see cues.js
+      this.cues = null; // stage cues of an older project. Nothing reads them, but a file keeps what it came with
       this.stunts = new DAW.Stunts(this); // tricks played over the song, see stunts.js
       this.onstunts = null; // the stunts are not what they were
       this.loop = {start: 0, end: 0, on: false}; // end 0: no range chosen yet
@@ -246,7 +246,7 @@
       this.id = uid(); this.name = name || Project.UNNAMED;
       this.clear();
       this.meter.load();
-      this.cues.load();
+      this.cues = null;
       this.stunts.load();
       this.loop = {start: 0, end: 0, on: false};
       this.mastering = null;
@@ -287,7 +287,6 @@
       const k = this.bpm / bpm; // positions keep their bar and beat; audio keeps its speed
       this.bpm = bpm;
       this.loop.start *= k; this.loop.end *= k;
-      this.cues.scale(k);
       this.stunts.scale(k);
       for (const c of [...this.engine.strips, this.engine.main]) if (c.lanes.length) c.setLanes(DAW.Lanes.scale(c.lanes, k));
       for (const c of this.channels) c.frozen = null; // recorded at the old tempo
@@ -471,7 +470,7 @@
     steadied(chain, data) { return chain.lanes.length ? DAW.Lanes.steady(structuredClone({...data, lanes: chain.lanes})) : data; }
     toJSON() {
       const {main} = this.engine, master = this.steadied(main, {strip: main.strip, effects: main.effects.map(e => e.toJSON())}), level = main.lanes.some(l => l.id === 'volume') ? master.strip.volume : null;
-      return structuredClone({version: Project.VERSION, id: this.id, name: this.name, volume: level === null ? this.volume : DAW.gainOf(level), bpm: this.bpm, meter: this.meter.list, loop: this.loop, dyed: this.dyed, ...this.dyedBuses && {dyedBuses: this.dyedBuses}, channels: this.channels.map(c => this.channelJSON(c)), buses: this.buses.map(b => this.steadied(b, {id: b.id, name: b.name, ...!b.fx && {color: b.color}, to: b.to, strip: b.strip, effects: b.effects.map(e => e.toJSON()), ...b.sends.length && {sends: b.sends.map(x => x.toJSON())}, ...b.fx && {fx: true}})), ...(this.cues.used ? {cues: this.cues.toJSON()} : {}), ...this.stunts.used && {stunts: this.stunts.toJSON()}, master: {effects: master.effects, ...master.lanes && {lanes: master.lanes}}, ...this.mastering && {mastering: this.mastering}});
+      return structuredClone({version: Project.VERSION, id: this.id, name: this.name, volume: level === null ? this.volume : DAW.gainOf(level), bpm: this.bpm, meter: this.meter.list, loop: this.loop, dyed: this.dyed, ...this.dyedBuses && {dyedBuses: this.dyedBuses}, channels: this.channels.map(c => this.channelJSON(c)), buses: this.buses.map(b => this.steadied(b, {id: b.id, name: b.name, ...!b.fx && {color: b.color}, to: b.to, strip: b.strip, effects: b.effects.map(e => e.toJSON()), ...b.sends.length && {sends: b.sends.map(x => x.toJSON())}, ...b.fx && {fx: true}})), ...this.cues && {cues: this.cues}, ...this.stunts.used && {stunts: this.stunts.toJSON()}, master: {effects: master.effects, ...master.lanes && {lanes: master.lanes}}, ...this.mastering && {mastering: this.mastering}});
     }
     /* `undoing` leaves the sounds, volume, pan and send levels of surviving channels as they are now:
        turning those is not an undo step. Effects are, so they go back too. */
@@ -491,7 +490,7 @@
       else if (d.levels?.includes('main') && Number.isFinite(d.volume)) { this.volume = d.volume; this.onlevel?.(); }
       this.bpm = bpm;
       this.meter.load(d.meter); // 4/4 before version 7
-      this.cues.load(d.cues);
+      this.cues = d.cues ?? null;
       this.stunts.load(d.stunts, undoing);
       if (undoing) { this.loop.start *= k; this.loop.end *= k; } // the loop is not part of undo, but it follows the tempo
       else if (d.loop) this.loop = {start: +d.loop.start || 0, end: +d.loop.end || 0, on: !!d.loop.on};

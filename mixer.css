@@ -3,6 +3,10 @@
 #shelf #modules{padding:0;flex:0 1 auto}
 #shelf>.join{margin:0 0 4px;flex:none}#shelf>.join button{min-height:24px;padding:1px 12px;border-color:var(--line);font-weight:500}
 #shelf>.join .toggle[aria-pressed=true]{border-color:var(--ink)}
+/* The button at the end hides all that is below the blocks. Messages then show in this row. */
+#lower{flex:none;align-self:center;margin-left:auto;width:27px;min-height:22px;padding:0;border-color:var(--line);display:grid;place-items:center}
+.low #lower .icon{rotate:180deg}.low #shelf{align-items:center;padding-block:4px}.low #shelf>.join{margin:0}.low :is(#sizer,footer){display:none}
+#shelf>#log{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .console-on #piano{display:none}.console-on .dock{margin-bottom:0}
 .marking :is(.zoom,#fit){display:none}.marking .corner .main{padding-inline:6px;letter-spacing:-.01em}
 [data-type=bus]{--paint:var(--bus)} /* effects buses: the others have a color of their own, from DAW.tint, and data-dyed */
@@ -85,5 +89,5 @@ select.slot.add{color:var(--on)}select.slot.add:focus-visible{outline-color:var(
 body[data-type=bus] .send-knobs{--dial:44px;grid-template-columns:repeat(auto-fill,72px);padding-top:8px}
 body[data-type=bus] .group{flex:0 1 auto;min-width:220px;max-width:none}
 .feeds{padding-top:3px}.feeds button{min-height:29px}body[data-type=bus] .group .choice{padding-top:3px}
-@media(max-width:760px){#mixer{height:440px}#shelf{flex-wrap:wrap}}
+@media(max-width:760px){#mixer{height:440px}#shelf{flex-wrap:wrap}.low #shelf{flex-wrap:nowrap}#shelf>#log{flex-basis:0!important}.low #timeline{flex:1 1 0;height:auto}}
 .slot>button:only-child{padding-left:7px}
