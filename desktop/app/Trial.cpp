@@ -19,6 +19,7 @@ namespace {
     void run();
     void notes();
     void mixer();
+    void tabs (const std::string& strip);
     juce::String wrong;
 
   private:
@@ -50,11 +51,12 @@ namespace {
       if (wrong.isNotEmpty()) return;
       for (int i = 0; i < 1500 && d.loading(); i++) { juce::Thread::sleep (20); d.tick(); } // undo may bring a sound back that has to be read again
       const auto before = d.song();
-      act();
+      act(); d.tick();
       want (! d.holding(), what + ": something is still held.");
       want (is(), what + " did not do what it should (" + shell.said() + ").");
       if (steps) want (! (d.song() == before), what + ": nothing changed.");
       for (int i = 0; i < steps; i++) d.undo();
+      d.tick();
       want (d.song() == before, what + (steps ? ": undo does not bring it back." : ": the song changed."));
       d.setArea ({}); d.pick ({});
     }
@@ -193,6 +195,7 @@ namespace {
     const auto song = d.song();
     const auto idOf = [&] (const char* name) { for (const auto* list : { &d.song().tracks, &d.song().buses }) for (const auto& t : *list) if (t->name == name) return t->id; return std::string(); };
     const auto pluck = idOf ("Pluck"), wide = idOf ("Wide"), piano = idOf ("Piano"), left = idOf ("Chords, left"), right = idOf ("Chords, right"), room = idOf ("Room");
+    using View = ui::Panel::View;
     const auto was = panel.shown();
     const bool mixing = panel.mixing();
     const auto strip = [&] (const std::string& id) -> const Track& { return *d.song().strip (id); };
@@ -221,6 +224,18 @@ namespace {
     once ("An effects bus for several tracks", [&] { d.mark (pluck); d.mark (left, true); routes.newEffectsBus ("delay", routes.several()); }, [&] { return d.song().buses.size() == song.buses.size() + 1 && strip (left).sends.size() == 1 && strip (pluck).sends.size() == 2; });
     once ("Deleting a bus", [&] { routes.removeBus (room); picture ("deleting a bus"); want (shell.asking(), "It does not ask before a bus is deleted."); answer ("Delete"); }, [&] { return ! d.song().strip (room) && strip (pluck).sends.empty(); });
     d.mark (pluck); shell.trackMenu (pluck); picture ("the menu of a track"); juce::PopupMenu::dismissAllActiveMenus();
+    once ("Dragging a strip to another place", [&] {
+      auto *a = find (pluck, {}), *b = find (piano, {});
+      if (! a || ! b) return;
+      const auto ids = peersOf (d.song(), pluck);
+      over = a; const float x0 = (float) a->getX(); const juce::Point<float> p (30, 8), by ((float) (b->getX() - a->getX()), 0);
+      down (p);
+      for (int i = 1; i <= 6; i++) event (a->getLocalPoint (a->getParentComponent(), p + (by * ((float) i / 6)) + juce::Point<float> (x0, (float) a->getY())), p, juce::ModifierKeys::leftButtonModifier, 1, true, &juce::Component::mouseDrag);
+      picture ("dragging a strip");
+      up (p, p + juce::Point<float> (1, 0));
+      want (peersOf (d.song(), pluck) != ids, "The strip stays where it was.");
+    }, [&] { const auto now = peersOf (d.song(), pluck); return std::ranges::find (now, pluck) != now.end() && now.size() == song.tracks.size() && shell.said().startsWith ("Moved"); });
+    once ("Moving a bus by the keyboard", [&] { routes.newBus ({}); const auto id = d.track(); want (strip (id).color >= 0, "A new bus has no color."); routes.newBus ({}); const auto ids = peersOf (d.song(), id); d.tick(); auto* c = find (id, {}); if (! c) return; c->keyPressed ({ juce::KeyPress::leftKey, juce::ModifierKeys (ALT), 0 }); want (peersOf (d.song(), id) != ids, "The bus stays where it was."); }, [] { return true; }, 3);
 
     // every setting of every effect
     for (const auto& [type, name] : effectKinds()) once (str (name), [&, type_ = type, name_ = name] {
@@ -248,12 +263,13 @@ namespace {
       }
     }, [&] { return strip (pluck).effects.size() == 1; }, 2);
     routes.open ({}); d.tick(); picture ("effects of the master");
-    want (shell.effects (true)->isVisible(), "The effects of the master are not there.");
+    want (shell.effects()->isVisible() && panel.ofMaster(), "The effects of the master are not there.");
+    tabs (pluck);
 
     // every kind of sound
     for (const auto* type : KINDS) once (str (kindName (type)), [&] {
       d.change ([&] (Step& s) { s.sounds.push_back (pluck); }, [&] (Song& s) { setKind (*s.edit (pluck), type); s.edit (pluck)->name = "Tried"; });
-      d.mark (pluck); panel.show (0); d.tick();
+      d.mark (pluck); panel.show (View::sound); d.tick();
       auto& now = *shell.sound();
       const auto params = [&] { const auto& s = *strip (pluck).source (type); return s.dump(); };
       const auto fields = [&] { const auto& s = *strip (pluck).source (type); return std::string_view (type) == "midi" ? settingsOf (type, s["parts"][0]["params"]) : std::string_view (type) == "drums" ? drumFields (s["pads"][0]) : settingsOf (type, s["params"]); }();
@@ -267,7 +283,7 @@ namespace {
       if (auto* c = now.settings.find (fields.back().id)) { const juce::Point<float> p ((float) c->getWidth() / 2, 20); pull (c, p, p + juce::Point<float> (0, 50)); pull (c, p, p - juce::Point<float> (0, 25)); }
       want (params() != before, str (fields.back().label) + " of " + str (type) + " cannot be turned.");
     }, [&] { return strip (pluck).type == type; });
-    d.show (room); panel.show (0); d.tick(); picture ("a bus");
+    d.show (room); panel.show (View::sound); d.tick(); picture ("a bus");
 
     // several tracks as one
     once ("Consolidating", [&] { d.mark (piano); shell.duplicate(); const auto two = d.track(); d.mark (piano); d.mark (two, true); d.tick(); picture ("two tracks marked"); shell.consolidate(); if (shell.asked()) { picture ("consolidating"); answer ("Consolidate"); } }, [&] { return d.song().tracks.size() == song.tracks.size() && ! d.song().strip (piano) && strip (d.track()).type == "midi" && ! strip (d.track()).clips.empty(); }, 2);
@@ -278,6 +294,50 @@ namespace {
     want (d.song() == song, "The song is not what it was after the Mixer.");
     if (mixing) panel.showMixer (true); else panel.show (was);
     d.mark (piano); d.tick();
+  }
+
+  /* The tabs of the effects, the page of new ones, and what the whole panel can do. */
+  void Trial::tabs (const std::string& id) {
+    auto& panel = *shell.details();
+    auto& routes = shell.routing();
+    const auto chain = [&] { std::string out; for (const auto& e : chainOf (d.song(), id)) out += e.type + " "; return out; };
+    const auto tab = [&] (size_t i) { return panel.find (chainOf (d.song(), id)[i].id); };
+    const auto press = [&] (juce::Component* c, juce::Point<float> p) { over = c; down (p); up (p, p); };
+    const auto key = [&] (int k) { shell.keyPressed ({ k, juce::ModifierKeys(), 0 }); };
+    const auto fill = [&] (std::initializer_list<const char*> types) { d.change ([&] (Song& s) { s.edit (id)->effects.clear(); for (const auto* t : types) s.edit (id)->effects.push_back (*effectOf (s, id, addEffect (s, id, t))); auto& all = s.edit (id)->effects; std::vector<Fx> one; for (const auto& e : all) if (std::ranges::find (one, e.id, &Fx::id) == one.end()) one.push_back (e); all = one; }); };
+    d.mark (id); routes.open (id); d.tick();
+    once ("The tabs of effects", [&] {
+      fill ({ "eq", "compressor", "phaser", "delay" }); routes.open (id, chainOf (d.song(), id)[0].id);
+      d.tick(); picture ("four tabs");
+      const auto had = chain();
+      press (tab (1), { 60, 12 }); d.tick(); want (shell.effects()->shown() == chainOf (d.song(), id)[1].id, "A click does not open an effect.");
+      auto* c = tab (0);
+      const float x0 = (float) c->getX(), far = (float) tab (2)->getX() - x0 + 20;
+      over = c; down ({ 60, 12 });
+      for (int i = 1; i <= 6; i++) event (c->getLocalPoint (c->getParentComponent(), juce::Point<float> (x0 + 60 + far * (float) i / 6, 12)), { 60, 12 }, juce::ModifierKeys::leftButtonModifier, 1, true, &juce::Component::mouseDrag);
+      picture ("dragging a tab");
+      up ({ 60, 12 }, { 61, 12 });
+      want (chain() != had, "A tab does not go to another place.");
+    }, [&] { return chainOf (d.song(), id)[2].type == "eq" && shell.effects()->shown() == chainOf (d.song(), id)[2].id; }, 2);
+    once ("The lamp of a tab", [&] { fill ({ "eq", "compressor" }); d.tick(); press (tab (1), { 14, 12 }); }, [&] { return ! chainOf (d.song(), id)[1].on; }, 2);
+    once ("A chain that does not fit in", [&] { fill ({ "eq", "graphic", "gain", "compressor", "multiband", "saturation", "distortion", "phaser", "flanger", "chorus", "rotary", "ring", "delay", "reverb", "space", "width", "phase" }); routes.open (id, chainOf (d.song(), id)[9].id); picture ("many tabs"); },
+          [&] { const auto* c = tab (9); const auto* v = c->findParentComponentOfClass<juce::Viewport>(); return v->getViewArea().contains (c->getBounds()); });
+    once ("Choosing a new effect", [&] {
+      fill ({}); d.tick(); picture ("no effects");
+      fill ({ "eq" }); d.tick(); press (panel.find ({}), { 17, 12 }); want (shell.effects()->shown().empty(), "+ does not offer effects."); picture ("new effect");
+      routes.add (id, "delay");
+    }, [&] { return chain() == "eq delay " && shell.effects()->shown() == chainOf (d.song(), id)[1].id; }, 3);
+    once ("A preset from the list", [&] { fill ({ "delay" }); routes.open (id); d.tick(); shell.effects()->presets.pick (presetsOf ("delay")[3]); d.tick(); picture ("a preset"); }, [&] { return chainOf (d.song(), id)[0].data->value ("preset", "") == presetsOf ("delay")[3].name; }, 2);
+    once ("After an effect is deleted", [&] { fill ({ "eq", "compressor", "phaser" }); const auto all = chainOf (d.song(), id); routes.open (id, all[1].id); d.tick(); routes.remove (id, all[1].id); d.tick(); want (shell.effects()->shown() == all[2].id, "The next effect does not open."); routes.remove (id, all[2].id); d.tick(); want (shell.effects()->shown() == all[0].id, "The one before does not open."); }, [&] { return true; }, 3);
+
+    const int had = view.getHeight();
+    panel.hide (true); shell.say ("A line while the panel is away"); picture ("the panel is away");
+    want (panel.hidden() && view.getHeight() > had + 150 && ! shell.keybed()->isVisible(), "The panel does not go away.");
+    key ('X'); want (panel.mixing() && shell.keybed()->isVisible(), "X does not bring the Mixer back.");
+    panel.hide (true); routes.open (id); want (! panel.hidden() && shell.effects()->isVisible(), "An effect does not bring the panel back.");
+    routes.open ({}); d.tick(); want (panel.ofMaster(), "The master has no tabs."); d.mark (row (0).id); d.tick(); want (! panel.ofMaster(), "Selecting a track leaves the tabs of the master there.");
+    for (const int n : { 75, 150, 100 }) { shell.zoom (n); d.tick(); if (n != 100) picture ("interface size " + juce::String (n)); }
+    shell.say ({});
   }
 }
 

@@ -57,7 +57,8 @@ public:
   void newBlock() override;
   void notesMenu (double time) override;
   void chooseFiles (const std::string& track = {}) override;
-  void loadExample() override;
+  void openProject() override;
+  void sizes (juce::Component& under) override;
   void switchMode() override;
   Routing& routing() override { return routes; }
   void sure (const juce::String& title, const juce::String& lost, const juce::String& yes, std::function<void()>) override;
@@ -66,7 +67,8 @@ public:
 
   // ---------- commands
   void newProject();
-  void openProject();
+  void openDemo (const juce::String& id);
+  void missing(); // says what this version cannot play of the song
   void save (std::function<void()> then = {});
   void saveAs (std::function<void()> then = {});
   void options();
@@ -86,6 +88,11 @@ public:
   const juce::String& said() const { return line; }
   bool asking() const { return sheet != nullptr; }
   void mode (bool dark);
+  /* The size of everything, in percent. 100 is a notch below the size that all of it is drawn in, as in the Chrome version. */
+  int size() const { return std::clamp (settings_.getIntValue ("size", 100), 75, 150); }
+  float scale() const { return (float) size() / 100 * 12 / 13; }
+  void zoom (int percent);
+  std::function<void()> sized;
   void follow();
 
   void resized() override;
@@ -101,7 +108,7 @@ public:
   Tracks* tracks() { return rows.get(); }
   PianoRoll* notes() { return roll.get(); }
   Sound* sound() { return voice.get(); }
-  Effects* effects (bool master = false) { return (master ? master_ : effects_).get(); }
+  Effects* effects() { return effects_.get(); }
   Mixer* mixer() { return console.get(); }
   Panel* details() { return panel.get(); }
   Keybed* keybed() { return bed.get(); }
@@ -122,7 +129,6 @@ private:
   void sidesOf (std::shared_ptr<Incoming>);
   void arrive (std::shared_ptr<Incoming>);
   void chooseSample (const std::string& track, const std::string& pad); // for the keys, or for a drum
-  enum Tabs : size_t { SOUND, NOTES, EFFECTS, MASTER_EFFECTS };
   void words(); // the line at the foot
   void joinThese (const std::string& left, const std::string& right);
   void strip (bool pan, double value); // from the faders of a MIDI keyboard
@@ -139,7 +145,7 @@ private:
   std::unique_ptr<Tracks> rows;
   std::unique_ptr<Sound> voice;
   std::unique_ptr<PianoRoll> roll;
-  std::unique_ptr<Effects> effects_, master_; // of the selected track, and of the master
+  std::unique_ptr<Effects> effects_;
   std::unique_ptr<Mixer> console;
   std::unique_ptr<Panel> panel;
   Routing routes { *this };

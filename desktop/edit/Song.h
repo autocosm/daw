@@ -49,7 +49,7 @@ struct Fx {
 struct Track {
   std::string id, name, to, type; // `to` is a bus, or empty for the master. `type` is what plays a track
   bool bus = false, fx = false;   // `fx`: an effects bus
-  int color = 0;
+  int color = 0;                  // -1 for none, as an effects bus has
   Strip strip;
   std::vector<Clip> clips;
   std::vector<Fx> effects;
@@ -68,6 +68,8 @@ struct Track {
 
 /* The color of the nth new track, as a project keeps it: 18 times the lightness plus the hue. See src/colors.js. */
 int nthColor (int n);
+/* That of the nth new bus, always from the dark row. Effects buses have none. */
+int busColor (int n);
 
 struct Loop { double start = 0, end = 0; bool on = false; bool has() const { return end > start; } bool operator== (const Loop&) const = default; };
 
@@ -79,7 +81,7 @@ struct Song {
   double bpm = 120;    // quarter notes a minute
   std::vector<Sign> meter { {} };
   Loop loop;
-  int dyed = 0;        // how many tracks have taken a color
+  int dyed = 0, dyedBuses = 0; // how many tracks have taken a color, and how many buses
   std::vector<Shared<Track>> tracks, buses;
   std::vector<Fx> effects; // of the master
   Shared<Json> lanes;

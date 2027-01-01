@@ -28,7 +28,7 @@ struct Mixer::Slot : juce::Component {
     g.setColour (WHITE); g.setFont (font (11.5f, Weight::bold)); g.drawText (name, getLocalBounds().withTrimmedLeft (16).withTrimmedRight (2), juce::Justification::centredLeft, true);
     if (hasKeyboardFocus (false)) g.drawRoundedRectangle (r.reduced (2), 3, 1.5f);
   }
-  void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) mixer.host.routing().effectMenu (strip, id); }
+  void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) mixer.host.routing().effectMenu (strip, id, false); }
   void mouseDrag (const juce::MouseEvent& e) override {
     if (e.mods.isPopupMenu() || mixer.given || e.getMouseDownX() < 16 || (! mixer.drag.on && e.getDistanceFromDragStart() < 5)) return;
     mixer.dragged (*this, e.getEventRelativeTo (&mixer).getPosition());
@@ -161,7 +161,7 @@ struct Mixer::Channel : juce::Component {
     const auto turn = [this] (bool daw::Strip::* what) { host.desk().turn ([&] (Song& s) { if (auto* t = s.edit (id)) t->strip.*what = ! (t->strip.*what); }); };
     mute.onClick = [turn] { turn (&daw::Strip::mute); }; solo.onClick = [turn] { turn (&daw::Strip::solo); };
     mode.onClick = [this] { host.desk().change ([&] (Song& s) { if (auto* t = s.edit (id)) setMode (*t, modeOf (t->strip) == Mode::mono ? Mode::stereo : modeOf (t->strip) == Mode::stereo ? Mode::split : Mode::mono); }); };
-    addMouseListener (this, true);
+    addMouseListener (this, true); setWantsKeyboardFocus (true); setMouseClickGrabsKeyboardFocus (false);
   }
   static Dial figure() { auto d = Dial::volume; d.unit = "level"; return d; }
   const Track* track() const { return host.desk().song().strip (id); }
@@ -185,7 +185,7 @@ struct Mixer::Channel : juce::Component {
     cold = t && t->isFrozen();
 
     // its effects
-    const auto lamp = (main || (t && t->bus) ? MASTER : paper).interpolatedWith (WHITE, .28f);
+    const auto lamp = (main || (t && t->color < 0) ? MASTER : paper).interpolatedWith (WHITE, .28f);
     bool moved = whole;
     if (lights.size() != chain.size() || ! std::ranges::equal (lights, chain, {}, [] (const auto& l) { return std::string_view (l->id); }, [] (const auto& e) { return std::string_view (e.id); })) {
       lights.clear();
@@ -289,12 +289,27 @@ struct Mixer::Channel : juce::Component {
     g.setColour (findColour (on));
     if (picked) { g.drawRect (getLocalBounds(), 2); g.drawRect (getLocalBounds().reduced (4), 2); }
     else if (shown) g.drawRect (getLocalBounds(), 3);
+    if (hasKeyboardFocus (false)) g.drawRect (name.getBounds().expanded (1), 1);
   }
+  bool plain (const juce::Component* c) const { return c == this || c == &lamps || c == &sendList || c == &slotList || c == &slots || c == &sends; } // nothing that does something by itself
+  void mouseDrag (const juce::MouseEvent& e) override {
+    if (main || e.mods.isPopupMenu() || e.mods.isCommandDown() || e.mods.isShiftDown() || ! (plain (e.eventComponent) || e.eventComponent == &name) || (! mixer.carry.on() && e.getDistanceFromDragStart() < 5)) return;
+    mixer.carried (*this, e);
+  }
+  void mouseUp (const juce::MouseEvent&) override { if (mixer.carry.on()) mixer.put (*this); mixer.given = false; }
+  bool keyPressed (const juce::KeyPress& k) override { // the same by keyboard: Alt and an arrow moves it
+    const int by = k.isKeyCode (juce::KeyPress::leftKey) ? -1 : k.isKeyCode (juce::KeyPress::rightKey) ? 1 : 0;
+    if (main || ! by || ! k.getModifiers().isAltDown()) return false;
+    host.routing().shift (id, by);
+    return true;
+  }
+  void focusGained (FocusChangeType) override { repaint(); }
+  void focusLost (FocusChangeType) override { repaint(); }
   void mouseDown (const juce::MouseEvent& e) override {
     if (main) return;
     auto& d = host.desk();
     const auto* c = e.eventComponent;
-    const bool own = c == this || c == &lamps || c == &sendList || c == &slotList || c == &slots || c == &sends, titled = c == &name;
+    const bool own = plain (c), titled = c == &name;
     if (e.mods.isPopupMenu()) {
       d.show (id); if (! d.isMarked (id)) d.mark (id);
       if (! dynamic_cast<const Slot*> (c) && ! dynamic_cast<const Tap*> (c)) { if (const auto* tap = c->findParentComponentOfClass<Tap>()) host.routing().sendMenu (id, tap->bus); else host.trackMenu (id); }
@@ -401,7 +416,7 @@ void Mixer::sync() {
   const auto more = many ? " for " + juce::String (many) : juce::String();
   bus->setButtonText ("Bus" + more); fx->setButtonText ("Effects bus" + more);
   bus->setTitle ("New bus" + (many ? more + " strips" : juce::String())); fx->setTitle ("New effects bus" + (many ? more + " strips" : juce::String()));
-  if (moved || before != after) place();
+  if (moved || before != after) { if (carry.on()) { carry.end(); given = true; } place(); }
   if (! focus.empty()) { for (auto* c : all()) for (const auto& l : c->lights) if (l->id == focus) l->grabKeyboardFocus(); focus.clear(); }
   if (const auto selected = host.desk().track(); selected != chosen) { chosen = selected; if (shows.empty() && ! isMouseButtonDown (true)) shows = chosen; } // not under the mouse that chooses it
   if (! shows.empty()) {
@@ -447,6 +462,31 @@ void Mixer::paintOverChildren (juce::Graphics& g) {
   g.setFont (font (11.5f, Weight::bold)); g.drawText (drag.name, r.withTrimmedLeft (8), juce::Justification::centredLeft, true);
 }
 
+// ---------- a strip on its way
+void Mixer::carried (Channel& c, const juce::MouseEvent& e) {
+  if (given) return;
+  const bool bus_ = std::ranges::find (buses, &c, [] (const auto& x) { return x.get(); }) != buses.end();
+  auto& in = bus_ ? sums : row;
+  const auto at = e.getEventRelativeTo (&in.inside);
+  if (! carry.on()) {
+    std::vector<juce::Component*> list;
+    size_t which = 0;
+    for (const auto& id : peersOf (host.desk().song(), c.id)) for (const auto& x : bus_ ? buses : tracks) if (x->id == id) { if (x.get() == &c) which = list.size(); list.push_back (x.get()); }
+    if (list.size() < 2) return;
+    carry.take (list, which, GAP, at.getMouseDownX());
+    c.beginDragAutoRepeat (40); // the desk scrolls while the mouse stays at its end
+  }
+  const auto p = e.getEventRelativeTo (&in).getPosition();
+  in.autoScroll (p.x, in.getHeight() / 2, 24, 8);
+  carry.move (at.x);
+}
+void Mixer::put (Channel& c) {
+  const auto to = carry.at();
+  const bool same = to == carry.was();
+  carry.end();
+  if (same) place(); else host.routing().place (c.id, (int) to);
+}
+
 // ---------- an effect on its way
 void Mixer::dragged (const Slot& s, juce::Point<int> p) {
   drag.on = true; drag.strip = s.strip; drag.effect = s.id; drag.name = s.name; drag.mouse = p; drag.at = -1;
@@ -466,7 +506,7 @@ void Mixer::dropped (const Slot& s) {
   if (d.to == s.strip) { const auto& list = chainOf (host.desk().song(), s.strip); const int was = (int) (std::ranges::find (list, s.id, &Fx::id) - list.begin()); if (at > was) at--; if (at == was) return; }
   host.routing().move (s.strip, s.id, d.to, at);
 }
-bool Mixer::drop() { if (! drag.on) return false; drag = {}; given = true; repaint(); return true; }
+bool Mixer::drop() { if (carry.on()) { carry.end(); given = true; place(); return true; } if (! drag.on) return false; drag = {}; given = true; repaint(); return true; }
 
 juce::Component* Mixer::find (const std::string& strip, const juce::String& title) const {
   const std::function<juce::Component* (juce::Component*)> in = [&] (juce::Component* c) -> juce::Component* {

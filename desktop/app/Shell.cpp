@@ -1,6 +1,6 @@
 #include "Shell.h"
 #include "../engine/Names.h"
-#include "Example.h"
+#include "DawDemos.h"
 
 #include <cmath>
 
@@ -19,20 +19,17 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
   desk_.snap = s.getBoolValue ("snap", true); desk_.countIn = s.getBoolValue ("count"); desk_.setMetronome (s.getBoolValue ("click"));
   for (const auto& p : juce::StringArray::fromLines (s.getValue ("recent"))) if (juce::File::isAbsolutePath (p)) desk_.recent.emplace_back (p);
   top = std::make_unique<Display> (*this); ribbon = std::make_unique<Controls> (*this); rows = std::make_unique<Tracks> (*this);
-  roll = std::make_unique<PianoRoll> (*this); console = std::make_unique<Mixer> (*this); panel = std::make_unique<Panel> (*this); bed = std::make_unique<Keybed> (*this);
-  voice = std::make_unique<Sound> (*this, data.getChildFile ("presets.json")); effects_ = std::make_unique<Effects> (*this, false); master_ = std::make_unique<Effects> (*this, true);
-  panel->add ("Sound", *voice); panel->add ("Piano roll", *roll); panel->add ("Effects", *effects_); panel->add ("Master effects", *master_); panel->setMixer (*console);
-  panel->offer (MASTER_EFFECTS, false);
+  roll = std::make_unique<PianoRoll> (*this); console = std::make_unique<Mixer> (*this); bed = std::make_unique<Keybed> (*this);
+  voice = std::make_unique<Sound> (*this, data.getChildFile ("presets.json")); effects_ = std::make_unique<Effects> (*this);
+  panel = std::make_unique<Panel> (*this, *voice, *roll, *effects_, *console);
   voice->addMidi = [this] { chooseFiles (desk_.track()); }; voice->addSample = [this] (const std::string& t, const std::string& pad) { chooseSample (t, pad); };
   panel->moved = [this] { bed->keys = ! panel->mixing(); resized(); heard(); };
   bed->keys = ! panel->mixing();
   routes.opened = [this] (const std::string& id, const std::string& effect) {
-    (id.empty() ? master_ : effects_)->choose (id, effect);
     if (! id.empty()) desk_.show (id);
-    panel->offer (MASTER_EFFECTS, id.empty() || panel->shown() == MASTER_EFFECTS); panel->show (id.empty() ? MASTER_EFFECTS : EFFECTS);
-    heard();
+    panel->showEffect (id, effect);
   };
-  routes.made = [this] (const std::string& id) { panel->showMixer (true); console->reveal (id); };
+  routes.made = [this] (const std::string& id) { if (! panel->hidden()) panel->showMixer (true); console->reveal (id); };
   for (juce::Component* c : std::initializer_list<juce::Component*> { top.get(), ribbon.get(), rows.get(), panel.get(), bed.get() }) addAndMakeVisible (c);
   touch_.changed = [this] { bed->light(); }; touch_.strip = [this] (bool pan, double v) { strip (pan, v); };
   audio.hearKeys = false; // the test app's own tones
@@ -40,6 +37,7 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
   audio.midiChanged = [this] { touch_.releaseNotes(); bed->midi (audio.midiDevices); };
   desk_.heard = [this] { heard(); };
   desk_.say = [this] (const std::string& t) { say (str (t)); };
+  desk_.arrived = [this] { missing(); };
   desk_.trouble = [this] (const std::string& t) { trouble (t); };
   audio.cardChanged = [this] { take_.finish(); take_.late = audio.late(); desk_.card (audio.sampleRate()); };
   auto& r = *ribbon;
@@ -74,9 +72,9 @@ Shell::~Shell() {
   audio.deafen(); audio.played = nullptr; audio.midiChanged = nullptr;
   frames.reset(); stopTimer();
   audio.cardChanged = nullptr;
-  desk_.heard = nullptr; desk_.say = nullptr; desk_.trouble = nullptr;
+  desk_.heard = nullptr; desk_.say = nullptr; desk_.arrived = nullptr; desk_.trouble = nullptr;
   if (callout) callout->dismiss();
-  sheet.reset(); bed.reset(); panel.reset(); console.reset(); master_.reset(); effects_.reset(); voice.reset(); roll.reset(); rows.reset(); ribbon.reset(); top.reset();
+  sheet.reset(); bed.reset(); panel.reset(); console.reset(); effects_.reset(); voice.reset(); roll.reset(); rows.reset(); ribbon.reset(); top.reset();
 }
 
 void Shell::begin() {
@@ -102,10 +100,7 @@ void Shell::timerCallback() {
 void Shell::heard() {
   const auto& d = desk_;
   touch_.sync();
-  const auto* shown = d.current();
-  panel->offer (SOUND, true, shown && shown->bus ? "Bus" : "Sound"); panel->offer (NOTES, ! shown || ! shown->bus);
-  if (panel->shown() != MASTER_EFFECTS || panel->mixing()) panel->offer (MASTER_EFFECTS, false);
-  top->sync(); ribbon->sync(); rows->sync(); panel->sync(); voice->sync(); effects_->sync(); master_->sync(); roll->sync(); console->sync(); bed->sync();
+  top->sync(); ribbon->sync(); rows->sync(); panel->sync(); voice->sync(); roll->sync(); console->sync(); bed->sync();
   auto& r = *ribbon;
   const auto& bench = rows->tools.bench;
   const bool some = inNotes() ? ! roll->roll.picked().empty() : bench.any() || ! d.marked().empty();
@@ -120,13 +115,13 @@ void Shell::follow() {
   const auto& s = desk_.song();
   peaks.clear(); peaks[{}] = desk_.player.peak ({});
   for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) peaks[t->id] = desk_.player.peak (t->id);
-  top->follow(); ribbon->follow(); rows->follow(); roll->follow(); console->follow(); voice->follow(); effects_->follow(); master_->follow();
+  top->follow(); ribbon->follow(); rows->follow(); roll->follow(); console->follow(); voice->follow(); effects_->follow();
 }
 void Shell::sure (const juce::String& title, const juce::String& lost, const juce::String& yes, std::function<void()> then) {
   ask (std::make_unique<Question> (title, lost, std::vector<std::pair<juce::String, std::function<void()>>> { { "Cancel", nullptr }, { yes, std::move (then) } }, true));
 }
 void Shell::say (const juce::String& t) { line = t; saidAt = juce::Time::getMillisecondCounter(); words(); }
-void Shell::words() { bed->say (line, card); }
+void Shell::words() { bed->say (line, card); panel->say (line.isEmpty() ? card : line); }
 void Shell::trouble (const std::string& t) { ask (std::make_unique<Question> ("That did not work", str (t), std::vector<std::pair<juce::String, std::function<void()>>> { { "OK", nullptr } })); }
 void Shell::ask (std::unique_ptr<Sheet> s) {
   if (callout) callout->dismiss();
@@ -157,11 +152,20 @@ void Shell::leave (std::function<void()> then) {
 }
 void Shell::newProject() { leave ([this] { ask (std::make_unique<NewSheet> (settings_, [this] (Desk::Fresh f) { desk_.create (f); })); }); }
 void Shell::open (const juce::File& f) { desk_.open (f); }
+static std::vector<OpenSheet::Demo> demos() {
+  std::vector<OpenSheet::Demo> out;
+  const auto text_ = [] (const daw::Json& x, const char* k) { return str (x[k].get<std::string>()); };
+  for (const auto& x : daw::Json::parse (DawDemos::demos_json, DawDemos::demos_json + DawDemos::demos_jsonSize)) {
+    const int s = juce::roundToInt (x["seconds"].get<double>());
+    out.push_back ({ text_ (x, "id"), text_ (x, "name"), text_ (x, "about"), juce::String (s / 60) + ":" + juce::String (s % 60).paddedLeft ('0', 2) + ", " + plain (x["bpm"].get<double>()) + " BPM" });
+  }
+  return out;
+}
 void Shell::openProject() {
   leave ([this] {
     std::vector<juce::File> all = desk_.recent;
     for (const auto& f : home().findChildFiles (juce::File::findDirectories, false)) if (std::ranges::find (all, f) == all.end()) all.push_back (f);
-    ask (std::make_unique<OpenSheet> (all, home(), [this] (juce::File f) { open (f); }));
+    ask (std::make_unique<OpenSheet> (all, home(), [this] (juce::File f) { open (f); }, demos(), [this] (juce::String id) { openDemo (id); }));
   });
 }
 void Shell::save (std::function<void()> then) {
@@ -179,16 +183,18 @@ void Shell::saveAs (std::function<void()> then) {
 void Shell::options() {
   ask (std::make_unique<OptionsSheet> (desk_, [this] (juce::String n) { desk_.rename (n.toStdString()); }, [this] { desk_.folder().revealToUser(); }, [this] { saveAs(); }));
 }
-void Shell::loadExample() {
-  leave ([this] {
-    const auto at = data.getChildFile ("Example").getChildFile (JUCE_APPLICATION_VERSION_STRING);
-    desk_.openCopy ([at] {
-      const auto there = at.getChildFile ("Example song");
-      if (there.getChildFile ("project.json").existsAsFile()) return there;
-      at.deleteRecursively(); // half of one
-      return makeExample (at);
-    });
+void Shell::openDemo (const juce::String& id) {
+  const auto at = data.getChildFile ("Demo songs").getChildFile (id + ".zip");
+  desk_.openCopy ([at, id] {
+    int size = 0;
+    const auto* bytes = DawDemos::getNamedResource ((id + "_zip").toRawUTF8(), size);
+    if (! bytes || ! at.getParentDirectory().createDirectory() || ! at.replaceWithData (bytes, (size_t) size)) throw std::runtime_error ("The demo song could not be written to " + at.getParentDirectory().getFullPathName().toStdString() + ".");
+    return at;
   });
+}
+void Shell::missing() {
+  const auto what = daw::Project::from (desk_.song().json()).missing();
+  if (! what.empty() && ! sheet) ask (std::make_unique<MissingSheet> (str (desk_.song().name), what));
 }
 void Shell::projectMenu (juce::Component& under) {
   juce::PopupMenu m;
@@ -242,7 +248,7 @@ void Shell::trackMenu (const std::string& id) {
   const bool all = std::ranges::all_of (list, [&] (const auto& x) { return desk_.song().track (x) != nullptr; });
   const auto some = n > 1 ? " " + str (count (n, all ? "track" : "strip")) : juce::String();
   const auto turn = [this, list] (bool daw::Strip::* what, bool to) { desk_.turn ([&] (Song& s) { for (const auto& x : list) if (auto* y = s.edit (x)) y->strip.*what = to; }); };
-  const auto go = [this, id] (Tabs tab) { return [this, id, tab] { desk_.show (id); panel->show (tab); }; };
+  const auto go = [this, id] (Panel::View v) { return [this, id, v] { desk_.show (id); panel->show (v); }; };
   m.addSectionHeader (str (t->name));
   item (m, "Rename", {}, true, [this, id] { if (panel->mixing()) console->rename (id); else rows->rename (id); });
   if (! t->bus) {
@@ -250,18 +256,18 @@ void Shell::trackMenu (const std::string& id) {
     item (m, "Copy" + some, keysOf ('C'), true, [this] { copyTracks(); });
     item (m, boardText().isEmpty() ? juce::String ("Paste") : "Paste " + boardText(), keysOf ('V'), boardText().isNotEmpty() && ! std::holds_alternative<CopiedNotes> (board), [this] { paste(); });
     m.addSeparator();
-    item (m, "Color\u2026"_u, {}, true, [this, id] { colors (id, *rows); });
     juce::PopupMenu kinds;
-    for (const auto* k : KINDS) { juce::PopupMenu::Item i (str (kindName (k))); i.isTicked = t->type == k; i.isEnabled = ! t->isFrozen(); i.itemID = 80; i.action = [this, id, kind = std::string (k)] { desk_.change ([&] (Song& s) { if (auto* x = s.edit (id)) setKind (*x, kind); }); desk_.show (id); panel->show (SOUND); }; kinds.addItem (std::move (i)); }
+    for (const auto* k : KINDS) { juce::PopupMenu::Item i (str (kindName (k))); i.isTicked = t->type == k; i.isEnabled = ! t->isFrozen(); i.itemID = 80; i.action = [this, id, kind = std::string (k)] { desk_.change ([&] (Song& s) { if (auto* x = s.edit (id)) setKind (*x, kind); }); desk_.show (id); if (! panel->hidden()) panel->show (Panel::View::sound); }; kinds.addItem (std::move (i)); }
     m.addSubMenu ("Sound source", kinds);
   }
+  item (m, "Color\u2026"_u, {}, true, [this, id] { colors (id, *rows); });
   m.addSeparator();
   item (m, "Mute", {}, true, [turn, on_ = ! t->strip.mute] { turn (&daw::Strip::mute, on_); }, t->strip.mute);
   item (m, "Solo", {}, true, [turn, on_ = ! t->strip.solo] { turn (&daw::Strip::solo, on_); }, t->strip.solo);
   m.addSeparator();
-  item (m, t->bus ? "Show what plays into it" : "Show sound", {}, true, go (SOUND));
-  if (! t->bus && t->type != "audio") item (m, "Show piano roll", {}, true, go (NOTES));
-  item (m, "Show effects", {}, true, go (EFFECTS));
+  item (m, t->bus ? "Show what plays into it" : "Show sound", {}, true, go (Panel::View::sound));
+  if (! t->bus && t->type != "audio") item (m, "Show piano roll", {}, true, go (Panel::View::notes));
+  item (m, "Show effects", {}, true, [this, id] { routes.open (id); });
   m.addSeparator();
   if (t->bus) item (m, "New bus", {}, true, [this] { routes.newBus ({}); });
   else item (m, n > 1 ? "New bus for" + some : juce::String ("New bus for this track"), {}, true, [this, list] { routes.newBus (list); });
@@ -277,14 +283,14 @@ void Shell::trackMenu (const std::string& id) {
 }
 void Shell::colors (const std::string& id, juce::Component& under) {
   const auto* t = desk_.song().strip (id);
-  if (! t || t->bus) return;
-  if (panel->mixing()) rows->reveal (id);
+  if (! t) return;
+  auto* strip = panel->mixing() ? console->find (id, {}) : nullptr;
   const int place = desk_.song().place (id), y = View::RULER + 31 + place * rows->at.row - rows->at.top;
-  const auto area = &under == rows.get() || ! under.isShowing() ? getLocalArea (rows.get(), juce::Rectangle<int> (0, y, 12, rows->at.row)) : getLocalArea (&under, under.getLocalBounds().withWidth (12));
+  const auto area = strip ? getLocalArea (strip, strip->getLocalBounds().removeFromTop (20)) : t->bus ? getLocalArea (panel.get(), juce::Rectangle<int> (160, 8, 130, 27)) : &under == rows.get() || ! under.isShowing() ? getLocalArea (rows.get(), juce::Rectangle<int> (0, y, 12, rows->at.row)) : getLocalArea (&under, under.getLocalBounds().withWidth (12));
   callout = &juce::CallOutBox::launchAsynchronously (std::make_unique<Swatches> (t->color, [this, id] (int c) {
     if (callout) callout->dismiss();
     desk_.change ([&] (Song& s) { // all that are marked, if it is one of them
-      for (const auto& x : s.tracks) if (x->id == id || (desk_.isMarked (id) && desk_.isMarked (x->id))) s.edit (x->id)->color = c;
+      for (const auto* list : { &s.tracks, &s.buses }) for (const auto& x : *list) if (x->id == id || (desk_.isMarked (id) && desk_.isMarked (x->id))) s.edit (x->id)->color = c;
     });
   }), area, this);
 }
@@ -294,7 +300,16 @@ void Shell::signature (const std::string& id, int bar, juce::Rectangle<int> unde
 void Shell::exportMix() { if (take_.on()) record(); ask (std::make_unique<ExportSheet> (desk_, settings_, home())); }
 void Shell::soundCard() { ask (std::make_unique<CardSheet> (audio, [this] (juce::String t) { say (t); })); }
 
+void Shell::sizes (juce::Component& under) {
+  if (callout) { callout->dismiss(); return; }
+  callout = &juce::CallOutBox::launchAsynchronously (std::make_unique<SizeBox> ([this] { return size(); }, [this, safe = SafePointer (&under)] (int n) {
+    zoom (n);
+    if (callout && safe) callout->updatePosition (getLocalArea (safe, safe->getLocalBounds()), getLocalBounds());
+  }), getLocalArea (&under, under.getLocalBounds()), this);
+}
+
 // ---------- the window
+void Shell::zoom (int percent) { settings_.setValue ("size", percent); if (sized) sized(); }
 void Shell::mode (bool dark) { setDark (dark); look.refresh(); sendLookAndFeelChange(); heard(); repaint(); }
 void Shell::switchMode() { mode (! theme().dark); settings_.setValue ("dark", theme().dark); }
 
@@ -303,9 +318,10 @@ void Shell::resized() {
   top->setBounds (r.removeFromTop (TOP).withTrimmedTop (8).reduced (12, 0));
   ribbon->setBounds (r.removeFromTop (RIBBON));
   r.removeFromTop (1);
-  bed->setBounds (r.removeFromBottom (bed->tall()));
+  bed->setVisible (! panel->hidden());
+  if (bed->isVisible()) bed->setBounds (r.removeFromBottom (bed->tall()));
   panel->most = r.getHeight() - 170;
-  panel->setBounds (r.removeFromBottom (std::clamp (panel->tall (getHeight()), Panel::LEAST, std::max (Panel::LEAST, panel->most))));
+  panel->setBounds (r.removeFromBottom (std::clamp (panel->tall (getHeight()), panel->least(), std::max (panel->least(), panel->most))));
   rows->setBounds (r);
   if (sheet) sheet->setBounds (getLocalBounds());
 }
@@ -318,6 +334,7 @@ void Shell::mouseDown (const juce::MouseEvent& e) {
   // commands are about notes once one has clicked into the piano roll, and about blocks and tracks after a click into the Tracks view
   const auto in = [&] (const juce::Component& c) { return e.eventComponent == &c || c.isParentOf (e.eventComponent); };
   if (const bool now = in (*roll) || (! in (*rows) && roll->active); now != roll->active) { roll->active = now; heard(); }
+  if (panel->ofMaster() && in (*rows) && desk_.current()) { panel->leaveMaster(); }
   // a click anywhere else ends typing
   auto* f = getCurrentlyFocusedComponent();
   if (auto* text = dynamic_cast<juce::TextEditor*> (f); text && ! sheet && e.eventComponent != text && ! text->isParentOf (e.eventComponent) && ! dynamic_cast<juce::TextEditor*> (e.eventComponent)) grabKeyboardFocus();
@@ -360,7 +377,7 @@ bool Shell::keyPressed (const juce::KeyPress& k) {
   if (bed->press (k)) return true;
   if (k.isKeyCode (juce::KeyPress::spaceKey)) { if (shift) d.stop(); else d.playPause(); return true; }
   if (k.isKeyCode (juce::KeyPress::deleteKey) || k.isKeyCode (juce::KeyPress::backspaceKey)) { if (inNotes() || rows->tools.bench.any()) remove (shift); return true; } // a track has its own question, from its X
-  if (k.isKeyCode (juce::KeyPress::escapeKey)) { touch_.silence(); if (rows->tools.busy()) rows->tools.drop(); else if (console->drop() || effects_->drop() || master_->drop() || notes.drop()) {} else if (d.holding()) d.giveUp(); else if (d.player.playing()) d.pause(); else if (inNotes() && ! notes.roll.picked().empty()) { notes.roll.pick ({}); heard(); } else if (! rows->tools.escape()) { d.pick ({}); if (d.marked().size() > 1) d.mark (d.track()); } return true; }
+  if (k.isKeyCode (juce::KeyPress::escapeKey)) { touch_.silence(); if (rows->tools.busy()) rows->tools.drop(); else if (console->drop() || panel->drop() || notes.drop()) {} else if (d.holding()) d.giveUp(); else if (d.player.playing()) d.pause(); else if (inNotes() && ! notes.roll.picked().empty()) { notes.roll.pick ({}); heard(); } else if (! rows->tools.escape()) { d.pick ({}); if (d.marked().size() > 1) d.mark (d.track()); } return true; }
   if (inNotes()) {
     const int side = k.isKeyCode (juce::KeyPress::rightKey) ? 1 : k.isKeyCode (juce::KeyPress::leftKey) ? -1 : 0, up_ = k.isKeyCode (juce::KeyPress::upKey) ? 1 : k.isKeyCode (juce::KeyPress::downKey) ? -1 : 0;
     if (side || up_) { notes.arrow (side, up_, shift); notes.sync(); return true; }

@@ -120,7 +120,7 @@ namespace {
       }
       const auto drums = phrase (hits);
 
-      for (const auto& [type, d] : all.at ("effects").items()) {
+      for (const auto& [type, d] : all.at ("effects").items()) if (knowsEffect (type)) {
         int i = 0;
         for (const auto& preset : d.at ("presets")) {
           Json e { { "id", "e" }, { "type", type }, { "on", true }, { "params", preset.at ("params") } };
@@ -129,7 +129,7 @@ namespace {
           add ("effects", type, i++, preset.at ("name"), { { "type", "audio" }, { "clips", Json::array ({ block }) }, { "effects", Json::array ({ e }) }, { "sources", { { "audio", { { "params", { { "level", 1 } } } } } } } });
         }
       }
-      for (const auto& [type, d] : all.at ("sources").items()) if (type != "drums") {
+      for (const auto& [type, d] : all.at ("sources").items()) if (type != "drums" && knowsSource (type)) {
         int i = 0;
         for (const auto& preset : d.at ("presets")) {
           Json p = Json::object(); // a saved sound has all settings: what is missing keeps the value of the first preset

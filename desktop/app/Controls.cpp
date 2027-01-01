@@ -85,7 +85,7 @@ void Knob::paint (juce::Graphics& g) {
   }
   if (hasKeyboardFocus (false)) { g.setColour (ink); g.drawEllipse (f.reduced (.6f), 1.2f); }
   g.setColour (ink);
-  if (title) { g.setFont (font (size, Weight::light)); g.drawFittedText (str (what.shorter.empty() ? what.label : what.shorter), getLocalBounds().withTrimmedTop (dial).withHeight ((int) (size * 1.3f)), juce::Justification::centred, 1, .8f); }
+  if (title) { g.setFont (font (size)); g.drawFittedText (str (what.shorter.empty() ? what.label : what.shorter), getLocalBounds().withTrimmedTop (dial).withHeight ((int) (size * 1.3f)), juce::Justification::centred, 1, .8f); }
   if (! typing.busy() && ! plain) { g.setFont (font (size, Weight::bold)); g.drawFittedText (str (what.say (v)), words(), juce::Justification::centred, 1, .75f); }
 }
 void Knob::put (double v) { if (v != handle.get()) { handle.set (v); sync(); } }
@@ -229,7 +229,7 @@ void SidesKnob::paint (juce::Graphics& g) {
   node (l, "L", false); node (r, "R", true);
   g.setColour (ink);
   if (getHeight() < dial + 8) return; // there is no room for words
-  if (title) { g.setFont (font (size, Weight::light)); g.drawText ("Pan", getLocalBounds().withTrimmedTop (dial - 3).withHeight ((int) (size * 1.3f)), juce::Justification::centred, false); }
+  if (title) { g.setFont (font (size)); g.drawText ("Pan", getLocalBounds().withTrimmedTop (dial - 3).withHeight ((int) (size * 1.3f)), juce::Justification::centred, false); }
   const auto say = [] (double v) { return std::abs (v) < .005 ? juce::String ("C") : juce::String (juce::roundToInt (std::abs (v) * 100)) + (v < 0 ? "L" : "R"); };
   g.setFont (font (size, Weight::bold));
   g.drawFittedText (say (l) + " " + say (r), getLocalBounds().withTrimmedTop (dial - 3 + (title ? (int) (size * 1.2f) : 0)).withHeight ((int) (size * 1.35f)), juce::Justification::centred, 1, .75f);

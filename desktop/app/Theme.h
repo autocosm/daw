@@ -29,12 +29,13 @@ juce::String colorName (int);
 /* On a track with several instruments, the notes of each have their own ink. */
 Colour partInk (int part, int color);
 
-enum class Weight { light, normal, bold };
+/* Small text is never heavier than medium, as in the Chrome version: bold is for titles and the display. */
+enum class Weight { normal, bold };
 juce::Font font (float size = 13, Weight = Weight::normal);
 float textWidth (const juce::Font&, const juce::String&);
 
 /* The line icons, drawn on a grid of 24 by 24. */
-enum class Icon { none, loop, click, snap, undo, redo, cut, copy, paste, trash, add, close, fit, mono, stereo, split, ice, pointer, marquee, fold, lanes, wide, high, tape, sun, moon, play, pause, stop, record, write, pencil, eraser, glue, hush, fade, slip };
+enum class Icon { none, loop, click, snap, undo, redo, cut, copy, paste, trash, add, close, fit, mono, stereo, split, ice, pointer, marquee, fold, lanes, wide, high, tape, sun, moon, play, pause, stop, record, write, pencil, eraser, glue, hush, fade, slip, unfold };
 const juce::Path& iconPath (Icon);
 void drawIcon (juce::Graphics&, Icon, juce::Rectangle<float>, Colour);
 

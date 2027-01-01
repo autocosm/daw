@@ -131,7 +131,7 @@ void Shell::consolidate() {
     touch_.releaseNotes();
     std::vector<std::string> made;
     if (! desk_.change ([&] (Song& s) { made = daw::edit::consolidate (s, ids); }) || made.empty()) return;
-    desk_.mark (made[0]); panel->show (SOUND);
+    desk_.mark (made[0]); if (! panel->hidden()) panel->show (Panel::View::sound);
     desk_.tick(); rows->reveal (made[0]);
     say ((made.size() == 1 ? juce::String (ids.size()) + " tracks are now " + str (desk_.song().stripName (made[0])) : "There were more than 16 instruments, so they are now " + juce::String (made.size()) + " tracks") + ". Undo brings them back.");
   };
@@ -256,7 +256,7 @@ void Shell::openBlock (const std::string& id) {
   if (! f) return;
   if (f->clip->sound) { rows->tools.settings (id); return; }
   desk_.show (f->track->id); desk_.pick ({ id });
-  panel->show (NOTES);
+  panel->show (Panel::View::notes);
   heard();
 }
 /* Four bars at the playhead, named after the track. */

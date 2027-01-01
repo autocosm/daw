@@ -40,7 +40,7 @@ private:
   Press close { Icon::close, "Delete" };
   NameField name;
   Choice kind;
-  Press mute { "M" }, solo { "S" }, mode { Icon::mono, "Mono" }, fx { "FX" }, ice { Icon::ice, "Frozen" };
+  Press mute { "M" }, solo { "S" }, mode { Icon::mono, "Mono" }, ice { Icon::ice, "Frozen" };
   Knob pan, volume;
   SidesKnob sides;
   Fall fall;
@@ -187,7 +187,7 @@ private:
   std::vector<std::unique_ptr<Head>> heads;
   juce::ScrollBar down { true }, along { false };
   Line line { *this };
-  Press example { "Load an example" };
+  Press example { "Open a demo song\u2026"_u };
   daw::edit::Song seen;
   bool first = true;
   std::vector<std::string> picks;

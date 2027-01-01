@@ -97,8 +97,12 @@ namespace {
     for (const auto& s : at (d, "sends")) if (const auto to = text (s, "to"); ! to.empty() && std::ranges::none_of (t.sends, [&] (auto& x) { return x.to == to; }))
       t.sends.push_back ({ to, std::clamp (number (s, "level", -12), -60., 6.), flag (s, "pre") });
     t.lanes = at (d, "lanes");
-    if (bus) { t.more = rest (d, { "id", "name", "to", "fx", "strip", "effects", "sends", "lanes" }); return t; }
     const int color = at (d, "color").is_number_integer() ? at (d, "color").get<int>() : -1;
+    if (bus) {
+      t.color = ! t.fx && color >= 0 && color < COLORS ? color : -1;
+      t.more = rest (d, { "id", "name", "color", "to", "fx", "strip", "effects", "sends", "lanes" });
+      return t;
+    }
     t.color = color >= 0 && color < COLORS ? color : nthColor (dyed++); // no colors before version 10
     static const char* const kinds[] { "audio", "midi", "waveform", "synth", "additive", "drums" };
     t.type = text (d, "type", "synth");
@@ -111,7 +115,7 @@ namespace {
   }
   Json trackTo (const Track& t) {
     Json d { { "id", t.id }, { "name", t.name } };
-    if (! t.bus) d["color"] = t.color;
+    if (! t.bus || t.color >= 0) d["color"] = t.color;
     d["to"] = t.to;
     if (! t.bus) d["type"] = t.type;
     d["strip"] = stripTo (t.strip);
@@ -166,9 +170,12 @@ Song Song::from (const Json& d) {
   s.dyed = at (d, "dyed").is_number_integer() ? at (d, "dyed").get<int>() : 0;
   for (const auto& x : at (d, "channels")) if (x.is_object()) s.tracks.emplace_back (trackFrom (x, false, s.dyed));
   for (const auto& x : at (d, "buses")) if (x.is_object()) s.buses.emplace_back (trackFrom (x, true, s.dyed));
+  std::ranges::stable_sort (s.buses, {}, [] (const auto& b) { return b->fx; }); // effects buses last, which older projects have in any order
+  s.dyedBuses = at (d, "dyedBuses").is_number_integer() ? at (d, "dyedBuses").get<int>() : 0;
+  for (size_t i = s.buses.size(); i-- > 0; ) if (! s.buses[i]->fx && s.buses[i]->color < 0) s.buses[i].edit().color = busColor (s.dyedBuses++); // they were all gray once. The oldest is the last
   s.effects = effectsFrom (at (at (d, "master"), "effects"));
   s.lanes = at (at (d, "master"), "lanes");
-  s.more = rest (d, { "version", "id", "name", "volume", "bpm", "meter", "loop", "dyed", "channels", "buses", "master" });
+  s.more = rest (d, { "version", "id", "name", "volume", "bpm", "meter", "loop", "dyed", "dyedBuses", "channels", "buses", "master" });
   return s;
 }
 
@@ -178,6 +185,7 @@ Json Song::json() const {
   for (const auto& m : meter) signs.push_back ({ { "id", m.id }, { "bar", m.bar }, { "beats", m.beats }, { "unit", m.unit } });
   d["loop"] = { { "start", num (loop.start) }, { "end", num (loop.end) }, { "on", loop.on } };
   d["dyed"] = dyed;
+  if (dyedBuses) d["dyedBuses"] = dyedBuses;
   auto& channels = d["channels"] = Json::array();
   for (const auto& t : tracks) channels.push_back (trackTo (*t));
   auto& all = d["buses"] = Json::array();
@@ -191,7 +199,7 @@ Json Song::json() const {
 double Song::end() const { double end = 0; for (const auto& t : tracks) for (const auto& k : t->clips) end = std::max (end, k.end()); return end; }
 int Song::clips() const { size_t n = 0; for (const auto& t : tracks) n += t->clips.size(); return (int) n; }
 bool Song::operator== (const Song& x) const {
-  return name == x.name && volume == x.volume && bpm == x.bpm && meter == x.meter && loop == x.loop && dyed == x.dyed && tracks == x.tracks && buses == x.buses && effects == x.effects && lanes == x.lanes && more == x.more;
+  return name == x.name && volume == x.volume && bpm == x.bpm && meter == x.meter && loop == x.loop && dyed == x.dyed && dyedBuses == x.dyedBuses && tracks == x.tracks && buses == x.buses && effects == x.effects && lanes == x.lanes && more == x.more;
 }
 
 const Track* Song::track (std::string_view x) const { for (const auto& t : tracks) if (t->id == x) return t.get(); return nullptr; }
@@ -205,5 +213,6 @@ int nthColor (int n) {
   static constexpr int order[] { 1, 2, 0, 3 }; // the rows: first the bright ones, then medium, light and dark
   return order[n / HUES % 4] * HUES + n % HUES;
 }
+int busColor (int n) { return 3 * HUES + n % HUES; }
 
 } // namespace daw::edit

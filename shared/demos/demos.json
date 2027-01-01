@@ -1,0 +1,30 @@
+[
+ {
+  "id": "sodium",
+  "name": "Sodium Lights",
+  "about": "Synthwave: sequenced synths, sidechain, gated snare, lead guitar and stunts",
+  "bpm": 118,
+  "seconds": 130
+ },
+ {
+  "id": "lanterns",
+  "name": "Paper Lanterns",
+  "about": "Acoustic and cinematic, in 3/4 with a bridge in 4/4: koto, harp, sitar, cello, grand piano, hand drums",
+  "bpm": 92,
+  "seconds": 130
+ },
+ {
+  "id": "tide",
+  "name": "Low Tide",
+  "about": "Lo-fi hip-hop: lo-fi piano, Wurlitzer, upright bass, wah clavinet, vinyl crackle and tape stops",
+  "bpm": 80,
+  "seconds": 192
+ },
+ {
+  "id": "snap",
+  "name": "Snap Judgment",
+  "about": "Pop-funk: the first example, now four times as long, with organ solo, wah clavinet, brass and piano",
+  "bpm": 104,
+  "seconds": 148
+ }
+]

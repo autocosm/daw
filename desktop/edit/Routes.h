@@ -16,6 +16,10 @@ std::string addBus (Song&, const std::vector<std::string>& strips = {}, const st
 std::string addEffectsBus (Song&, const std::string& effect, const std::vector<std::string>& strips = {});
 /* What played into it goes on to where the bus played. What was only sent to it does not. */
 void removeBus (Song&, const std::string& id);
+/* The strips that one stands among, in order: tracks, buses, or effects buses. */
+std::vector<std::string> peersOf (const Song&, std::string_view strip);
+/* Puts a strip at a place among them, counted without it. Nothing sounds different. */
+void placeStrip (Song&, const std::string& strip, int to);
 const Send* sendOf (const Track&, std::string_view bus);
 void addSend (Song&, const std::string& strip, const std::string& bus);
 void removeSend (Song&, const std::string& strip, const std::string& bus);

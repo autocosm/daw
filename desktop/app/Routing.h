@@ -41,13 +41,17 @@ public:
   void move (const std::string& strip, const std::string& effect, const std::string& to, int at);
   /* Up or down by one. */
   void shift (const std::string& strip, const std::string& effect, int by);
+  /* A strip to another place among its own kind, counted without it. */
+  void place (const std::string& strip, int to);
+  void shift (const std::string& strip, int by);
   void effects (const std::string& strip, juce::Component& under);
-  void effectMenu (const std::string& strip, const std::string& effect);
+  /* `across` where the chain goes from left to right, and not down. */
+  void effectMenu (const std::string& strip, const std::string& effect, bool across = true);
 
 private:
   juce::String name (const std::string& strip) const { return str (host.desk().song().stripName (strip)); }
   juce::String names (const Strips&) const;
-  int place (const std::string& strip, const std::string& effect) const;
+  int placeOf (const std::string& strip, const std::string& effect) const;
   Host& host;
 };
 

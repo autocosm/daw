@@ -57,6 +57,8 @@ public:
   void resized() override;
   void paint (juce::Graphics&) override;
   juce::Rectangle<int> signatureArea() const { return localAreaToGlobal (sign.getBounds()); }
+  Press views[3] { Press { "Play" }, Press { "Arrange" }, Press { "Mix" } }; // what stands above the panel
+  Press size { "AA" }; // of everything
   Press tool { Icon::pointer, "Tool" }, too { Icon::marquee, "Tool while a key is held" };
   void show (Tool first, Tool second);
   Press split { Icon::cut, "Split at the playhead" }, bring { "Import" }, out { "Export" };
@@ -69,7 +71,7 @@ private:
   Press loop { Icon::loop, "Loop" }, click { Icon::click, "Metronome click" }, count { "1234" }, snap { Icon::snap, "Snap to grid" };
   Press mode { Icon::sun, "Switch to light mode" };
   int signWide = 0;
-  bool names = true;
+  bool names = true, few = false; // the names of the fields, and no buttons for what the menus have as well
 };
 
 } // namespace ui

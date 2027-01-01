@@ -102,7 +102,7 @@ void Display::paint (juce::Graphics& g) {
     float digit = textWidth (f, "0");
     g.setColour (c); g.setFont (f);
     float at = (float) (r.getX() + x);
-    for (auto p = s.getCharPointer(); ! p.isEmpty(); ) { const auto one = juce::String::charToString (p.getAndAdvance()); if (one == ".") { f = font (32); digit = textWidth (f, "0"); g.setFont (f); } const float w = juce::CharacterFunctions::isDigit (one[0]) ? digit : textWidth (f, one); g.drawText (one, juce::Rectangle<float> (at, (float) r.getY(), w + 2, (float) getHeight()), juce::Justification::centred, false); at += w; }
+    for (auto p = s.getCharPointer(); ! p.isEmpty(); ) { const auto one = juce::String::charToString (p.getAndAdvance()); if (one == ".") { f = font (26); digit = textWidth (f, "0"); g.setFont (f); } const float w = juce::CharacterFunctions::isDigit (one[0]) ? digit : textWidth (f, one); g.drawText (one, juce::Rectangle<float> (at, (float) r.getY(), w + 2, (float) getHeight()), juce::Justification::centred, false); at += w; }
   };
   word (counting ? "Count-in" : "Bar", counting ? -20 : 0, counting ? 56 : 36); big (bar, 44, counting ? SOLO : WHITE);
   if (! counting) { word ("Beat", 112, 42); big (beat, 162, WHITE); }
@@ -111,9 +111,11 @@ void Display::paint (juce::Graphics& g) {
 
 // ---------- the controls
 Controls::Controls (Host& h) : host (h), tempo ("Tempo", 20, 300, [this] { return host.desk().song().bpm; }, [this] (double v) { host.desk().setBpm (v); }) {
-  for (juce::Component* c : std::initializer_list<juce::Component*> { &tool, &too, &undo, &redo, &split, &copy, &paste, &remove, &bring, &out, &sign, &tempo, &play, &stop, &record, &loop, &click, &count, &snap, &mode }) addAndMakeVisible (c);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &tool, &too, &undo, &redo, &split, &copy, &paste, &remove, &bring, &out, &sign, &tempo, &play, &stop, &record, &loop, &click, &count, &snap, &size, &mode, &views[0], &views[1], &views[2] }) addAndMakeVisible (c);
   for (auto* b : { &undo, &redo, &split, &copy, &paste, &remove }) b->faint = true;
-  
+  views[1].setToggleState (true, juce::dontSendNotification);
+  for (auto& v : views) { v.weight = Weight::bold; if (&v != &views[1]) v.onClick = [this, n = v.getButtonText()] { host.say ("The " + n + " view comes with a later version of this app."); }; }
+  size.weight = Weight::bold; size.name ("Interface size"); size.onClick = [this] { host.sizes (size); };
  #if JUCE_MAC
   too.prefix = "\u2318"_u;
  #else
@@ -137,6 +139,7 @@ void Controls::sync() {
   const auto& t = theme();
   undo.setEnabled (d.canUndo()); redo.setEnabled (d.canRedo());
   for (auto [b, on_] : { std::pair { &loop, d.song().loop.on }, { &click, d.metronome }, { &count, d.countIn }, { &snap, d.snap } }) b->setToggleState (on_, juce::dontSendNotification);
+  for (auto* v : { &views[0], &views[2] }) v->ink = t.faint;
   loop.fill = t.loop; loop.fillInk = t.loopInk;
   sign.ground = play.ground = stop.ground = record.ground = t.key;
   record.ink = t.record; record.fill = Colour (0xffd3222a); record.fillInk = WHITE;
@@ -153,19 +156,27 @@ void Controls::follow() {
 }
 void Controls::resized() {
   auto r = getLocalBounds().reduced (12, 0);
-  const int w = getWidth(), y = (getHeight() - 29) / 2;
-  // the transport in the middle
-  const int mid = w / 2;
-  play.setBounds (mid - 60, (getHeight() - 34) / 2, 37, 34); stop.setBounds (mid - 19, play.getY(), 37, 34); record.setBounds (mid + 22, play.getY(), 37, 34);
+  const int y = (getHeight() - 29) / 2, sw = std::max (42, signWide + 18);
+  // what stands in the middle from the signature to the magnet, and where its button for playing is in that
+  const auto middle = [&] (bool words) { return std::pair { (words ? 74 + 57 : 7) + sw + 78 + 14 + 119 + 14 + 142, (words ? 74 + 57 : 7) + sw + 78 + 14 }; };
+  const int begin = r.getX() + 150 + 10 + 88 + 10, end = r.getRight() - 29 - 5 - 29 - 10 - 114 - 10;
+  few = middle (false).first > end - begin - 198 - 10;
+  const int from = begin + (few ? 66 : 198) + 10;
+  names = middle (true).first <= end - from;
+  const auto [wide, before] = middle (names);
+  const int x = std::max (from, std::min (getWidth() / 2 - 60 - before, end - wide)); // the transport stands under the clock if it can
+  views[0].setVisible (true);
+  join ({ &views[0], &views[1], &views[2] }, { r.getX(), y, 150, 29 }, { 44, 64, 42 });
+  join ({ &tool, &too }, { r.getX() + 160, y, 88, 29 }, { 34, 54 });
+  for (auto* b : { &split, &copy, &paste, &remove }) b->setVisible (! few);
+  if (few) join ({ &undo, &redo }, { begin, y, 66, 29 }); else join ({ &undo, &redo, &split, &copy, &paste, &remove }, { begin, y, 198, 29 });
+  sign.setBounds (x + (names ? 74 : 0), y, sw, 29);
+  tempo.setBounds (sign.getRight() + (names ? 57 : 7), y, 78, 29);
+  const int p = tempo.getRight() + 14;
+  play.setBounds (p, (getHeight() - 34) / 2, 37, 34); stop.setBounds (p + 41, play.getY(), 37, 34); record.setBounds (p + 82, play.getY(), 37, 34);
   join ({ &loop, &click, &count, &snap }, { record.getRight() + 14, y, 142, 29 }, { 33, 33, 43, 33 });
-  mode.setBounds (r.getRight() - 29, y, 29, 29);
-  join ({ &tool, &too }, { r.getX(), y, 88, 29 }, { 34, 54 });
-  join ({ &undo, &redo, &split, &copy, &paste, &remove }, { too.getRight() + 10, y, 198, 29 });
-  join ({ &bring, &out }, { mode.getX() - 10 - 114, y, 114, 29 });
-  tempo.setBounds (play.getX() - 14 - 78, y, 78, 29);
-  const int sw = std::max (42, signWide + 18);
-  names = tempo.getX() - 57 - sw - 74 > remove.getRight() + 6; // if they fit in
-  sign.setBounds (tempo.getX() - (names ? 57 : 7) - sw, y, sw, 29);
+  mode.setBounds (r.getRight() - 29, y, 29, 29); size.setBounds (mode.getX() - 34, y, 29, 29);
+  join ({ &bring, &out }, { size.getX() - 10 - 114, y, 114, 29 });
 }
 void Controls::paint (juce::Graphics& g) {
   if (! names) return;

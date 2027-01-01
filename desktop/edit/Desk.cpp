@@ -23,7 +23,7 @@ namespace {
   }
   /* What cannot be turned while it plays, and nothing that is not heard. */
   Song bareOf (Song s) {
-    s.name.clear(); s.volume = 1; s.loop = {}; s.dyed = 0; s.more = {};
+    s.name.clear(); s.volume = 1; s.loop = {}; s.dyed = s.dyedBuses = 0; s.more = {};
     for (auto* list : { &s.tracks, &s.buses }) for (auto& shared : *list) {
       const auto& t = *shared;
       Track x;
@@ -33,6 +33,7 @@ namespace {
       if (! t.isFrozen()) for (const auto& d : t.sources) if (d.first == t.type) { x.sources.push_back (d); if (d.second->contains ("now")) x.sources.back().second.edit().erase ("now"); }
       shared = Shared<Track> (std::move (x));
     }
+    for (auto* list : { &s.tracks, &s.buses }) std::ranges::sort (*list, {}, [] (const auto& t) { return t->id; }); // the order is only for the eye
     return s;
   }
   /* Whether two such songs differ only by what is a knob of an effect or an instrument. */
@@ -302,8 +303,8 @@ void Desk::create (const Fresh& f) {
   if (say) say ("Started " + now.name + ". Undo goes back to the project before.");
 }
 
-void Desk::open (const juce::File& file) { bring ([file, room = rescue.room ({})] { return openProject (file, room); }); }
-void Desk::openCopy (std::function<juce::File()> make) { bring ([make, room = rescue.room ({})] { auto o = openProject (make(), room); o.folder = juce::File(); return o; }); }
+void Desk::open (const juce::File& file) { resumed = false; bring ([file, room = rescue.room ({})] { return openProject (file, room); }); }
+void Desk::openCopy (std::function<juce::File()> make) { resumed = false; bring ([make, room = rescue.room ({})] { auto o = openProject (make(), room); o.folder = juce::File(); return o; }); }
 void Desk::bring (std::function<Opened()> get) {
   if (! free()) return;
   job = "Opening…"; notify();
@@ -394,7 +395,7 @@ void Desk::resume (bool sure) {
   const auto s = rescue.state();
   if (s.id.empty() || (s.opening && ! sure)) return;
   rescue.sweep (s.id);
-  if (! s.unsaved) { if (s.folder.getChildFile ("project.json").existsAsFile()) open (s.folder); return; }
+  if (! s.unsaved) { if (s.folder.getChildFile ("project.json").existsAsFile()) { open (s.folder); resumed = true; } return; }
   try {
     auto o = rescue.read (s);
     std::optional<Song> saved;
@@ -405,6 +406,7 @@ void Desk::resume (bool sure) {
     rescue.note (on);
     const auto name = o.song.name;
     take (std::move (o), std::move (saved));
+    resumed = true;
     opened = name + " is back as you left it, with changes that are not saved yet.";
   } catch (const std::exception& e) { if (trouble) trouble (e.what()); }
 }
@@ -421,7 +423,7 @@ void Desk::tick() {
   grain();
   if (pool.tick()) { reading = true; notify(); }
   if (reading && ! pool.busy()) sync(); // all at once, since each time costs something
-  if (! opened.empty() && ! pool.busy()) { if (say) say (opened + lostSounds (pool.lost (soundsOf (now)))); opened.clear(); }
+  if (! opened.empty() && ! pool.busy()) { if (say) say (opened + lostSounds (pool.lost (soundsOf (now)))); opened.clear(); if (arrived && ! resumed) arrived(); }
   const auto t = juce::Time::getMillisecondCounter();
   if (opening && ! pool.busy() && t - openedAt > PROVEN) { opening = false; kept = false; }
   if (! kept && ! opening && ! held && t - lastEdit >= QUIET && ! worker.busy()) { kept = true; note(); }

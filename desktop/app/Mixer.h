@@ -1,6 +1,7 @@
 #pragma once
 /* The Mixer: a console with a strip for every track, and at the right end the buses beside the master, as in src/mixer.js of the Chrome version.
    From the top, a strip has its effects, its sends, where it plays, pan, a fader beside its meter, mute and solo, and its name. */
+#include "Carry.h"
 #include "Routing.h"
 
 namespace ui {
@@ -14,7 +15,7 @@ public:
   /* Brings a strip into view. */
   void reveal (const std::string& id) { shows = id; }
   void rename (const std::string& id);
-  /* Lets go of an effect that is dragged. False if there is none. */
+  /* Lets go of an effect or a strip that is dragged. False if there is none. */
   bool drop();
   void resized() override;
   void paint (juce::Graphics&) override;
@@ -32,6 +33,8 @@ private:
   struct Drag { std::string strip, effect, to; juce::String name; juce::Point<int> mouse; int at = -1; bool on = false; };
   void dragged (const Slot&, juce::Point<int> mouse);
   void dropped (const Slot&);
+  void carried (Channel&, const juce::MouseEvent&); // a strip, among its own kind
+  void put (Channel&);
   void place();
   std::vector<Channel*> all() const;
 
@@ -42,6 +45,7 @@ private:
   std::unique_ptr<Ghost> bus, fx;
   Plan plan;
   Drag drag;
+  Carry carry;
   std::vector<std::pair<std::string, std::string>> named; // the buses, by id
   std::string chosen, shows, focus; // the selected strip, what to bring into view, and the effect that the keyboard goes on with
   juce::uint32 last = 0;

@@ -232,17 +232,35 @@ OptionsSheet::OptionsSheet (const Desk& d, std::function<void (juce::String)> re
 }
 
 // ---------- opening
-OpenSheet::OpenSheet (std::vector<juce::File> projects, const juce::File& home, std::function<void (juce::File)> f) : Sheet ("Open a project"), open (std::move (f)) {
+struct OpenSheet::Song : juce::Button {
+  Song (const Demo& d) : juce::Button (d.name), demo (d) { setMouseClickGrabsKeyboardFocus (false); }
+  void paintButton (juce::Graphics& g, bool over, bool) override {
+    const auto& t = theme();
+    const auto box = getLocalBounds().toFloat();
+    if (over) { g.setColour (t.ink.withAlpha (.09f)); g.fillRoundedRectangle (box, 6); }
+    auto r = getLocalBounds().reduced (10, 5);
+    auto line = r.removeFromTop (18);
+    g.setColour (t.soft); g.setFont (font (12)); g.drawText (demo.long_, line, juce::Justification::centredRight, false);
+    g.drawText (demo.about, r, juce::Justification::centredLeft, true);
+    g.setColour (t.ink); g.setFont (font (13, Weight::bold)); g.drawText (demo.name, line.withTrimmedRight (110), juce::Justification::centredLeft, true);
+    if (hasKeyboardFocus (false)) g.drawRoundedRectangle (box.reduced (1), 5, 1.2f);
+  }
+  const Demo demo;
+};
+OpenSheet::OpenSheet (std::vector<juce::File> projects, const juce::File& home, std::function<void (juce::File)> f, std::vector<Demo> songs, std::function<void (juce::String)> s) : Sheet ("Open a project", 620), open (std::move (f)), start (std::move (s)) {
   for (const auto& p : projects) if (const auto index = p.getChildFile ("project.json"); index.existsAsFile()) all.emplace_back (p, index.getLastModificationTime());
   std::ranges::sort (all, [] (auto& a, auto& b) { return a.second > b.second; });
   list.setModel (this); list.setRowHeight (44); list.setTitle ("Projects"); list.setOutlineThickness (1); list.setColour (juce::ListBox::outlineColourId, theme().line); list.setColour (juce::ListBox::backgroundColourId, theme().key);
-  if (! all.empty()) { row ({}, { { &list, 0 } }, std::min (330, (int) all.size() * 44 + 2)); list.selectRow (0); }
-  else note ("There are no projects in " + nice (home) + " yet.");
+  if (! all.empty()) { row ({}, { { &list, 0 } }, std::min (4 * 44 + 22, (int) all.size() * 44 + 2)); list.selectRow (0); }
+  else { heads[0].text = "There are no projects in " + nice (home) + " yet."; row ({}, { { &heads[0], 0 } }, 17); }
+  heads[1].text = "Demo songs"; heads[1].soft = false; row ({}, { { &heads[1], 0 } }, 17);
+  for (const auto& d : songs) { demos.push_back (std::make_unique<Song> (d)); demos.back()->onClick = [this, id = d.id] { demo (id); }; row ({}, { { demos.back().get(), 0 } }, 42); }
   button ("Another folder\u2026"_u, [this, home] { look (false, home); }, false, true);
   button ("Zip file\u2026"_u, [this, home] { look (true, home); }, false, true);
   button ("Cancel", [this] { cancel(); });
   if (! all.empty()) opener = &button ("Open", [this] { go (list.getSelectedRow()); }, true);
 }
+OpenSheet::~OpenSheet() = default;
 void OpenSheet::paintListBoxItem (int i, juce::Graphics& g, int w, int h, bool picked) {
   if (i < 0 || i >= (int) all.size()) return;
   const auto& t = theme();
@@ -267,6 +285,34 @@ void OpenSheet::look (bool zip, const juce::File& home) {
     const auto o = safe->open; safe->done(); o (f);
   });
 }
+
+// ---------- what a song has that this version cannot play
+MissingSheet::MissingSheet (const juce::String& song, const std::vector<std::string>& what) : Sheet ("Some of " + song + " can\u2019t be played yet"_u, 520) {
+  say ("This app does not have every sound of the Chrome version yet. All of it stays in the project and is saved with it. A track that was frozen in the Chrome version plays here as well.");
+  for (const auto& w : what) {
+    auto x = std::make_unique<Words>();
+    x->text = str (w); x->soft = false;
+    const int high = (int) std::ceil (x->laid (480).getHeight()) + 3;
+    lines.push_back (std::move (x));
+    row ({}, { { lines.back().get(), 0 } }, high);
+  }
+  button ("OK", [this] { done(); }, true);
+}
+
+// ---------- the size of everything
+namespace { constexpr int STEPS[] { 75, 80, 85, 90, 95, 100, 105, 110, 120, 130, 140, 150 }; }
+int SizeBox::next (int now, int by) {
+  if (by > 0) { for (const int s : STEPS) if (s > now) return s; return now; }
+  for (const int s : STEPS | std::views::reverse) if (s < now) return s;
+  return now;
+}
+SizeBox::SizeBox (std::function<int()> g, std::function<void (int)> set) : get (std::move (g)) {
+  for (auto* b : { &less, &usual, &more }) { addAndMakeVisible (*b); b->weight = Weight::bold; }
+  less.size = more.size = 16; less.name ("Smaller"); more.name ("Larger");
+  less.onClick = [this, set] { set (next (get(), -1)); sync(); }; more.onClick = [this, set] { set (next (get(), 1)); sync(); }; usual.onClick = [this, set] { set (100); sync(); };
+  setSize (146, 46); sync();
+}
+void SizeBox::sync() { usual.setButtonText (juce::String (get()) + "%"); usual.setTitle ("Interface size " + usual.getButtonText() + ", back to 100%"); less.setEnabled (next (get(), -1) != get()); more.setEnabled (next (get(), 1) != get()); }
 
 // ---------- the sound card
 CardSheet::CardSheet (Audio& a, std::function<void (juce::String)> say__) : Sheet ("Sound card"), audio (a), say_ (std::move (say__)),

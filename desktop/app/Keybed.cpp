@@ -28,8 +28,8 @@ int Keybed::Piano::under (juce::Point<float> p) const {
 void Keybed::Piano::paint (juce::Graphics& g) {
   const auto held = bed.host.touch().down();
   const auto* t = bed.host.desk().current();
-  const auto paint_ = t && ! t->bus ? palette (t->color) : BUS;
-  const auto ink = t && ! t->bus ? inkOn (t->color) : WHITE;
+  const auto paint_ = t && t->color >= 0 ? palette (t->color) : BUS;
+  const auto ink = t && t->color >= 0 ? inkOn (t->color) : WHITE;
   g.setFont (font (11.5f));
   for (const bool black : { false, true }) for (int i = 0; i < many() && bed.base() + i < 128; i++) if (isBlack (i) == black) {
     const auto r = key (i);
@@ -119,11 +119,11 @@ void Keybed::setTyping (bool b) {
 }
 void Keybed::sync() {
   const auto* t = host.desk().current();
-  typing_.paint_ = t && ! t->bus ? palette (t->color) : BUS;
+  typing_.paint_ = t && t->color >= 0 ? palette (t->color) : BUS;
   for (auto* b : { &lower, &higher, &softer, &louder }) b->ground = theme().key;
-  pedal.ground = WHITE; pedal.ink = INK; pedal.fill = typing_.paint_; pedal.fillInk = t && ! t->bus ? inkOn (t->color) : WHITE;
+  pedal.ground = WHITE; pedal.ink = INK; pedal.fill = typing_.paint_; pedal.fillInk = t && t->color >= 0 ? inkOn (t->color) : WHITE;
   typing_.repaint();
-  if (const int now = t ? t->bus ? -1 : t->color : -2; now != shown) { shown = now; piano.repaint(); }
+  if (const int now = t ? t->color : -2; now != shown) { shown = now; piano.repaint(); }
 }
 void Keybed::light() { piano.repaint(); bender.repaint(); modder.repaint(); pedal.setToggleState (host.touch().value (Steering::sustain) > 0, juce::dontSendNotification); }
 void Keybed::say (const juce::String& a, const juce::String& b) { if (a == line && b == aside) return; line = a; aside = b; repaint (0, 0, getWidth(), ROW); }
