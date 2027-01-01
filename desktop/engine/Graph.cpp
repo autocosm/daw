@@ -512,6 +512,7 @@ bool Graph::turn (const Turned& t, int64_t frame) {
   if (i < 0) return false;
   auto& x = *nodes[(size_t) i];
   if (std::ranges::find (order, &x) == order.end()) return true; // nobody hears it
+  if (t.place) { if (x.rack) x.rack->turn (t.strip.substr (t.strip.find ('/') + 1), t.place->first, t.place->second, frame); return true; }
   return x.rack ? x.rack->turn (t.effect, frame) : t.effect.idle();
 }
 

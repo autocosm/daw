@@ -8,6 +8,7 @@
 #include "Meter.h"
 #include "Shared.h"
 
+#include <map>
 #include <optional>
 
 namespace daw::edit {
@@ -54,6 +55,7 @@ struct Track {
   Strip strip;
   std::vector<Clip> clips;
   std::vector<Fx> effects;
+  std::map<std::string, std::vector<Fx>> kit; // those of single drums, by drum, where one has any. A file has them in the settings of the drum
   std::vector<Send> sends;
   std::vector<std::pair<std::string, Shared<Json>>> sources; // the settings of every instrument that it has had, by type
   Shared<Json> frozen, lanes; // null, or a list
@@ -64,8 +66,25 @@ struct Track {
   const Clip* clip (std::string_view clipId) const { for (const auto& k : clips) if (k.id == clipId) return &k; return nullptr; }
   Clip* clip (std::string_view clipId) { for (auto& k : clips) if (k.id == clipId) return &k; return nullptr; }
   bool lane (std::string_view laneId) const; // whether automation moves it
+  /* The drums of a track that a drum machine plays, as its settings have them, or nothing. */
+  const Json& drums() const;
+  const Json* drum (std::string_view drumId) const;
   bool operator== (const Track&) const;
 };
+
+/* A strip is a track, a bus, or a single drum of a track, which is written "track/drum". Nothing is the master. */
+struct Place {
+  std::string track, drum;
+  Place (std::string_view strip) : track (strip.substr (0, strip.find ('/'))), drum (strip.find ('/') == strip.npos ? std::string_view() : strip.substr (strip.find ('/') + 1)) {}
+  Place (std::string t, std::string d) : track (std::move (t)), drum (std::move (d)) {}
+  std::string id() const { return drum.empty() ? track : track + "/" + drum; }
+  /* How the lanes of its effects begin among those of the track. */
+  std::string lanes() const { return drum.empty() ? std::string() : "snd.drums." + drum + "."; }
+};
+
+/* Whether the drums of a track have rows of their own. */
+bool unfolded (const Track&);
+void unfold (Track&, bool);
 
 /* The color of the nth new track, as a project keeps it: 18 times the lightness plus the hue. See src/colors.js. */
 int nthColor (int n);
@@ -102,10 +121,12 @@ struct Song {
   const Track* track (std::string_view) const;  // a track, and not a bus
   const Track* strip (std::string_view) const;  // either
   Track* edit (std::string_view);               // either, to change it
+  Json* editDrum (const std::string& strip);    // the settings of a single drum, as "track/drum"
   int place (std::string_view) const;           // of a track among the tracks, or -1
   struct Found { const Track* track; const Clip* clip; };
   std::optional<Found> find (std::string_view clip) const;
 
+  bool has (std::string_view strip) const;        // a track, a bus or a single drum
   std::string stripName (std::string_view) const; // "Master" for none
 };
 

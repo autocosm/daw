@@ -1,6 +1,6 @@
 #pragma once
-/* Where strips play and what else they send: buses, effects buses, sends, and the effects in a chain. A strip is a track or a bus; an empty id is
-   the master. See Engine.send, Project.addBus and Channel.setSends in the Chrome version. */
+/* Where strips play and what else they send: buses, effects buses, sends, and the effects in a chain. A strip is a track, a bus or a single drum;
+   an empty id is the master. See Engine.send, Project.addBus and Channel.setSends in the Chrome version. */
 #include "Edits.h"
 
 namespace daw::edit {
@@ -21,6 +21,9 @@ std::vector<std::string> peersOf (const Song&, std::string_view strip);
 /* Puts a strip at a place among them, counted without it. Nothing sounds different. */
 void placeStrip (Song&, const std::string& strip, int to);
 const Send* sendOf (const Track&, std::string_view bus);
+/* Where a strip plays: a bus, or nothing for the master. A single drum plays in its track then. */
+std::string outOf (const Song&, std::string_view strip);
+std::vector<Send> sendsOf (const Song&, std::string_view strip);
 void addSend (Song&, const std::string& strip, const std::string& bus);
 void removeSend (Song&, const std::string& strip, const std::string& bus);
 void setSend (Song&, const std::string& strip, const std::string& bus, double level);

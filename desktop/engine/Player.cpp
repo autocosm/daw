@@ -70,7 +70,7 @@ void Player::tweak (std::vector<Turned> list, Maker song) {
     const juce::ScopedLock sl (lock);
     if (list.empty()) anew = true;
     for (auto& t : list) {
-      const auto had = std::ranges::find_if (turned, [&] (const auto& x) { return x.strip == t.strip && x.effect.id == t.effect.id; });
+      const auto had = std::ranges::find_if (turned, [&] (const auto& x) { return x.strip == t.strip && x.effect.id == t.effect.id && x.place.has_value() == t.place.has_value(); });
       if (had != turned.end()) *had = std::move (t); else turned.push_back (std::move (t));
     }
     maker = std::move (song); stale = true;

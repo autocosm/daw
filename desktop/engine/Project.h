@@ -76,8 +76,8 @@ struct Effect {
   static Effect from (const Json&);
 };
 
-/* An effect of a strip, or of the master if that is empty, with the settings that somebody has just given it. */
-struct Turned { std::string strip; Effect effect; };
+/* What somebody has just turned: an effect of a strip, or of the master if that is empty, or the volume and the pan of a single drum. */
+struct Turned { std::string strip; Effect effect; std::optional<std::pair<double, double>> place {}; };
 
 /* Something with a chain of effects: a track, a bus or the master. */
 struct Chain {

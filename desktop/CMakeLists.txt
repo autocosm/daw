@@ -75,7 +75,7 @@ if(WIN32)
 endif()
 
 # ---------- a project as it is edited, without any window
-add_library(daw_edit STATIC edit/Bench.cpp edit/Blocks.cpp edit/Desk.cpp edit/Dial.cpp edit/Edits.cpp edit/Export.cpp edit/Fields.cpp edit/Freeze.cpp edit/History.cpp edit/Import.cpp edit/Load.cpp edit/Meter.cpp edit/MidiFile.cpp edit/Patching.cpp edit/Placement.cpp edit/Pool.cpp edit/Roll.cpp edit/Routes.cpp edit/Song.cpp edit/Steering.cpp edit/Store.cpp edit/Take.cpp edit/Touch.cpp)
+add_library(daw_edit STATIC edit/Bench.cpp edit/Blocks.cpp edit/Desk.cpp edit/Dial.cpp edit/Drums.cpp edit/Edits.cpp edit/Export.cpp edit/Fields.cpp edit/Freeze.cpp edit/History.cpp edit/Import.cpp edit/Load.cpp edit/Meter.cpp edit/MidiFile.cpp edit/Patching.cpp edit/Placement.cpp edit/Pool.cpp edit/Roll.cpp edit/Routes.cpp edit/Song.cpp edit/Steering.cpp edit/Store.cpp edit/Take.cpp edit/Touch.cpp)
 target_link_libraries(daw_edit PUBLIC daw_engine PRIVATE daw_warnings)
 
 add_executable(daw-render cli/main.cpp)
@@ -89,7 +89,7 @@ endif()
 
 # ---------- tests. Those that compare with Chrome need `node reference/record.js engine` first
 enable_testing()
-add_executable(daw-tests tests/main.cpp tests/BenchTests.cpp tests/BlockTests.cpp tests/DeskTests.cpp tests/EditTests.cpp tests/EngineTests.cpp tests/ExportTests.cpp tests/FreezeTests.cpp tests/KnobTests.cpp tests/LoadTests.cpp tests/MixTests.cpp tests/NoteTests.cpp tests/PatchTests.cpp tests/PlacementTests.cpp tests/ReferenceTests.cpp tests/SongTests.cpp)
+add_executable(daw-tests tests/main.cpp tests/BenchTests.cpp tests/BlockTests.cpp tests/DeskTests.cpp tests/DrumTests.cpp tests/EditTests.cpp tests/EngineTests.cpp tests/ExportTests.cpp tests/FreezeTests.cpp tests/KnobTests.cpp tests/LoadTests.cpp tests/MixTests.cpp tests/NoteTests.cpp tests/PatchTests.cpp tests/PlacementTests.cpp tests/ReferenceTests.cpp tests/SongTests.cpp)
 target_link_libraries(daw-tests PRIVATE daw_edit daw_warnings)
 target_compile_definitions(daw-tests PRIVATE DAW_REFERENCE="${CMAKE_CURRENT_SOURCE_DIR}/reference/out" DAW_TESTS="${CMAKE_CURRENT_SOURCE_DIR}/tests" DAW_SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/../shared/sounds" DAW_DEMOS="${CMAKE_CURRENT_SOURCE_DIR}/../shared/demos")
 add_test(NAME edit COMMAND daw-tests edit)

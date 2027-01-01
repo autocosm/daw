@@ -1,6 +1,7 @@
 #include "Freeze.h"
 #include "../engine/Render.h"
 #include "Bench.h"
+#include "Drums.h"
 #include "Routes.h"
 
 #include <cmath>
@@ -81,7 +82,8 @@ namespace {
 
 bool canFreeze (const Track& t) { return ! t.bus && t.type != "audio" && ! t.isFrozen() && std::ranges::any_of (t.clips, [] (const Clip& k) { return ! k.sound && ! k.notes->empty(); }); }
 
-Recording::Recording (const Song& s, const std::string& id, const Pool& pool, double r, const juce::File& to) : rate (r), folder (to) {
+Recording::Recording (const Song& s, const std::string& strip, const Pool& pool, double r, const juce::File& to) : single (Place (strip).drum), rate (r), folder (to) {
+  const auto id = Place (strip).track;
   const Track& from = *s.track (id);
   was = Shared<Track> (from);
   const auto hears = [&] (const std::vector<Fx>& list, const std::string& who) {
@@ -91,16 +93,25 @@ Recording::Recording (const Song& s, const std::string& id, const Pool& pool, do
         problem = "An effect on " + who + " listens to " + text (p, "name") + " alone. " + from.name + " can\u2019t be frozen until it listens to all of " + from.name + ", because a recording has the drums in one piece.";
     }
   };
-  hears (s.effects, "the master");
-  for (const auto* all : { &s.tracks, &s.buses }) for (const auto& t : *all) hears (t->effects, t->name);
+  if (single.empty()) {
+    hears (s.effects, "the master");
+    for (const auto* all : { &s.tracks, &s.buses }) for (const auto& t : *all) {
+      hears (t->effects, t->name);
+      if (t->id != id) for (const auto& [drum, list] : t->kit) hears (list, s.stripName (t->id + "/" + drum));
+    }
+  }
 
   song.bpm = s.bpm; song.meter = s.meter; song.volume = 1;
   Track t;
   t.id = id; t.name = from.name; t.type = from.type; t.clips = notesOf (from); t.lanes = lanesOf (from, ofSound); t.strip = stripOf (Json::object());
   for (const auto& x : from.sources) if (x.first == from.type) t.sources.push_back (x);
+  if (from.type == "drums") t.kit = from.kit;
   auto pads = padsOf (from);
+  const bool some = std::ranges::any_of (pads, [] (const auto& p) { return flag (p, "solo"); });
   for (auto& p : pads) {
-    if (ownWay (p)) { const auto pad = text (p, "id"); apart.emplace_back (pad, text (p, "name")); p["out"] = ALONE + pad; } else p["out"] = "";
+    const bool mine = text (p, "id") == single;
+    if (mine) { p["mute"] = false; p["solo"] = some; }
+    if (single.empty() ? ownWay (p) : mine) { const auto pad = text (p, "id"); apart.emplace_back (pad, text (p, "name")); p["out"] = ALONE + pad; } else p["out"] = "";
     p["sends"] = Json::array();
   }
   if (! apart.empty()) {
@@ -112,7 +123,7 @@ Recording::Recording (const Song& s, const std::string& id, const Pool& pool, do
   }
   song.tracks.push_back (std::move (t));
   if (const auto lost = Project::from (song.json()).missing(); ! lost.empty() && problem.empty())
-    problem = from.type == "drums" ? from.name + " has effects on single drums, which this app can\u2019t play yet, so they would be missing. Freeze it in the Chrome version." : "This app can\u2019t play the sound of " + from.name + " yet. Freeze it in the Chrome version, and it plays here as well.";
+    problem = "This app can\u2019t play the sound of " + from.name + " yet. Freeze it in the Chrome version, and it plays here as well.";
   for (const auto& x : soundsOf (song)) if (auto o = pool.opener (x)) openers[x] = std::move (o);
 }
 
@@ -120,7 +131,7 @@ bool Recording::holds (const Song& s) const {
   const auto* t = s.track (was->id);
   if (! t || s.bpm != song.bpm || t->type != was->type || t->isFrozen()) return false;
   const auto sound = [] (const Track& x) { const auto* d = x.source (x.type); Json out = d ? *d : Json(); if (out.is_object()) out.erase ("now"); return out; };
-  return sound (*t) == sound (*was) && notesOf (*t) == notesOf (*was) && lanesOf (*t, ofSound) == lanesOf (*was, ofSound);
+  return sound (*t) == sound (*was) && (t->type != "drums" || t->kit == was->kit) && notesOf (*t) == notesOf (*was) && lanesOf (*t, ofSound) == lanesOf (*was, ofSound);
 }
 
 Recording::Done Recording::run (const std::function<bool (double)>& progress) const {
@@ -138,7 +149,7 @@ Recording::Done Recording::run (const std::function<bool (double)>& progress) co
   render (Project::from (song.json()), sounds, o, [&] (int part, const float* l, const float* r, int n) { cutters[(size_t) part]->add (l, r, n); });
 
   Done out;
-  for (size_t i = 0; i < cutters.size(); i++) {
+  for (size_t i = single.empty() ? 0 : 1; i < cutters.size(); i++) {
     for (const auto& x : cutters[i]->finish()) {
       std::string name = song.tracks[0]->name;
       for (const auto& k : clips) if (k.start <= x.start + .001 && k.end() > x.start) name = k.name;
@@ -150,7 +161,7 @@ Recording::Done Recording::run (const std::function<bool (double)>& progress) co
       out.clips.push_back (std::move (k));
     }
   }
-  if (out.clips.empty()) throw std::runtime_error (song.tracks[0]->name + " makes no sound, so there is nothing to record.");
+  if (out.clips.empty()) throw std::runtime_error ((single.empty() ? song.tracks[0]->name : apart[0].second) + " makes no sound, so there is nothing to record.");
   return out;
 }
 
@@ -186,8 +197,8 @@ namespace {
     setKind (t, "audio");
     if (! had) for (auto& [type, s] : t.sources) if (type == "audio") { auto& x = s.edit(); x["params"]["level"] = 1; x["fileId"] = first; }
   }
-  /* A drum that goes a way of its own, on a track by itself that goes there: Project.splitDrum in src/freeze.js. */
-  std::string alone (Song& s, const Track& c, const Json& pad, std::vector<Clip> made, int at) {
+  /* A drum on a track by itself, that goes where the drum went: Project.splitDrum in src/freeze.js. It plays the blocks `made`, or its notes. */
+  std::string alone (Song& s, const Track& c, const Json& pad, std::optional<std::vector<Clip>> made, int at) {
     const auto limit = [] (double v) { return std::clamp (v, -60., 6.); };
     const auto plus = [&] (double a, double b) { const auto gain = [] (double v) { return v <= -60 ? 0 : std::pow (10, v / 20); }; return limit (20 * std::log10 (gain (a) + gain (b) + 1e-9)); };
     const auto out = text (pad, "out");
@@ -205,8 +216,22 @@ namespace {
     }
     t.sends = std::move (sends);
     t.strip.mute = t.strip.mute || flag (pad, "mute");
-    t.clips.clear(); t.sources.clear();
-    settle (t, std::move (made));
+    const auto mine = text (pad, "id"), lane = "snd.drums." + mine + ".";
+    if (made) { t.clips.clear(); t.sources.clear(); t.kit.clear(); settle (t, std::move (*made)); }
+    else {
+      Json own = *c.source ("drums"), p = pad;
+      p.erase ("hue");
+      p["out"] = ""; p["sends"] = Json::array(); p["mute"] = p["solo"] = false;
+      own["preset"] = ""; own["pads"] = Json::array ({ p }); own["now"] = mine;
+      t.sources = { { "drums", std::move (own) } };
+      std::erase_if (t.kit, [&] (const auto& x) { return x.first != mine; });
+      t.frozen = Json();
+      std::vector<Clip> clips;
+      for (auto k : notesOf (c)) { k.name = text (pad, "name"); std::erase_if (k.notes.edit(), [&, note = (int) number (pad, "note", 36)] (const Note& n) { return n.note != note; }); if (! k.notes->empty()) clips.push_back (std::move (k)); }
+      t.clips = std::move (clips);
+      t.lanes = lanesOf (c, [&] (const std::string& x) { return ofSound (x) ? x == "snd.drums.level" || (x.starts_with (lane) && ! x.starts_with (lane + "send.")) : out.empty(); });
+      unfold (t, false);
+    }
     const auto id = addCopy (s, t, at);
     auto& now = *s.edit (id);
     const auto name = text (pad, "name");
@@ -215,6 +240,18 @@ namespace {
     heedInstead (s, { c.id + "/" + text (pad, "id") }, id); // what listened to the drum listens to its track
     return id;
   }
+}
+
+std::string splitDrum (Song& s, const std::string& strip, const Json* recording) {
+  const Place at (strip);
+  const auto* t = s.track (at.track);
+  const auto* pad = t ? t->drum (at.drum) : nullptr;
+  if (! pad || t->isFrozen() || t->drums().size() < 2) return {};
+  const Track c = *t;
+  const Json p = *pad;
+  const auto id = alone (s, c, p, recording ? std::optional (blocksOf (*recording, at.drum)) : std::nullopt, s.place (at.track) + 1);
+  drums::remove (s, strip);
+  return id;
 }
 
 std::vector<std::string> acceptFreeze (Song& s, const std::string& id) {
@@ -258,9 +295,9 @@ void Freezer::press (const std::string& id) {
 }
 void Freezer::next() {
   auto& x = run->list[run->at];
-  const auto go_on = [this] { if (++run->at < run->list.size()) next(); else finish(); };
+  const auto go_on = [this] { if (! run->drum.empty()) { finish(); return; } if (++run->at < run->list.size()) next(); else finish(); };
   if (! desk.song().track (x.id)) { go_on(); return; }
-  x.how = std::make_shared<Recording> (desk.song(), x.id, desk.pool, desk.cardRate(), desk.room());
+  x.how = std::make_shared<Recording> (desk.song(), Place (x.id, run->drum).id(), desk.pool, desk.cardRate(), desk.room());
   x.how->beside = desk.player.playing();
   run->part = 0; run->told = -1;
   if (changed) changed();
@@ -289,7 +326,7 @@ void Freezer::tick() {
   if (! run->reading) {
     const auto& x = run->list[run->at];
     const int part = (int) std::lround (run->part * 100);
-    if (part != run->told && desk.say) { run->told = part; desk.say ("Freezing " + x.name + (run->list.size() > 1 ? " (" + std::to_string (run->at + 1) + " of " + std::to_string (run->list.size()) + ")" : std::string()) + ": " + std::to_string (part) + "%"); }
+    if (part != run->told && desk.say) { run->told = part; desk.say ((run->drum.empty() ? "Freezing " : "Recording ") + x.name + (run->list.size() > 1 ? " (" + std::to_string (run->at + 1) + " of " + std::to_string (run->list.size()) + ")" : std::string()) + ": " + std::to_string (part) + "%"); }
     return;
   }
   for (const auto& x : run->list) if (x.done) for (const auto& f : x.done->sounds) if (const auto* i = desk.pool.get (f.first.id); ! i || (! i->sound && ! i->missing)) return;
@@ -301,13 +338,44 @@ void Freezer::tick() {
     else { if (desk.song().track (x.id)) mine->problems.push_back (x.name + " changed while it was being recorded, so it still plays its notes. Try again."); x.done.reset(); }
   }
   std::string said;
-  if (! who.empty()) {
+  if (! mine->drum.empty()) { if (! who.empty()) { const auto& clips = mine->list[0].done->clips; moved (Place (mine->list[0].id, mine->drum).id(), &clips); } }
+  else if (! who.empty()) {
     desk.change ([&] (Song& s) { for (const auto& x : mine->list) if (x.done) s.edit (x.id)->frozen = x.done->clips; });
     said = names (who) + (who.size() == 1 ? " is" : " are") + " frozen, using " + sizeText (bytes) + " of the disk. Press the snowflake again to go back to the notes.";
   }
   for (const auto& p : mine->problems) said += (said.empty() ? "" : " ") + p;
   if (desk.say && ! said.empty()) desk.say (said);
   if (changed) changed();
+}
+
+void Freezer::split (const std::string& strip, bool sound) {
+  const Place at (strip);
+  const auto& s = desk.song();
+  const auto* t = s.track (at.track);
+  const auto* pad = t ? t->drum (at.drum) : nullptr;
+  if (! pad || t->isFrozen() || t->drums().size() < 2) return;
+  if (run) { if (desk.say) desk.say ("Wait until the recording under way is done."); return; }
+  if (! sound) { moved (strip, nullptr); return; }
+  const int note = (int) number (*pad, "note", 36);
+  if (std::ranges::none_of (t->clips, [&] (const auto& k) { return ! k.sound && std::ranges::count (*k.notes, note, &Note::note) > 0; })) { if (desk.say) desk.say (text (*pad, "name") + " has no hits yet, so there is nothing to record."); return; }
+  run = std::make_shared<Run>();
+  run->song = s.id; run->drum = at.drum;
+  run->list.push_back ({ at.track, text (*pad, "name"), nullptr, {} });
+  next();
+}
+void Freezer::moved (const std::string& strip, const Json* recording) {
+  const Place at (strip);
+  const auto& c = *desk.song().track (at.track);
+  const auto* pad = c.drum (at.drum);
+  if (! pad) return;
+  const auto from = c.name;
+  std::vector<std::string> cut; // it cannot cut these off any more
+  if (const int group = (int) number (*pad, "group")) for (const auto& p : c.drums()) if (&p != pad && (int) number (p, "group") == group) cut.push_back (text (p, "name"));
+  std::string id;
+  desk.change ([&] (Step& s) { s.sounds.push_back (at.track); }, [&] (Song& s) { id = splitDrum (s, strip, recording); });
+  if (id.empty()) return;
+  desk.show (id);
+  if (desk.say) desk.say (desk.song().stripName (id) + " is now " + (recording ? "an audio" : "a MIDI") + " track of its own." + (! recording && ! cut.empty() ? " It and " + names (cut) + " no longer cut each other off." : "") + " Undo puts it back into " + from + ".");
 }
 
 void Freezer::accept (const std::string& id) {
