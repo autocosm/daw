@@ -1,4 +1,5 @@
 #include "Ribbons.h"
+#include "../edit/Load.h"
 
 #include <cmath>
 
@@ -35,7 +36,7 @@ void Display::Load::paintButton (juce::Graphics& g, bool over, bool) {
   const auto bar_ = r.removeFromRight (60).withSizeKeepingCentre (60, 12).toFloat();
   g.setColour (PALE); g.setFont (font()); g.drawText ("Load", r, juce::Justification::centredLeft, false);
   g.setColour (Colour (0xff3a374a)); g.fillRoundedRectangle (bar_, 3);
-  g.setColour (load > .85 ? HOT : load > .6 ? SOLO : Colour (0xff8ecae6)); g.fillRoundedRectangle (bar_.withWidth ((float) std::clamp (load, 0., 1.) * bar_.getWidth()), 3);
+  g.setColour (hot || load > .85 ? HOT : load > .6 ? SOLO : Colour (0xff8ecae6)); g.fillRoundedRectangle (bar_.withWidth ((float) std::clamp (load, 0., 1.) * bar_.getWidth()), 3);
 }
 
 double Display::Master::place() const { const double v = host.desk().song().volume; return v <= .001 ? 0 : Dial::volume.position (20 * std::log10 (v)); }
@@ -61,7 +62,7 @@ void Display::Master::mouseDoubleClick (const juce::MouseEvent&) { put (Dial::vo
 Display::Display (Host& h) : host (h), project (h), master (h) {
   for (juce::Component* c : std::initializer_list<juce::Component*> { &project, &load, &master }) addAndMakeVisible (c);
   project.onClick = [this] { host.projectMenu (project); };
-  load.onClick = [this] { host.soundCard(); };
+  load.onClick = [this] { host.showLoad (load); };
   sync(); follow();
 }
 void Display::sync() {
@@ -78,7 +79,11 @@ void Display::follow() {
   if (a != bar || b != beat || c != time || now != counting) { bar = a; beat = b; time = c; counting = now; repaint (clockArea()); }
   const auto [l, r] = p.peak ({});
   if (master.fall.tick (std::max (l, r))) master.repaint();
-  if (++tick % 15 == 0) if (const double x = p.playing() ? p.load() : 0; std::abs (x - load.load) > .005) { load.load = x; load.repaint(); }
+  if (++tick % 15 == 0) {
+    const double x = p.playing() ? p.load() : 0;
+    const bool hot = host.workload().recent (juce::Time::getMillisecondCounterHiRes() / 1000, 10) > 0;
+    if (std::abs (x - load.load) > .005 || hot != load.hot) { load.load = x; load.hot = hot; load.setTitle ("Load " + juce::String (juce::roundToInt (x * 100)) + "%"); load.repaint(); }
+  }
 }
 juce::Rectangle<int> Display::clockArea() const { return getLocalBounds().withSizeKeepingCentre (430, getHeight()); }
 void Display::resized() {

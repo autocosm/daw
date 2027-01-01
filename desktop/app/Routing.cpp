@@ -8,6 +8,15 @@ namespace ui {
 using namespace daw::edit;
 
 // ---------- the color and the controls of a strip
+void showFreeze (Press& b, Host& host, const Track& t) {
+  const bool wait = host.freezer().making (t.id).has_value();
+  const auto icon = wait ? Icon::wait : Icon::ice;
+  if (b.icon != icon) { b.icon = icon; b.turn = 0; b.repaint(); }
+  b.setToggleState (t.isFrozen(), juce::dontSendNotification); b.setEnabled (wait || t.isFrozen() || canFreeze (t));
+  b.name ((wait ? "Stop freezing " : t.isFrozen() ? "Unfreeze " : "Freeze ") + str (t.name));
+}
+void turnFreeze (Press& b) { if (b.icon == Icon::wait) { b.turn = (float) (juce::Time::getMillisecondCounter() % 900) / 900 * juce::MathConstants<float>::twoPi; b.repaint(); } }
+
 Colour paperOf (const Track& t) { const auto c = t.color < 0 ? BUS : palette (t.color); return t.isFrozen() ? Colour (222, 238, 247).interpolatedWith (c, .38f) : c; }
 void tint (juce::Component& c, const Track& t) { if (t.color < 0) tint (c, BUS); else tint (c, t.isFrozen() ? 0 : t.color); }
 bool follows (const Track& t, const char* lane) { return t.lane (lane); }

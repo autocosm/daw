@@ -161,6 +161,7 @@ struct Graph::Node {
   Glass::Name name = 0;    // for a glass,
   std::vector<Glass::Name> passed; // and the effects that the rack does not have, since they do nothing
   std::atomic<float> peaks[2] { 0, 0 };
+  std::atomic<int64_t> worked { 0 }; // in high resolution ticks
 };
 
 namespace {
@@ -328,7 +329,9 @@ void Graph::work() noexcept {
     auto& x = *order[i];
     // whatever it waits for comes earlier in the order, so somebody is at it already
     for (int turns = 0; x.open.load (std::memory_order_acquire) > 0; ) Crew::pause (turns);
+    const auto from = juce::Time::getHighResolutionTicks();
     render (x);
+    x.worked.fetch_add (juce::Time::getHighResolutionTicks() - from, std::memory_order_relaxed);
     for (auto* to : x.next) to->open.fetch_sub (1, std::memory_order_acq_rel);
   }
 }
@@ -501,6 +504,11 @@ std::pair<float, float> Graph::peak (std::string_view id) {
   if (i < 0) return {};
   auto& x = *nodes[(size_t) i];
   return { x.peaks[0].exchange (0), x.peaks[1].exchange (0) };
+}
+
+double Graph::worked (std::string_view id) {
+  const int i = id.empty() ? (int) nodes.size() - 1 : bones.find (id);
+  return i < 0 ? 0 : (double) nodes[(size_t) i]->worked.exchange (0) / (double) juce::Time::getHighResolutionTicksPerSecond();
 }
 
 void Graph::pieces (double from, double to, const std::function<void (Sound&, int)>& fn) const {

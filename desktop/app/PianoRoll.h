@@ -2,7 +2,7 @@
 /* The piano roll: the notes of one block, on the color of its track, as in src/piano-roll.js of the Chrome version. Times on screen are those of
    the project. What can be done to notes is in edit/Roll.h. */
 #include "../edit/Roll.h"
-#include "Host.h"
+#include "Frozen.h"
 
 namespace ui {
 
@@ -60,6 +60,7 @@ private:
   Slide loud;
   ZoomSlider across, tall;
   Press create { "Add one at the playhead" };
+  FrozenCard cold { host };
   juce::ScrollBar down { true }, along { false };
   double left = 0, top = 0;
   bool wasIn = true, moving = false, first = true;

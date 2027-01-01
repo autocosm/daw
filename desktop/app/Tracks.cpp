@@ -38,7 +38,7 @@ Head::Head (Tracks& v, Host& h, std::string track_) : id (std::move (track_)), v
   mute.onClick = [this] { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.mute = ! x.mute; }); };
   solo.onClick = [this] { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.solo = ! x.solo; }); };
   mode.onClick = [this] { host.desk().change ([&] (Song& s) { auto& t = *s.edit (id); setMode (t, modeOf (t.strip) == Mode::mono ? Mode::stereo : modeOf (t.strip) == Mode::stereo ? Mode::split : Mode::mono); }); };
-  ice.setInterceptsMouseClicks (false, false);
+  ice.onClick = [this] { host.freeze (id); };
   for (auto* c : getChildren()) c->addMouseListener (this, true); // so that what is pressed shows its track too, and a right-click opens its menu
 }
 
@@ -47,11 +47,11 @@ void Head::sync() {
   const auto p = d.song().place (id);
   if (p < 0) return;
   const auto& now = d.song().tracks[(size_t) p];
-  const bool show = d.track() == id, mark = d.isMarked (id);
-  if (! first && now.same (seen) && show == shown && mark == marked) return;
+  const bool show = d.track() == id, mark = d.isMarked (id), wait = host.freezer().making (id).has_value();
+  if (! first && now.same (seen) && show == shown && mark == marked && wait == icing) return;
   const auto& t = *now;
   const bool look = first || show != shown || mark != marked || t.color != seen->color || t.isFrozen() != seen->isFrozen();
-  seen = now; shown = show; marked = mark; first = false;
+  seen = now; shown = show; marked = mark; icing = wait; first = false;
   setTitle (str (t.name));
   name.sync();
   kind.setText (str (kindName (t.type)), juce::dontSendNotification);
@@ -62,13 +62,15 @@ void Head::sync() {
   const auto icon = m == Mode::mono ? Icon::mono : m == Mode::stereo ? Icon::stereo : Icon::split;
   if (mode.icon != icon) { mode.icon = icon; mode.repaint(); }
   mode.name (m == Mode::mono ? "Mono" : m == Mode::stereo ? "Stereo" : "Stereo split");
-  ice.setToggleState (true, juce::dontSendNotification); ice.setVisible (t.isFrozen());
+  showFreeze (ice, host, t);
+  if (const bool can = t.type != "audio" || t.isFrozen(); can != ice.isVisible()) { ice.setVisible (can); resized(); }
   close.name ("Delete " + str (t.name));
   pan.setVisible (! t.strip.stereo); sides.setVisible (t.strip.stereo);
   pan.sync(); sides.sync(); volume.sync();
   if (look) repaint();
 }
 void Head::follow() {
+  turnFreeze (ice);
   if (seen->lanes->is_array() && ! seen->lanes->empty()) { pan.sync(); sides.sync(); volume.sync(); }
   const auto [l, r] = host.peak (id);
   if (fall.tick (std::max (l, r))) repaint (meterArea());
@@ -81,10 +83,9 @@ void Head::resized() {
     volume.setBounds (289, (h - 25) / 2, 26, 25); pan.setBounds (260, (h - 25) / 2, 26, 25); sides.setBounds (260, (h - 27) / 2, 26, 27);
     volume.dial = pan.dial = 25; sides.dial = 26; volume.title = pan.title = sides.title = false;
     int x = 254;
-    for (auto [b, w] : { std::pair { &mode, 24 }, { &solo, 24 }, { &mute, 24 } }) { b->setBounds (x - w, (h - 22) / 2, w, 22); x -= w + 3; }
+    for (auto [b, w] : { std::pair { &mode, 24 }, { &solo, 24 }, { &mute, 24 }, { &ice, 24 } }) { if (b == &ice && ! ice.isVisible()) continue; b->setBounds (x - w, (h - 22) / 2, w, 22); x -= w + 3; }
     kind.setBounds (0, 0, 0, 0);
     name.setBounds (32, (h - 24) / 2, x - 32, 24);
-    ice.setBounds (0, 0, 0, 0);
     return;
   }
   const int tall = std::min (h, 86), y = (h - tall) / 2; // it stays together on a high row

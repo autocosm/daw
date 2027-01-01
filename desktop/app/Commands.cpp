@@ -304,6 +304,15 @@ void Shell::record() {
   if (take_.on()) say ("Recording on " + name + (desk_.player.counting() ? " after the count-in" : "") + ". Play some notes.");
   heard();
 }
+void Shell::freeze (const std::string& id) {
+  if (! ice.busy()) take_.finish();
+  ice.press (id);
+}
+void Shell::acceptFreeze (const std::string& id) {
+  const auto* t = desk_.song().track (id);
+  if (! t || ! t->isFrozen()) return;
+  sure ("Accept the freeze on " + str (t->name) + "?", "The recorded sound becomes audio blocks, and the notes and instrument settings leave the track. Undo can bring them back until you close the app.", "Accept the freeze", [this, id] { take_.finish(); ice.accept (id); });
+}
 void Shell::strip (bool pan, double v) {
   const auto* t = desk_.current();
   if (! t) return;

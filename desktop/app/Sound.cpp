@@ -116,7 +116,7 @@ Sound::Sound (Host& h, const juce::File& own) : settings ({
   setTitle ("Sound"); setOpaque (true);
   for (auto* v : { &left, &right }) { v->setScrollBarsShown (true, false); addAndMakeVisible (*v); }
   left.setViewedComponent (&library, false); right.setViewedComponent (&page, false);
-  page.addAndMakeVisible (settings);
+  page.addAndMakeVisible (settings); addChildComponent (cold);
   addAndMakeVisible (search); addAndMakeVisible (name); addAndMakeVisible (keep);
   const auto field = [] (juce::TextEditor& e, const juce::String& label) { e.setTitle (label); e.setIndents (6, 5); e.setBorder ({ 0, 1, 0, 1 }); e.setInputRestrictions (40); };
   field (search, "Find an instrument"); field (name, "Name of the preset");
@@ -370,7 +370,7 @@ void Sound::build() {
   const auto* t = track();
   if (! t) return;
   if (t->bus) bus();
-  else if (t->isFrozen()) section ("Frozen", "A recording plays in place of the notes, so the instruments rest. Effects, pan and volume work as usual.");
+  else if (t->isFrozen()) return; // there is a card for it
   else if (const auto* s = source()) {
     if (t->type == "midi" && listOf ("midi", *s)) { instruments(); bank(); }
     if (t->type == "drums" && listOf ("drums", *s)) drums();
@@ -381,7 +381,7 @@ void Sound::sync() {
   if (! isVisible()) return;
   const auto* t = track();
   const auto& song = host.desk().song();
-  if (! t) { if (said != "none") { said = "none"; sections.clear(); settings.clear(); settings.show ({}); paper = BUS; tint (*this, BUS); title = about = {}; for (juce::Component* c : std::initializer_list<juce::Component*> { &left, &search, &name, &keep }) c->setVisible (false); resized(); repaint(); } return; }
+  if (! t) { cold.sync (t); if (said != "none") { said = "none"; sections.clear(); settings.clear(); settings.show ({}); paper = BUS; tint (*this, BUS); title = about = {}; for (juce::Component* c : std::initializer_list<juce::Component*> { &left, &search, &name, &keep }) c->setVisible (false); resized(); repaint(); } return; }
   const auto* s = source();
   const bool plays = ! t->bus && ! t->isFrozen() && s;
   const int part = plays ? chosenPart (t->type, *s) : -1;
@@ -406,8 +406,8 @@ void Sound::sync() {
   const bool file = plays && t->type == "drums" && part >= 0 && text ((*listOf ("drums", *s))[(size_t) part], "kind") == "file";
   const bool finds = plays && (t->type == "midi" || (t->type == "drums" && ! file));
   left.setVisible (list); search.setVisible (finds); name.setVisible (named); keep.setVisible (named);
-  title = ! plays ? str (t->name) : t->type == "audio" ? [&] { const auto* i = host.desk().pool.get (text (*s, "fileId")); return i ? str (i->name) : juce::String ("No file loaded"); }() : str (presetName (t->type, *s));
-  if (title.isEmpty()) title = "Your own sound";
+  title = t->isFrozen() ? juce::String() : ! plays ? str (t->name) : t->type == "audio" ? [&] { const auto* i = host.desk().pool.get (text (*s, "fileId")); return i ? str (i->name) : juce::String ("No file loaded"); }() : str (presetName (t->type, *s));
+  if (title.isEmpty() && ! t->isFrozen()) title = "Your own sound";
   about = t->bus ? t->fx ? "Tracks send some of their sound here and go on playing where they play. Its effects work on what they send." : "Adds up what plays into it. Its effects, pan and volume then work on all of it together." : t->isFrozen() ? "" : aboutOf (t->type);
   if (plays) {
     auto all = shelf.of (t->type);
@@ -423,6 +423,7 @@ void Sound::sync() {
       e->setColour (juce::TextEditor::textColourId, c); e->setColour (juce::CaretComponent::caretColourId, c); e->setColour (juce::TextEditor::highlightedTextColourId, c);
       e->applyFontToAllText (font (13)); e->applyColourToAllText (c); e->setTextToShowWhenEmpty (e == &search ? "Find" : "Name a preset", c.withAlpha (.7f));
     }
+    cold.sync (t);
     resized();
   } else arrange();
   repaint();
@@ -466,6 +467,7 @@ void Sound::resized() {
   auto head = r.removeFromTop (HEAD);
   if (keep.isVisible()) { keep.setBounds (head.removeFromRight (50).withHeight (27)); head.removeFromRight (5); name.setBounds (head.removeFromRight (144).withHeight (27)); }
   right.setBounds (r);
+  cold.place (getLocalBounds());
   arrange();
 }
 void Sound::paint (juce::Graphics& g) {

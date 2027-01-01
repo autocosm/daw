@@ -40,12 +40,12 @@ private:
   Press close { Icon::close, "Delete" };
   NameField name;
   Choice kind;
-  Press mute { "M" }, solo { "S" }, mode { Icon::mono, "Mono" }, ice { Icon::ice, "Frozen" };
+  Press mute { "M" }, solo { "S" }, mode { Icon::mono, "Mono" }, ice { Icon::ice, "Freeze" };
   Knob pan, volume;
   SidesKnob sides;
   Fall fall;
   daw::edit::Shared<daw::edit::Track> seen; // as it was at the last `sync`
-  bool shown = false, marked = false, dragging = false, first = true;
+  bool shown = false, marked = false, dragging = false, first = true, icing = false;
 };
 
 /* The strip for the loop, minutes and seconds, and bars. */

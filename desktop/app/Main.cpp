@@ -167,7 +167,47 @@ namespace {
           picture ("Export, buses");
           s->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
           if (shell.asking()) { finish ("The window for exporting stays open."); return; }
+          freeze();
+        });
+      });
+    }
+    /* Freezes a track, looks at the load while it plays, accepts the freeze, and undoes all of it. */
+    void freeze() {
+      auto& d = shell.desk();
+      const auto before = d.song();
+      const auto id = std::ranges::find_if (before.tracks, [] (const auto& t) { return t->name == "Piano"; })->get()->id;
+      const auto here = [&d, id] { return d.song().track (id); };
+      d.show (id); d.mark (id); d.tick(); shell.tracks()->zoomRows (66, 0); shell.tracks()->reveal (id); shell.freeze (id); picture ("Freeze, going on");
+      if (! shell.freezer().busy()) { finish ("It does not freeze: " + shell.said()); return; }
+      until ("The track was not frozen.", 60, [this] { return ! shell.freezer().busy(); }, [this, &d, before, here, id] {
+        if (! here()->isFrozen()) { finish ("The track is not frozen: " + shell.said()); return; }
+        told.add (shell.said());
+        shell.details()->show (ui::Panel::View::sound); picture ("Freeze, sound");
+        shell.details()->show (ui::Panel::View::notes); picture ("Freeze, notes");
+        shell.tracks()->zoomRows (30, 0); shell.tracks()->reveal (id); picture ("Freeze, low rows"); shell.tracks()->zoomRows (66, 0);
+        const auto rest = [this, &d, before, here, id] {
+          d.stop();
+          shell.acceptFreeze (id); picture ("Freeze, accept");
+          if (! shell.asking()) { finish ("It does not ask before it accepts a freeze."); return; }
+          shell.asked()->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+          if (! here()->isFrozen()) { finish ("It accepted a freeze without a yes."); return; }
+          shell.freezer().accept (id);
+          if (here()->type != "audio" || here()->clips.empty() || ! here()->clips[0].sound) { finish ("The freeze was not accepted."); return; }
+          picture ("Freeze, accepted");
+          d.undo(); d.undo(); d.tick();
+          if (! (d.song() == before)) { folder.getChildFile ("a.json").replaceWithText (before.json().dump (1)); folder.getChildFile ("b.json").replaceWithText (d.song().json().dump (1)); finish ("Undo did not bring the notes back."); return; }
+          told.add ("A track was frozen, its freeze accepted, and both undone.");
           change();
+        };
+        if (! card) { rest(); return; }
+        d.seek (0); d.playPause();
+        until ("The load was not measured.", 45, [this, &d] { return d.player.position() > 2.5 && shell.workload().measured(); }, [this, rest] {
+          shell.showLoad (shell.display()->loadButton());
+          for (const auto& [strip, cost] : shell.workload().costs()) if (! (cost >= 0 && cost < 8)) { finish ("A strip cannot cost that much."); return; }
+          picture ("Load");
+          told.add ("Load " + String (juce::roundToInt (shell.workload().load() * 100)) + "%. " + String::fromUTF8 (shell.workload().reason().c_str()));
+          shell.showLoad (shell.display()->loadButton());
+          until ("", 5, [] { return true; }, rest); // once it is away
         });
       });
     }

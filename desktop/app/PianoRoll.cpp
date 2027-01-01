@@ -194,6 +194,7 @@ PianoRoll::PianoRoll (Host& h) : roll (h.desk()), host (h), grid (std::make_uniq
   tall ("Zoom notes vertically", FLATTEST, TALLEST, [this] { return key; }, [this] (double v) { setKey (v); }) {
   key = std::clamp (h.settings().getDoubleValue ("rollKey", 12), FLATTEST, TALLEST);
   for (juce::Component* c : std::initializer_list<juce::Component*> { grid.get(), &line, &part, &loud, &across, &tall, &create, &down, &along }) addAndMakeVisible (c);
+  addChildComponent (cold);
   setTitle ("Notes"); setOpaque (true);
   create.onClick = [this] { host.newBlock(); };
   down.addListener (this); along.addListener (this);
@@ -237,13 +238,14 @@ void PianoRoll::sync() {
     line.setVisible (false); part.setVisible (false);
     const auto name = t ? str (t->name) : juce::String();
     const bool taking = t && host.take().track() == t->id;
-    none = taking ? juce::String ("What you play shows here when you stop recording.") : ! t ? "Add a track to write notes on." : t->bus ? name + " is a bus, so it has no notes to show." : t->isFrozen() ? name + " is frozen: it plays a recording of its notes." : t->type == "audio" ? name + " plays audio files, so it has no notes to show." : name + " has no note blocks yet.";
+    none = taking ? juce::String ("What you play shows here when you stop recording.") : ! t ? "Add a track to write notes on." : t->bus ? name + " is a bus, so it has no notes to show." : t->isFrozen() ? juce::String() : t->type == "audio" ? name + " plays audio files, so it has no notes to show." : name + " has no note blocks yet.";
     create.setVisible (t && ! taking && ! t->bus && ! t->isFrozen() && t->type != "audio");
     seen = {}; first = true; color = t && ! t->bus ? t->color : -1;
-    if (color >= 0) tint (*this, color); else untint (*this);
-    resized(); repaint();
+    if (t && t->isFrozen()) tint (*this, *t); else if (color >= 0) tint (*this, color); else untint (*this);
+    cold.sync (t); resized(); repaint();
     return;
   }
+  cold.sync (nullptr);
   create.setVisible (false); none.clear();
   const auto had = parts;
   parts = partsOf (*t);
@@ -330,10 +332,12 @@ void PianoRoll::resized() {
   tall.setBounds (bar.removeFromRight (64).withSizeKeepingCentre (64, 20)); bar.removeFromRight (24);
   across.setBounds (bar.removeFromRight (64).withSizeKeepingCentre (64, 20));
   create.setBounds (area().withSizeKeepingCentre ((int) textWidth (font (13), create.getButtonText()) + 28, 29).translated (0, 0));
+  cold.place (getLocalBounds());
   limits(); placeLine();
 }
 void PianoRoll::paint (juce::Graphics& g) {
   const auto ink = findColour (on, true);
+  if (const auto* t = host.desk().current(); cold.isVisible() && t) { g.fillAll (paperOf (*t)); return; }
   g.fillAll (color >= 0 ? palette (color) : BUS);
   g.setColour (color >= 0 ? ink : WHITE);
   if (none.isNotEmpty()) { g.setFont (font (15, Weight::bold)); g.drawText (none, area().withSizeKeepingCentre (getWidth() - 40, 24).translated (0, create.isVisible() ? -32 : -10), juce::Justification::centred, true); return; }

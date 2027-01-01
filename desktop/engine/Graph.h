@@ -85,6 +85,8 @@ public:
   void take() noexcept;
   /* The loudest sample of each side that a strip has played since the last call, after its fader. `id` is empty for the master. */
   std::pair<float, float> peak (std::string_view id);
+  /* How many seconds the processor has worked on a strip since the last call, its instruments and effects with it. */
+  double worked (std::string_view id);
   /* A track or bus alone, as it plays into the next stage. */
   const Stereo& channel (int) const;
   /* Where to show what one effect does, or nullptr. For the thread that calls `process`, before it does. */

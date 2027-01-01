@@ -244,6 +244,9 @@ void Desk::setBpm (double bpm) {
   lastEdit = juce::Time::getMillisecondCounter(); kept = false;
   sync (player.position() * was / now.bpm); // the bar stays
   notify();
+  std::vector<std::string> iced;
+  for (const auto& t : before.tracks) if (t->isFrozen()) iced.push_back (t->name);
+  if (say && ! iced.empty()) { const auto who = iced.size() == 1 ? iced[0] : std::to_string (iced.size()) + " tracks"; say (who + (iced.size() == 1 ? " was frozen at the old tempo, so it plays its" : " were frozen at the old tempo, so they play their") + " notes again."); }
 }
 void Desk::setLoop (double start, double end_) { turn ([&] (Song& s) { s.loop = { std::max (0., std::min (start, end_)), std::max (start, end_), true }; if (s.loop.end - s.loop.start < Show::SHORTEST) s.loop = {}; }); }
 void Desk::loopOn (bool on) {
