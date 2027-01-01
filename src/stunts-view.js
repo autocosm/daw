@@ -227,7 +227,7 @@
       }, over);
       // names
       for (const p of pills) {
-        g.font = `700 12.5px ${DAW.FONT}`;
+        g.font = `600 12.5px ${DAW.FONT}`;
         const text = stunts.say(p.k), w = g.measureText(text).width + 18, y = (yB + yC) / 2, x = clamp(p.x - w / 2, L, W - R - w), room = X(p.k.end) - X(p.k.start);
         if (room < 26 && !p.k.live) { p.box = [X(p.k.start), yB, X(p.k.end), yD]; continue; }
         p.box = [Math.min(x, X(p.k.start)), yB, Math.max(x + w, X(p.k.end)), yD];

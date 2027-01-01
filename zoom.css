@@ -1,0 +1,8 @@
+/* The size of the interface (src/zoom.js). --vw and --vh are a hundredth of the window in the page's own pixels: use them in place of vw, vh and dvh. */
+:root{--zoom:.923;--vw:calc(1vw/var(--zoom));--vh:calc(1dvh/var(--zoom))}
+body{zoom:var(--zoom)}
+#controls #zoom{width:29px;padding:0;display:flex;align-items:baseline;justify-content:center;gap:1px;line-height:27px}
+#zoom span:first-child{font-size:11px}#zoom span:last-child{font-size:16px}
+#zoom-box{zoom:calc(12/13/var(--zoom));position:fixed;inset:auto;margin:0;padding:8px;border:1.5px solid var(--line);border-radius:9px;background:var(--key);color:var(--ink);box-shadow:0 8px 28px #0005}
+#zoom-box:not(:popover-open){display:none}
+#zoom-box button{width:34px;padding:0;border-color:var(--line)}#zoom-box button:nth-child(2){width:62px;font-variant-numeric:tabular-nums}#zoom-box button:disabled{opacity:1;color:light-dark(#9a9ca8,#6d6f7a)}

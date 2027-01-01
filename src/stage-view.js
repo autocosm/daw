@@ -265,7 +265,7 @@
       if (sign.how === 'flash' && this.transport.playing && !calm.matches && (t - sign.t) * 1.5 % 1 > .6) return;
       g.save(); g.beginPath(); g.rect(x + 4, y + 4, w - 8, high - 8); g.clip();
       g.fillStyle = sign.color; g.textBaseline = 'middle';
-      const font = s => { g.font = `700 ${s}px ${DAW.FONT}`; }, most = high * .62;
+      const font = s => { g.font = `600 ${s}px ${DAW.FONT}`; }, most = high * .62;
       font(most);
       const wide = g.measureText(sign.text).width;
       if (sign.how === 'scroll' && !calm.matches) {
@@ -284,7 +284,7 @@
       g.fillStyle = '#17181f'; g.strokeStyle = '#8b8d99'; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x, y, w, high, 7); g.fill(); g.stroke();
       g.fillStyle = '#f4f4f0'; g.beginPath(); g.roundRect(x + 6, y + 6, w - 12, high - 12, 3); g.fill();
       g.save(); g.clip();
-      g.fillStyle = '#17161c'; g.textBaseline = 'alphabetic'; g.font = `700 13px ${DAW.FONT}`; g.fillText(page ? page.title || 'Untitled' : `Page ${n + 1}`, x + 12, y + 22);
+      g.fillStyle = '#17161c'; g.textBaseline = 'alphabetic'; g.font = `600 13px ${DAW.FONT}`; g.fillText(page ? page.title || 'Untitled' : `Page ${n + 1}`, x + 12, y + 22);
       g.font = `500 11px ${DAW.FONT}`;
       (page?.text ?? '').split('\n').slice(0, Math.max(0, Math.floor((high - 50) / 14))).forEach((line, i) => g.fillText(line, x + 12, y + 38 + i * 14));
       if (page) { g.textAlign = 'right'; g.fillStyle = '#5c5e6a'; g.fillText(`${n + 1} of ${cues.pages.length}`, x + w - 12, y + high - 12); }

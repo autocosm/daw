@@ -19,7 +19,7 @@
 .drum-chips i{width:11px;height:11px;border-radius:3px;box-shadow:0 0 0 1.5px var(--on)}.drum-chips .off{opacity:.5}.drum-chips .icon{width:13px;height:13px}
 .drum-panel .many{flex:1 1 320px}.drum-panel .bank{flex:1 1 300px;max-width:560px}
 /* a small knob with its value beside it */
-.tap.value output{flex:1;min-width:0;font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.tap.value output{flex:1;min-width:0;font-size:11.5px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
 .tap.value .typed{flex:1;min-width:0;width:0;height:18px;padding:0 3px;border:0;font:inherit;font-size:11.5px}
 /* the arrow of a group, on its row and on its strip */
 .unfold{min-height:0;padding:0;border:0;display:grid;place-items:center;color:var(--ink)}.unfold .icon{width:16px;height:16px;transform:rotate(-90deg);transition:transform .12s}.unfold[aria-expanded=true] .icon{transform:none}
@@ -32,7 +32,7 @@
 .drum-strip::before{width:8px;left:8px}.drum-strip::after{content:"";position:absolute;inset:0 auto -1.5px 0;width:8px;background:var(--group);z-index:1}
 .on .drum-strip::before{width:10px}.drum-row .dye{left:8px}
 .picked .strip.drum-strip::after{inset:0 auto -1.5px 0;border:0}.drum-row.picked .drum-strip{box-shadow:inset 0 0 0 2.5px var(--ink)}
-.drum-strip .name{width:100%;font-weight:600}.drum-row.silent .name{opacity:.5}
+.drum-strip .name{width:100%;font-weight:500}.drum-row.silent .name{opacity:.5}
 .drum-strip .keys>button{min-height:20px;height:20px}
 .drum-strip .tap{height:21px;background:none;box-shadow:none;gap:3px}.drum-strip .tap .knob{width:auto}.strip.drum-strip .tap .dial{position:relative;width:21px;height:21px;margin:0}
 .drum-strip .tap .cap{display:block}.drum-strip .tap .hand{display:none}
@@ -45,24 +45,24 @@
 .beat-full{position:absolute;inset:34px 0 0;display:grid;grid-template:auto minmax(0,1fr)/186px minmax(0,1fr)}.beat-full[hidden]{display:none}
 .beat-stage::before{content:"";position:absolute;inset:0 auto 0 0;width:186px;background:var(--case)}
 .beat-side{position:relative;display:flex;flex-direction:column;padding:8px 9px 8px 17px;background:var(--case);color:var(--ink);border-bottom:1.5px solid var(--line)}
-.beat-title{display:flex;align-items:center;gap:7px;height:22px}.beat-title .slim-name{flex:0 1 auto;width:auto;field-sizing:content;max-width:104px;height:22px;font-weight:700;font-size:14px}.beat-title>span{color:var(--soft);font-size:12px;white-space:nowrap}.play-stage .beat-side{--soft:light-dark(#5b5e69,#a7a4b5)}
-.beat-title select{height:22px;min-width:0;border:1.5px solid var(--line);border-radius:5px;background:var(--case);color:inherit;font:inherit;font-weight:700}
-.beat-top{display:flex;gap:4px;margin:6px 0 auto}.beat-top button{width:26px;min-height:22px;height:22px;padding:0;border-color:var(--line);border-radius:5px;font-size:12px;font-weight:700}.beat-top .icon{width:14px;height:14px;margin:auto}
+.beat-title{display:flex;align-items:center;gap:7px;height:22px}.beat-title .slim-name{flex:0 1 auto;width:auto;field-sizing:content;max-width:104px;height:22px;font-weight:600;font-size:14px}.beat-title>span{color:var(--soft);font-size:12px;white-space:nowrap}.play-stage .beat-side{--soft:light-dark(#5b5e69,#a7a4b5)}
+.beat-title select{height:22px;min-width:0;border:1.5px solid var(--line);border-radius:5px;background:var(--case);color:inherit;font:inherit;font-weight:600}
+.beat-top{display:flex;gap:4px;margin:6px 0 auto}.beat-top button{width:26px;min-height:22px;height:22px;padding:0;border-color:var(--line);border-radius:5px;font-size:12px;font-weight:600}.beat-top .icon{width:14px;height:14px;margin:auto}
 .beat-top .ice[aria-pressed=true]{background:#bfe3f5;color:#17161c}.beat-top .ice:disabled{opacity:.35}
 .beat-top .slim-level{position:absolute;right:7px;top:8px;height:52px}
 .plus{display:flex;align-items:center;gap:5px}.plus .icon{width:13px;height:13px}.beat-side .plus{align-self:flex-start;min-height:24px;padding:1px 9px;border-color:var(--line)}
-.beat-side .kits{display:flex;gap:4px;margin:5px 0}.beat-side .kits :is(select,button){min-height:24px;height:24px;border:1.5px solid var(--line);border-radius:7px;background:none;color:inherit;font:inherit;font-size:12.5px;font-weight:600}.beat-side .kits select{flex:1;min-width:0;padding:0 2px}.beat-side .kits option,.beat-side .kits optgroup{background:var(--case);color:var(--ink)}.beat-side .kits button{flex:none;padding:0 7px}.beat-side .kits .forget{border:0;padding:0}.beat-side .kits .forget svg{display:block;width:16px;height:16px}
+.beat-side .kits{display:flex;gap:4px;margin:5px 0}.beat-side .kits :is(select,button){min-height:24px;height:24px;border:1.5px solid var(--line);border-radius:7px;background:none;color:inherit;font:inherit;font-size:12.5px;font-weight:500}.beat-side .kits select{flex:1;min-width:0;padding:0 2px}.beat-side .kits option,.beat-side .kits optgroup{background:var(--case);color:var(--ink)}.beat-side .kits button{flex:none;padding:0 7px}.beat-side .kits .forget{border:0;padding:0}.beat-side .kits .forget svg{display:block;width:16px;height:16px}
 .beat-head{min-width:0;padding:6px 14px 0}
 .song-box{position:relative}.song-line{position:absolute;inset:0 auto 0 0;width:2px;background:#ff5a5f;pointer-events:none}.beat-song{display:block;width:100%;height:56px;cursor:pointer;touch-action:none}
 .beat-bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px 13px;padding:8px 0 7px;font-size:12.5px;color:var(--soft)}
 .beat-bar :is(label,.pair,.acts){display:flex;align-items:center;gap:6px;white-space:nowrap}.beat-bar .acts{margin-left:auto}
-.beat-bar :is(button,select){min-height:25px;height:25px;padding:0 9px;border:1.5px solid #57546a;border-radius:7px;background:none;color:#fff;font:inherit;font-weight:600}.beat-bar select{padding:0 4px;max-width:130px}.beat-bar option,.beat-bar optgroup{background:#23212c;color:#fff}
+.beat-bar :is(button,select){min-height:25px;height:25px;padding:0 9px;border:1.5px solid #57546a;border-radius:7px;background:none;color:#fff;font:inherit;font-weight:500}.beat-bar select{padding:0 4px;max-width:130px}.beat-bar option,.beat-bar optgroup{background:#23212c;color:#fff}
 .beat-bar .follow[aria-pressed=true]{background:#fff;color:#17161c;border-color:#fff}.beat-bar button:hover{background:#ffffff1c}.beat-bar button:disabled{opacity:.4}
-.beat-bar input{width:74px;accent-color:#fff}.beat-bar output{min-width:4ch;color:#fff;font-weight:600}
+.beat-bar input{width:74px;accent-color:#fff}.beat-bar output{min-width:4ch;color:#fff;font-weight:500}
 
 .pages{display:flex}.beat-bar .pages button{border-radius:0;margin-left:-1.5px}.beat-bar .pages :first-child{border-radius:7px 0 0 7px;margin-left:0}.beat-bar .pages :last-child{border-radius:0 7px 7px 0}.beat-bar .pages :only-child{border-radius:7px}
 .beat-bar .pages [aria-pressed=true]{background:#fff;color:#17161c;border-color:#fff}
-.bar-line{position:relative;height:19px;font-size:12px;color:#c9c7d4}.bar-line span{position:absolute;white-space:nowrap}.bar-line .whole{font-weight:700;color:#fff}.bar-line b{display:inline-block;margin-right:5px;padding:0 4px;border-radius:3px;background:#57546a;color:#fff;font-size:11px;line-height:14px}.bar-line b.now{background:#fff;color:#17161c}.bar-line .part{position:absolute;bottom:0;height:2px;background:#57546a}.bar-line .part.now{background:#fff}
+.bar-line{position:relative;height:19px;font-size:12px;color:#c9c7d4}.bar-line span{position:absolute;white-space:nowrap}.bar-line .whole{font-weight:600;color:#fff}.bar-line b{display:inline-block;margin-right:5px;padding:0 4px;border-radius:3px;background:#57546a;color:#fff;font-size:11px;line-height:14px}.bar-line b.now{background:#fff;color:#17161c}.bar-line .part{position:absolute;bottom:0;height:2px;background:#57546a}.bar-line .part.now{background:#fff}
 .field{grid-column:1/3;position:relative;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#6d6a80 transparent}
 .pad{position:relative;display:grid;grid-template-columns:186px minmax(0,1fr);height:var(--row-high)}
 .pad .slim-row{border-right:1.5px solid var(--line)}

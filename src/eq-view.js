@@ -324,7 +324,7 @@
         ends.push(y);
         g.globalAlpha = on * (main ? 1 : .55);
         g.fillStyle = LINES[part]; g.beginPath(); g.roundRect(W - 24, y - 8, 18, 16, 5); g.fill();
-        g.fillStyle = '#1c1a26'; g.font = `700 11px ${DAW.FONT}`; g.textAlign = 'center'; g.fillText(LETTER[part], W - 15, y + 4); g.textAlign = 'left';
+        g.fillStyle = '#1c1a26'; g.font = `600 11px ${DAW.FONT}`; g.textAlign = 'center'; g.fillText(LETTER[part], W - 15, y + 4); g.textAlign = 'left';
         g.globalAlpha = on;
       }
       g.globalAlpha = 1;
