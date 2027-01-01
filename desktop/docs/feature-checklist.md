@@ -1,7 +1,7 @@
 # Feature checklist
 
 Everything the Chrome version can do, as of December 26, 2026 (project version 24, commit 7e99a3e), taken from the user guide and the
-README. The port is done when every line is ticked. The number is the phase in which the line is due:
+README, without the Stage, which is no longer planned. The port is done when every line is ticked. The number is the phase in which the line is due:
 
 | | |
 | --- | --- |
@@ -80,6 +80,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 - [x] 4 · Project name, clock with bar, beat and time, Load, master fader on its meter
 - [x] 4 · Tracks above, Details or Mixer below, with a handle between them
+- [ ] 5 · Rack as the new name for Details, and a small button that hides and shows the whole lower area
 - [x] 4 · Light and dark
 - [x] 4 · Knobs: drag, Shift for fine steps, double-click to put back, type a value
 - [x] 4 · Right-click menus on tracks, blocks, notes, drums, effects and sends
@@ -179,14 +180,6 @@ These need the way to reach Claude that is still to be decided.
 - [ ] 5 · Changes to the mix, each with its reason and a tick
 - [ ] 5 · A mastering chain
 - [ ] 5 · Stop, go on, and which account is used
-
-## The Stage
-
-- [ ] 5 · Lanes for lights, sign, pages and MIDI, with their cues and the list of them
-- [ ] 5 · The picture of the stage, lights with their DMX channels, the set list
-- [ ] 5 · Second screen for the sign and the set list
-- [ ] 6 · MIDI out, MIDI Show Control, DMX by USB, and lights over the network
-- [ ] 5 · Cues as a MIDI file
 
 ## New in the desktop version
 
