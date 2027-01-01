@@ -22,9 +22,9 @@ namespace {
         {"id": "bbb", "name": "Keys 2", "color": 19, "to": "", "type": "midi", "strip": {"volume": 0, "pan": 0.35, "left": -1, "right": 1, "stereo": false, "split": false, "trimL": 0, "trimR": 0, "base": 1, "mute": false, "solo": false},
          "clips": [{"id": "k3", "kind": "notes", "name": "Notes", "start": 2, "offset": 0.25, "length": 2, "notes": [{"t": 0.5, "d": 0.25, "note": 60, "vel": 90, "v": "p1", "bend": [[0, 0], [0.1, 1.5]]}, {"t": 1, "d": 0.5, "note": 64, "vel": 70}], "ctl": {"sustain": [[0.5, 1], [1.5, 0]]}}],
          "frozen": [{"id": "z1", "kind": "audio", "name": "Frozen", "fileId": "f3", "start": 2, "offset": 0, "length": 3}], "effects": [], "sources": {"midi": {"parts": [{"id": "p1", "name": "", "preset": "", "params": {"program": 4}}]}, "synth": {"params": {"cutoff": 900}, "preset": "Mine"}}}],
-      "buses": [{"id": "bus1", "name": "Bus 1", "to": "", "strip": {"volume": -1, "pan": 0, "left": -1, "right": 1, "stereo": true, "split": false, "trimL": 0, "trimR": 0, "base": 1, "mute": false, "solo": false}, "effects": []},
+      "buses": [{"id": "bus1", "name": "Bus 1", "color": 54, "to": "", "strip": {"volume": -1, "pan": 0, "left": -1, "right": 1, "stereo": true, "split": false, "trimL": 0, "trimR": 0, "base": 1, "mute": false, "solo": false}, "effects": []},
                 {"id": "bus2", "name": "Reverb", "to": "", "strip": {"volume": 0, "pan": 0, "left": -1, "right": 1, "stereo": true, "split": false, "trimL": 0, "trimR": 0, "base": 1, "mute": false, "solo": false}, "effects": [{"id": "e3", "type": "reverb", "on": true, "params": {"decay": 2}}], "fx": true}],
-      "cues": {"list": [{"id": "q", "t": 3, "kind": "light"}], "rig": [], "pages": []}, "master": {"effects": [], "lanes": [{"id": "volume", "points": [[0, 0], [8, -6]]}]}, "mastering": {"chain": [1]}, "fromTheFuture": {"x": 1}})");
+      "cues": {"list": [{"id": "q", "t": 3, "kind": "light"}], "rig": [], "pages": []}, "master": {"effects": [], "lanes": [{"id": "volume", "points": [[0, 0], [8, -6]]}]}, "mastering": {"chain": [1]}, "dyedBuses": 1, "fromTheFuture": {"x": 1}})");
   }
   /* The same whatever the order of the keys. */
   nlohmann::json plain (const Json& j) { return nlohmann::json::parse (j.dump()); }
@@ -86,6 +86,19 @@ namespace {
         moveTracks (s, { "bbb" }, 0); expectEquals (s.place ("bbb"), 0); expectEquals (s.place ("aaa"), 1);
         moveTracks (s, { "bbb" }, 2); expectEquals (s.place ("bbb"), 1); expectEquals (s.place ("aaa"), 0);
         removeTracks (s, { "aaa", copy }); expect (! s.track ("aaa") && s.track ("bbb"));
+      }
+
+      beginTest ("Buses have colors, and projects from before that get them");
+      {
+        auto d = made();
+        d.erase ("dyedBuses"); d["buses"][0].erase ("color");
+        auto one = d["buses"][0]; one["id"] = "older"; one["name"] = "Older";
+        auto room = d["buses"][0]; room["id"] = "room"; room["fx"] = true; room["color"] = 3;
+        d["buses"] = Json::array ({ room, d["buses"][0], one });
+        const auto s = Song::from (d);
+        expect (s.buses[0]->id == "bus1" && s.buses[1]->id == "older" && s.buses[2]->id == "room", "effects buses come last");
+        expectEquals (s.buses[1]->color, busColor (0), "the oldest is the last"); expectEquals (s.buses[0]->color, busColor (1)); expectEquals (s.buses[2]->color, -1); expectEquals (s.dyedBuses, 2);
+        const auto out = s.json(); expect (out["buses"][0]["color"] == busColor (1) && ! out["buses"][2].contains ("color") && out["dyedBuses"] == 2); expect (Song::from (out) == s);
       }
 
       beginTest ("Mono, stereo and split keep the sound where it is");

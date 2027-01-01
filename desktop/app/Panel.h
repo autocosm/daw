@@ -1,51 +1,71 @@
 #pragma once
-/* What is below the Tracks view: a line to drag it higher or lower by, a switch between the details of the selected track and the Mixer, a tab for
-   each of the details, and one of all that. The details stand on the color of the track. */
-#include "Host.h"
+/* What is below the Tracks view: a line to drag it higher or lower by, a switch between the rack of the selected strip and the Mixer, and a button that
+   puts all of it away. The rack has a tab for the sound, one for the piano roll, and one for every effect in the order that the sound goes through them.
+   What they show stands on the color of the strip. */
+#include "Carry.h"
+#include "Effects.h"
 
 namespace ui {
 
+class Mixer;
+
 class Panel : public juce::Component {
 public:
-  explicit Panel (Host&);
-  void add (const juce::String& name, juce::Component&);
-  void setMixer (juce::Component&);
+  enum class View { sound, notes, effects };
+  Panel (Host&, juce::Component& sound, juce::Component& notes, Effects&, Mixer&);
+  ~Panel() override;
   void sync();
-  /* Opens a tab, by its place, or the Mixer. */
-  void show (size_t tab);
+  /* Opens something, and brings the panel back if it was put away. */
+  void show (View);                                                        // of the selected strip
+  void showEffect (const std::string& strip, const std::string& effect);   // of the master, if the strip is empty. Without an effect, the one that was open last
   void showMixer (bool);
-  bool mixing() const { return console; }
-  size_t shown() const { return open; }
-  /* Whether a tab can be chosen at all, and what it is called. */
-  void offer (size_t tab, bool, const juce::String& name = {});
-  int tall (int window) const; // how high it would like to be
-  static constexpr int LEAST = 90 + 35;
-  std::function<void()> moved; // it is higher or lower now, or shows something else
-  int most = 2000;             // and no higher than this
+  void hide (bool);
+  bool hidden() const { return away; }
+  bool mixing() const { return console && ! away; }
+  View shown() const { return view; }
+  bool ofMaster() const { return main; }
+  void leaveMaster() { if (main) { main = adding = false; turned(); } }
+  std::string strip() const { return main ? std::string() : track; }
+  void say (const juce::String&);  // a line that stands in the row while there is nothing else
+  bool drop();                     // lets go of a tab that is dragged
+  int tall (int window) const;     // how high it would like to be
+  int least() const { return away ? GRIP + TABS : 90 + GRIP + TABS; }
+  std::function<void()> moved;     // it is higher or lower now, or shows something else
+  int most = 2000;                 // and no higher than this
+  /* Where the tab of an effect is, or of "+" for no id, so that it can be tried without somebody at the mouse. */
+  juce::Component* find (const std::string& effect) const;
   void resized() override;
   void paint (juce::Graphics&) override;
+  void paintOverChildren (juce::Graphics&) override;
+  void lookAndFeelChanged() override { sync(); }
   void mouseMove (const juce::MouseEvent&) override;
-  void mouseDown (const juce::MouseEvent& e) override { was = e.y < GRIP ? getHeight() : 0; }
+  void mouseDown (const juce::MouseEvent& e) override { was = e.y < GRIP && ! away ? getHeight() : 0; from = e.getEventRelativeTo (getParentComponent()).y; }
   void mouseDrag (const juce::MouseEvent&) override;
   void mouseDoubleClick (const juce::MouseEvent& e) override;
 private:
-  static constexpr int GRIP = 8, TABS = 27, USUAL = 300;
+  static constexpr int GRIP = 8, TABS = 27, USUAL = 300, WIDE = 144, GAP = 4;
+  struct Tab; struct Chain;
+  const std::vector<daw::edit::Fx>& effects() const;
+  bool plus() const { return view == View::effects && (adding || effects().empty()); } // the page with all kinds of effects is open
   void size (int);
   void turned();
-  struct Tab : juce::Button {
-    Tab (Panel& p, const juce::String& n, juce::Component& c) : juce::Button (n), panel (p), what (c) { setMouseClickGrabsKeyboardFocus (false); }
-    void paintButton (juce::Graphics&, bool over, bool down) override;
-    Panel& panel;
-    juce::Component& what;
-    bool offered = true;
-  };
-  std::vector<std::unique_ptr<Tab>> tabs;
-  Press details { "Details" }, mixer { "Mixer" };
-  juce::Component* desk = nullptr;
+  void list();
+  void place (Tab&, size_t to);
   Host& host;
-  size_t open = 0;
-  bool console = false;
-  int high = 0, tallMixer = 0, was = 0; // 0 as long as nobody has dragged it
+  juce::Component &sound_, &notes_;
+  Effects& effects_;
+  Mixer& desk;
+  Press rack { "Rack" }, mixer { "Mixer" }, fold { Icon::fold, "Hide the lower panel" };
+  std::unique_ptr<Tab> sound, notes, add;
+  std::unique_ptr<Chain> chain;
+  std::vector<std::unique_ptr<Tab>> tabs; // of the effects
+  Opener many { "All effects" };
+  Carry carry;
+  View view = View::sound;
+  bool console = false, away = false, main = false, adding = false, tight = false, given = false;
+  std::string track, seen, focus; // the selected strip, the effect that was brought into view, and the one that the keyboard goes on with
+  juce::String line;
+  int high = 0, tallMixer = 0, was = 0, from = 0; // 0 as long as nobody has dragged it
   Colour paper, ink;
 };
 

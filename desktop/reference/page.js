@@ -90,6 +90,18 @@
       return {mix: await render(`songs/${name}/mix.wav`), dry: await render(`songs/${name}/without effects.wav`, {effects: false})};
     },
 
+    /* A demo song as a project zip, in base64, with what the list says about it. */
+    async demo(id) {
+      Math.seed(13); Date.now = () => 1.8e12; // ids are made of both
+      const {project} = DAW, demo = DAW.demos.find(d => d.id === id);
+      await DAW.openDemo(project, demo);
+      const {blob, lost} = await DAW.saveZip(project, project.toJSON(), quiet), bytes = new Uint8Array(await blob.arrayBuffer());
+      if (lost.length) throw new Error('Lost: ' + lost);
+      let zip = '';
+      for (let i = 0; i < bytes.length; i += 32768) zip += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      return {id, name: demo.name, about: demo.about, bpm: demo.bpm, seconds: Math.round(Math.max(...project.channels.flatMap(c => c.clips.map(k => k.start + k.length)))), zip: btoa(zip)};
+    },
+
     // ---------- the catalog
     /* Every sound source and effect with its settings and presets, as plain data. */
     catalog() {
@@ -105,7 +117,7 @@
           ...C === D && {kits: Object.fromEntries(D.kits.map(k => [k, D.inKit(k)])), sounds: D.sounds, names: D.NAMES}}])),
         effects: Object.fromEntries(Object.values(DAW.effects).map(C => [C.type, {label: C.label, ...C === EQ ? {bands: {flat: C.flat(), types: C.TYPES, places: C.PLACES, range: C.RANGE, duck: C.DUCK}, phases: C.PHASES} : {settings: C.schema.map(setting)}, presets: C.presets.map(([name, params, use]) => ({name, params, ...use && {use}}))}])),
         chains: new DAW.Chains().built.map(({mark, ...c}) => c),
-        goals: DAW.GOALS
+        goal: (({MIN: min, CALM: calm, MAX: max, DEF: def, RANGES}) => ({min, calm, max, def, ranges: RANGES.map(([from, name, text, look]) => ({from, name, text, ...look && {look}}))}))(DAW.Goal)
       };
     }
   };

@@ -6305,10 +6305,10 @@
       "release": 1.2,
       "lfoRate": 4.8,
       "lfoPitch": 6,
+      "lfo2Rate": 0.17,
       "c1From": "lfo2",
       "c1To": "morph",
       "c1Amt": 0.5,
-      "lfo2Rate": 0.17,
       "reverb": 0.5,
       "reverbSize": 4,
       "level": 0.95
@@ -6428,6 +6428,3565 @@
       "velBright": 0,
       "reverb": 0,
       "level": 1
+     }
+    }
+   ]
+  },
+  "strings": {
+   "label": "String Model",
+   "settings": [
+    {
+     "id": "kind",
+     "label": "Instrument",
+     "group": "Instrument",
+     "def": "fretted",
+     "options": [
+      [
+       "fretted",
+       "Fretted"
+      ],
+      [
+       "bowed",
+       "Bowed"
+      ],
+      [
+       "keys",
+       "Keys"
+      ],
+      [
+       "sitar",
+       "Sitar"
+      ],
+      [
+       "raw",
+       "Raw"
+      ]
+     ]
+    },
+    {
+     "id": "mute",
+     "label": "Palm mute",
+     "short": "Palm mute",
+     "group": "Instrument",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%",
+     "sometimes": true
+    },
+    {
+     "id": "slap",
+     "label": "Fret slap",
+     "short": "Fret slap",
+     "group": "Instrument",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%",
+     "sometimes": true
+    },
+    {
+     "id": "harmonic",
+     "label": "Touch harmonic",
+     "short": "Harmonic",
+     "group": "Instrument",
+     "def": 0,
+     "min": 0,
+     "max": 4,
+     "step": 1,
+     "names": [
+      "Open",
+      "12th fret",
+      "7th fret",
+      "5th fret",
+      "4th fret"
+     ],
+     "sometimes": true
+    },
+    {
+     "id": "strum",
+     "label": "Strum",
+     "group": "Instrument",
+     "def": 0,
+     "min": 0,
+     "max": 0.08,
+     "unit": "s",
+     "sometimes": true
+    },
+    {
+     "id": "vibDepth",
+     "label": "Vibrato",
+     "group": "Instrument",
+     "def": 14,
+     "min": 0,
+     "max": 80,
+     "unit": "ct",
+     "sometimes": true
+    },
+    {
+     "id": "vibRate",
+     "label": "Vibrato rate",
+     "short": "Vib. rate",
+     "group": "Instrument",
+     "def": 5.4,
+     "min": 1,
+     "max": 10,
+     "unit": "Hz",
+     "sometimes": true
+    },
+    {
+     "id": "vibDelay",
+     "label": "Vibrato enters",
+     "short": "Vib. enters",
+     "group": "Instrument",
+     "def": 0.35,
+     "min": 0,
+     "max": 2,
+     "unit": "s",
+     "sometimes": true
+    },
+    {
+     "id": "tremolo",
+     "label": "Bow strokes a second",
+     "short": "Tremolo",
+     "group": "Instrument",
+     "def": 0,
+     "min": 0,
+     "max": 16,
+     "unit": "Hz",
+     "sometimes": true
+    },
+    {
+     "id": "knock",
+     "label": "Key knock",
+     "short": "Key knock",
+     "group": "Instrument",
+     "def": 0.15,
+     "min": 0,
+     "max": 1,
+     "unit": "%",
+     "sometimes": true
+    },
+    {
+     "id": "lift",
+     "label": "Key release",
+     "short": "Key release",
+     "group": "Instrument",
+     "def": 0.1,
+     "min": 0,
+     "max": 1,
+     "unit": "%",
+     "sometimes": true
+    },
+    {
+     "id": "bounce",
+     "label": "Hammer bounces",
+     "short": "Bounces",
+     "group": "Instrument",
+     "def": 0,
+     "min": 0,
+     "max": 20,
+     "unit": "Hz",
+     "sometimes": true
+    },
+    {
+     "id": "buzz",
+     "label": "Bridge buzz",
+     "short": "Bridge buzz",
+     "group": "Instrument",
+     "def": 0.6,
+     "min": 0,
+     "max": 1,
+     "unit": "%",
+     "sometimes": true
+    },
+    {
+     "id": "slide",
+     "label": "Slide in from",
+     "group": "Instrument",
+     "def": 0,
+     "min": -7,
+     "max": 7,
+     "step": 1,
+     "unit": "st",
+     "bipolar": true,
+     "sometimes": true
+    },
+    {
+     "id": "slideTime",
+     "label": "Slide time",
+     "short": "Slide time",
+     "group": "Instrument",
+     "def": 0.18,
+     "min": 0.02,
+     "max": 1.5,
+     "curve": "log",
+     "unit": "s",
+     "sometimes": true
+    },
+    {
+     "id": "drum",
+     "label": "String to drum",
+     "short": "To drum",
+     "group": "Instrument",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%",
+     "sometimes": true
+    },
+    {
+     "id": "exciter",
+     "label": "Played with",
+     "group": "Playing the string",
+     "def": "pluck",
+     "options": [
+      [
+       "pluck",
+       "Pluck"
+      ],
+      [
+       "hammer",
+       "Hammer"
+      ],
+      [
+       "bow",
+       "Bow"
+      ],
+      [
+       "magnet",
+       "Magnet"
+      ],
+      [
+       "noise",
+       "Noise"
+      ]
+     ]
+    },
+    {
+     "id": "position",
+     "label": "Position",
+     "group": "Playing the string",
+     "def": 0.13,
+     "min": 0.02,
+     "max": 0.5,
+     "unit": "%"
+    },
+    {
+     "id": "force",
+     "label": "Force",
+     "short": "Force",
+     "group": "Playing the string",
+     "def": 0.5,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "hardness",
+     "label": "Hardness",
+     "short": "Hardness",
+     "group": "Playing the string",
+     "def": 0.6,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "velTone",
+     "label": "Velocity to hardness",
+     "short": "Velocity",
+     "group": "Playing the string",
+     "def": 0.35,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "scrape",
+     "label": "Scrape",
+     "short": "Scrape",
+     "group": "Playing the string",
+     "def": 0.1,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "ring",
+     "label": "Ring",
+     "group": "String",
+     "def": 4,
+     "min": 0.05,
+     "max": 40,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "damp",
+     "label": "Damping",
+     "short": "Damping",
+     "group": "String",
+     "def": 0.35,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "stiff",
+     "label": "Stiffness",
+     "short": "Stiffness",
+     "group": "String",
+     "def": 0.1,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "tension",
+     "label": "Tension",
+     "short": "Tension",
+     "group": "String",
+     "def": 0.1,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "keyRing",
+     "label": "Higher keys ring shorter",
+     "short": "Key",
+     "group": "String",
+     "def": 0.5,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "strings",
+     "label": "Strings",
+     "group": "Strings of a note",
+     "def": 1,
+     "min": 1,
+     "max": 4,
+     "step": 1
+    },
+    {
+     "id": "pair",
+     "label": "Every second string",
+     "group": "Strings of a note",
+     "def": "same",
+     "options": [
+      [
+       "same",
+       "Unison"
+      ],
+      [
+       "octave",
+       "Octave up"
+      ]
+     ]
+    },
+    {
+     "id": "spread",
+     "label": "Detune",
+     "group": "Strings of a note",
+     "def": 4,
+     "min": 0,
+     "max": 40,
+     "unit": "ct"
+    },
+    {
+     "id": "width",
+     "label": "Stereo",
+     "short": "Stereo",
+     "group": "Strings of a note",
+     "def": 0.5,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "couple",
+     "label": "Shared bridge",
+     "short": "Bridge",
+     "group": "Strings of a note",
+     "def": 0.3,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "oct",
+     "label": "Octave",
+     "group": "Strings of a note",
+     "def": 0,
+     "min": -3,
+     "max": 3,
+     "step": 1,
+     "bipolar": true
+    },
+    {
+     "id": "semi",
+     "label": "Semitones",
+     "short": "Semi",
+     "group": "Strings of a note",
+     "def": 0,
+     "min": -12,
+     "max": 12,
+     "step": 1,
+     "bipolar": true
+    },
+    {
+     "id": "fine",
+     "label": "Fine",
+     "group": "Strings of a note",
+     "def": 0,
+     "min": -50,
+     "max": 50,
+     "step": 1,
+     "unit": "ct",
+     "bipolar": true
+    },
+    {
+     "id": "listen",
+     "label": "Heard at",
+     "group": "Body",
+     "def": "bridge",
+     "options": [
+      [
+       "bridge",
+       "Bridge"
+      ],
+      [
+       "pickup",
+       "Pickup"
+      ]
+     ]
+    },
+    {
+     "id": "pickup",
+     "label": "Pickup position",
+     "short": "Pickup",
+     "group": "Body",
+     "def": 0.1,
+     "min": 0.02,
+     "max": 0.5,
+     "unit": "%",
+     "sometimes": true
+    },
+    {
+     "id": "body",
+     "label": "Body",
+     "group": "Body",
+     "def": "guitar",
+     "options": [
+      [
+       "none",
+       "None"
+      ],
+      [
+       "guitar",
+       "Guitar"
+      ],
+      [
+       "jumbo",
+       "Large guitar"
+      ],
+      [
+       "violin",
+       "Violin"
+      ],
+      [
+       "cello",
+       "Cello"
+      ],
+      [
+       "piano",
+       "Piano"
+      ],
+      [
+       "banjo",
+       "Banjo"
+      ],
+      [
+       "gourd",
+       "Gourd"
+      ],
+      [
+       "harp",
+       "Harp"
+      ],
+      [
+       "metal",
+       "Metal bowl"
+      ]
+     ]
+    },
+    {
+     "id": "bodyMix",
+     "label": "Body amount",
+     "short": "Amount",
+     "group": "Body",
+     "def": 0.6,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "bodySize",
+     "label": "Body size",
+     "short": "Size",
+     "group": "Body",
+     "def": 1,
+     "min": 0.4,
+     "max": 2.5,
+     "curve": "log",
+     "unit": "×"
+    },
+    {
+     "id": "bodyRing",
+     "label": "Body ring",
+     "short": "Ring",
+     "group": "Body",
+     "def": 1,
+     "min": 0.3,
+     "max": 4,
+     "curve": "log",
+     "unit": "×"
+    },
+    {
+     "id": "along",
+     "label": "Strings ringing along",
+     "short": "Amount",
+     "group": "Ringing along",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "alongTune",
+     "label": "Tuned to",
+     "group": "Ringing along",
+     "def": "fifths",
+     "options": [
+      [
+       "fifths",
+       "Fifths"
+      ],
+      [
+       "octaves",
+       "Octaves"
+      ],
+      [
+       "major",
+       "Major"
+      ],
+      [
+       "minor",
+       "Minor"
+      ],
+      [
+       "raga",
+       "Raga"
+      ],
+      [
+       "all",
+       "All keys"
+      ]
+     ]
+    },
+    {
+     "id": "alongRoot",
+     "label": "Root",
+     "group": "Ringing along",
+     "def": 0,
+     "min": 0,
+     "max": 11,
+     "step": 1,
+     "names": [
+      "C",
+      "C♯",
+      "D",
+      "D♯",
+      "E",
+      "F",
+      "F♯",
+      "G",
+      "G♯",
+      "A",
+      "A♯",
+      "B"
+     ]
+    },
+    {
+     "id": "fAttack",
+     "label": "Attack",
+     "short": "Attack",
+     "group": "Envelope 2",
+     "def": 0.005,
+     "min": 0.001,
+     "max": 5,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "fDecay",
+     "label": "Decay",
+     "short": "Decay",
+     "group": "Envelope 2",
+     "def": 0.4,
+     "min": 0.001,
+     "max": 5,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "fSustain",
+     "label": "Sustain",
+     "short": "Sustain",
+     "group": "Envelope 2",
+     "def": 0.3,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "fRelease",
+     "label": "Release",
+     "short": "Release",
+     "group": "Envelope 2",
+     "def": 0.3,
+     "min": 0.001,
+     "max": 5,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "attack",
+     "label": "Attack",
+     "short": "Attack",
+     "group": "Volume envelope",
+     "def": 0.001,
+     "min": 0.001,
+     "max": 5,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "decay",
+     "label": "Decay",
+     "short": "Decay",
+     "group": "Volume envelope",
+     "def": 1,
+     "min": 0.001,
+     "max": 5,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "sustain",
+     "label": "Sustain",
+     "short": "Sustain",
+     "group": "Volume envelope",
+     "def": 1,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "release",
+     "label": "Release",
+     "short": "Release",
+     "group": "Volume envelope",
+     "def": 0.25,
+     "min": 0.015,
+     "max": 8,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "lfoShape",
+     "label": "Shape",
+     "group": "LFO 1",
+     "def": "sine",
+     "options": [
+      [
+       "sine",
+       "Sine"
+      ],
+      [
+       "triangle",
+       "Triangle"
+      ],
+      [
+       "square",
+       "Square"
+      ],
+      [
+       "sawtooth",
+       "Saw"
+      ]
+     ],
+     "icons": true
+    },
+    {
+     "id": "lfoRate",
+     "label": "Rate",
+     "group": "LFO 1",
+     "def": 5,
+     "min": 0.05,
+     "max": 20,
+     "curve": "log",
+     "unit": "Hz"
+    },
+    {
+     "id": "lfoPitch",
+     "label": "To pitch",
+     "group": "LFO 1",
+     "def": 0,
+     "min": 0,
+     "max": 100,
+     "unit": "ct"
+    },
+    {
+     "id": "lfoAmp",
+     "label": "To volume",
+     "short": "To vol",
+     "group": "LFO 1",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "lfo2Shape",
+     "label": "Shape of LFO 2",
+     "group": "LFO 1",
+     "def": "sine",
+     "options": [
+      [
+       "sine",
+       "Sine"
+      ],
+      [
+       "triangle",
+       "Triangle"
+      ],
+      [
+       "square",
+       "Square"
+      ],
+      [
+       "sawtooth",
+       "Saw"
+      ],
+      [
+       "steps",
+       "Random steps"
+      ]
+     ],
+     "icons": true,
+     "late": true
+    },
+    {
+     "id": "lfo2Rate",
+     "label": "Rate of LFO 2",
+     "short": "Rate 2",
+     "group": "LFO 1",
+     "def": 1,
+     "min": 0.02,
+     "max": 30,
+     "curve": "log",
+     "unit": "Hz",
+     "late": true
+    },
+    {
+     "id": "drive",
+     "label": "Drive",
+     "short": "Drive",
+     "group": "Effects",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "chorus",
+     "label": "Chorus",
+     "short": "Chorus",
+     "group": "Effects",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "delay",
+     "label": "Echo",
+     "short": "Echo",
+     "group": "Effects",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "delayTime",
+     "label": "Echo time",
+     "short": "Time",
+     "group": "Effects",
+     "def": 0.32,
+     "min": 0.03,
+     "max": 1.2,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "feedback",
+     "label": "Echo repeats",
+     "short": "Repeats",
+     "group": "Effects",
+     "def": 0.35,
+     "min": 0,
+     "max": 0.9,
+     "unit": "%"
+    },
+    {
+     "id": "reverb",
+     "label": "Reverb",
+     "short": "Reverb",
+     "group": "Effects",
+     "def": 0.1,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "reverbSize",
+     "label": "Reverb length",
+     "short": "Length",
+     "group": "Effects",
+     "def": 1.8,
+     "min": 0.3,
+     "max": 7,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "mono",
+     "label": "Notes",
+     "group": "Playing",
+     "def": false,
+     "options": [
+      [
+       false,
+       "Chords"
+      ],
+      [
+       true,
+       "Single"
+      ]
+     ]
+    },
+    {
+     "id": "glide",
+     "label": "Glide",
+     "group": "Playing",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "s"
+    },
+    {
+     "id": "level",
+     "label": "Level",
+     "group": "Playing",
+     "def": 0.8,
+     "min": 0,
+     "max": 1.5,
+     "unit": "%"
+    },
+    {
+     "id": "c1From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c1To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c1Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c2From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c2To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c2Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c3From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c3To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c3Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c4From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c4To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c4Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c5From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c5To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c5Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c6From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c6To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c6Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c7From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c7To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c7Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c8From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c8To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c8Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Kind",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Steps",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Note",
+     "label": "Step",
+     "def": 2,
+     "min": 0,
+     "max": 9,
+     "step": 1,
+     "names": [
+      "1/32",
+      "1/16 trip",
+      "1/16",
+      "1/8 trip",
+      "1/16 dot",
+      "1/8",
+      "1/8 dot",
+      "1/4",
+      "1/2",
+      "1/1"
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Shape",
+     "label": "Shape",
+     "def": "hold",
+     "options": [
+      [
+       "hold",
+       "Hold"
+      ],
+      [
+       "glide",
+       "Glide"
+      ],
+      [
+       "fall",
+       "Fall"
+      ],
+      [
+       "rise",
+       "Rise"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Run",
+     "label": "Starts",
+     "def": "song",
+     "options": [
+      [
+       "song",
+       "With the song"
+      ],
+      [
+       "note",
+       "With each note"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Snap",
+     "label": "Levels",
+     "def": "free",
+     "options": [
+      [
+       "free",
+       "Free"
+      ],
+      [
+       "notes",
+       "Semitones"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Value",
+     "label": "Value",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "unit": "%",
+     "bipolar": true,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Kind",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Steps",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Note",
+     "label": "Step",
+     "def": 2,
+     "min": 0,
+     "max": 9,
+     "step": 1,
+     "names": [
+      "1/32",
+      "1/16 trip",
+      "1/16",
+      "1/8 trip",
+      "1/16 dot",
+      "1/8",
+      "1/8 dot",
+      "1/4",
+      "1/2",
+      "1/1"
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Shape",
+     "label": "Shape",
+     "def": "hold",
+     "options": [
+      [
+       "hold",
+       "Hold"
+      ],
+      [
+       "glide",
+       "Glide"
+      ],
+      [
+       "fall",
+       "Fall"
+      ],
+      [
+       "rise",
+       "Rise"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Run",
+     "label": "Starts",
+     "def": "song",
+     "options": [
+      [
+       "song",
+       "With the song"
+      ],
+      [
+       "note",
+       "With each note"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Snap",
+     "label": "Levels",
+     "def": "free",
+     "options": [
+      [
+       "free",
+       "Free"
+      ],
+      [
+       "notes",
+       "Semitones"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Value",
+     "label": "Value",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "unit": "%",
+     "bipolar": true,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Kind",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Steps",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Note",
+     "label": "Step",
+     "def": 2,
+     "min": 0,
+     "max": 9,
+     "step": 1,
+     "names": [
+      "1/32",
+      "1/16 trip",
+      "1/16",
+      "1/8 trip",
+      "1/16 dot",
+      "1/8",
+      "1/8 dot",
+      "1/4",
+      "1/2",
+      "1/1"
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Shape",
+     "label": "Shape",
+     "def": "hold",
+     "options": [
+      [
+       "hold",
+       "Hold"
+      ],
+      [
+       "glide",
+       "Glide"
+      ],
+      [
+       "fall",
+       "Fall"
+      ],
+      [
+       "rise",
+       "Rise"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Run",
+     "label": "Starts",
+     "def": "song",
+     "options": [
+      [
+       "song",
+       "With the song"
+      ],
+      [
+       "note",
+       "With each note"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Snap",
+     "label": "Levels",
+     "def": "free",
+     "options": [
+      [
+       "free",
+       "Free"
+      ],
+      [
+       "notes",
+       "Semitones"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Value",
+     "label": "Value",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "unit": "%",
+     "bipolar": true,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Kind",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Steps",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Note",
+     "label": "Step",
+     "def": 2,
+     "min": 0,
+     "max": 9,
+     "step": 1,
+     "names": [
+      "1/32",
+      "1/16 trip",
+      "1/16",
+      "1/8 trip",
+      "1/16 dot",
+      "1/8",
+      "1/8 dot",
+      "1/4",
+      "1/2",
+      "1/1"
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Shape",
+     "label": "Shape",
+     "def": "hold",
+     "options": [
+      [
+       "hold",
+       "Hold"
+      ],
+      [
+       "glide",
+       "Glide"
+      ],
+      [
+       "fall",
+       "Fall"
+      ],
+      [
+       "rise",
+       "Rise"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Run",
+     "label": "Starts",
+     "def": "song",
+     "options": [
+      [
+       "song",
+       "With the song"
+      ],
+      [
+       "note",
+       "With each note"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Snap",
+     "label": "Levels",
+     "def": "free",
+     "options": [
+      [
+       "free",
+       "Free"
+      ],
+      [
+       "notes",
+       "Semitones"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Value",
+     "label": "Value",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "unit": "%",
+     "bipolar": true,
+     "hidden": true,
+     "late": true
+    }
+   ],
+   "presets": [
+    {
+     "cat": "Guitar",
+     "name": "Nylon guitar",
+     "params": {
+      "reverb": 0.14,
+      "level": 0.64,
+      "hardness": 0.34,
+      "damp": 0.5,
+      "ring": 3.2,
+      "stiff": 0.04,
+      "position": 0.2,
+      "scrape": 0.06,
+      "body": "guitar",
+      "bodyMix": 0.7
+     }
+    },
+    {
+     "cat": "Guitar",
+     "name": "Steel-string guitar",
+     "params": {
+      "reverb": 0.14,
+      "level": 0.65,
+      "hardness": 0.78,
+      "damp": 0.26,
+      "ring": 7,
+      "stiff": 0.16,
+      "position": 0.14,
+      "scrape": 0.2,
+      "body": "jumbo",
+      "bodyMix": 0.62,
+      "strum": 0.012
+     }
+    },
+    {
+     "cat": "Guitar",
+     "name": "Twelve-string",
+     "params": {
+      "reverb": 0.14,
+      "level": 0.67,
+      "hardness": 0.8,
+      "damp": 0.24,
+      "ring": 6,
+      "stiff": 0.14,
+      "position": 0.12,
+      "scrape": 0.16,
+      "strings": 2,
+      "pair": "octave",
+      "spread": 7,
+      "couple": 0.15,
+      "body": "jumbo",
+      "bodyMix": 0.55,
+      "strum": 0.014,
+      "chorus": 0.1
+     }
+    },
+    {
+     "cat": "Guitar",
+     "name": "Clean electric",
+     "params": {
+      "reverb": 0.2,
+      "level": 0.51,
+      "hardness": 0.66,
+      "damp": 0.25,
+      "ring": 8,
+      "stiff": 0.12,
+      "position": 0.16,
+      "listen": "pickup",
+      "pickup": 0.24,
+      "body": "none",
+      "scrape": 0.06,
+      "chorus": 0.15
+     }
+    },
+    {
+     "cat": "Guitar",
+     "name": "Muted electric",
+     "params": {
+      "reverb": 0.08,
+      "level": 0.81,
+      "hardness": 0.72,
+      "damp": 0.28,
+      "ring": 5,
+      "position": 0.08,
+      "mute": 0.62,
+      "listen": "pickup",
+      "pickup": 0.07,
+      "body": "none",
+      "drive": 0.35,
+      "scrape": 0.18
+     }
+    },
+    {
+     "cat": "Guitar",
+     "name": "Touch harmonics",
+     "params": {
+      "reverb": 0.32,
+      "level": 0.92,
+      "harmonic": 1,
+      "hardness": 0.85,
+      "damp": 0.2,
+      "ring": 11,
+      "position": 0.09,
+      "body": "jumbo",
+      "bodyMix": 0.45,
+      "reverbSize": 3.4
+     }
+    },
+    {
+     "cat": "Guitar",
+     "name": "Endless lead",
+     "params": {
+      "reverb": 0.22,
+      "level": 0.32,
+      "exciter": "magnet",
+      "force": 0.7,
+      "damp": 0.3,
+      "ring": 9,
+      "position": 0.3,
+      "listen": "pickup",
+      "pickup": 0.16,
+      "body": "none",
+      "drive": 0.55,
+      "mono": true,
+      "glide": 0.07,
+      "release": 0.35,
+      "delay": 0.22,
+      "lfoRate": 5.3,
+      "c1From": "wheel",
+      "c1To": "pitch",
+      "c1Amt": 0.15
+     }
+    },
+    {
+     "cat": "Guitar",
+     "name": "Banjo",
+     "params": {
+      "reverb": 0.07,
+      "level": 1.5,
+      "hardness": 0.92,
+      "damp": 0.36,
+      "ring": 1.5,
+      "stiff": 0.12,
+      "position": 0.08,
+      "body": "banjo",
+      "bodyMix": 0.8,
+      "scrape": 0.16,
+      "tension": 0.2
+     }
+    },
+    {
+     "cat": "Guitar",
+     "name": "Mandolin",
+     "params": {
+      "reverb": 0.12,
+      "level": 1.24,
+      "hardness": 0.86,
+      "damp": 0.33,
+      "ring": 2,
+      "stiff": 0.1,
+      "position": 0.12,
+      "strings": 2,
+      "spread": 6,
+      "body": "guitar",
+      "bodySize": 0.55,
+      "scrape": 0.22
+     }
+    },
+    {
+     "cat": "Bass",
+     "name": "Finger bass",
+     "params": {
+      "reverb": 0,
+      "level": 0.4,
+      "hardness": 0.4,
+      "damp": 0.4,
+      "ring": 7,
+      "stiff": 0.16,
+      "position": 0.17,
+      "oct": -1,
+      "listen": "pickup",
+      "pickup": 0.2,
+      "body": "none",
+      "scrape": 0.04,
+      "drive": 0.12,
+      "release": 0.1
+     }
+    },
+    {
+     "cat": "Bass",
+     "name": "Slap bass",
+     "params": {
+      "reverb": 0.03,
+      "level": 1.11,
+      "hardness": 0.95,
+      "damp": 0.22,
+      "ring": 7,
+      "stiff": 0.2,
+      "position": 0.32,
+      "force": 0.85,
+      "slap": 0.72,
+      "tension": 0.3,
+      "oct": -1,
+      "listen": "pickup",
+      "pickup": 0.11,
+      "body": "none",
+      "scrape": 0.1,
+      "release": 0.08
+     }
+    },
+    {
+     "cat": "Bass",
+     "name": "Upright bass",
+     "params": {
+      "reverb": 0.1,
+      "level": 0.62,
+      "hardness": 0.22,
+      "damp": 0.56,
+      "ring": 2.6,
+      "stiff": 0.1,
+      "position": 0.26,
+      "oct": -1,
+      "tension": 0.25,
+      "body": "cello",
+      "bodySize": 1.55,
+      "bodyRing": 0.6,
+      "bodyMix": 0.55,
+      "scrape": 0.05,
+      "release": 0.14
+     }
+    },
+    {
+     "cat": "Bowed",
+     "name": "Violin",
+     "params": {
+      "kind": "bowed",
+      "exciter": "bow",
+      "body": "violin",
+      "bodyMix": 0.75,
+      "position": 0.1,
+      "force": 0.5,
+      "ring": 1,
+      "damp": 0.5,
+      "keyRing": 0.3,
+      "stiff": 0,
+      "tension": 0,
+      "scrape": 0.25,
+      "attack": 0.09,
+      "release": 0.22,
+      "reverb": 0.25,
+      "reverbSize": 2.4,
+      "level": 0.57
+     }
+    },
+    {
+     "cat": "Bowed",
+     "name": "Cello",
+     "params": {
+      "kind": "bowed",
+      "exciter": "bow",
+      "body": "cello",
+      "bodyMix": 0.75,
+      "position": 0.12,
+      "force": 0.5,
+      "ring": 1.4,
+      "damp": 0.46,
+      "keyRing": 0.3,
+      "stiff": 0,
+      "tension": 0,
+      "scrape": 0.25,
+      "attack": 0.12,
+      "release": 0.3,
+      "reverb": 0.25,
+      "reverbSize": 2.4,
+      "level": 0.38,
+      "oct": -1,
+      "vibDepth": 11,
+      "vibRate": 4.9
+     }
+    },
+    {
+     "cat": "Bowed",
+     "name": "String section",
+     "params": {
+      "kind": "bowed",
+      "exciter": "bow",
+      "body": "violin",
+      "bodyMix": 0.75,
+      "position": 0.11,
+      "force": 0.4,
+      "ring": 1,
+      "damp": 0.5,
+      "keyRing": 0.3,
+      "stiff": 0,
+      "tension": 0,
+      "scrape": 0.4,
+      "attack": 0.28,
+      "release": 0.55,
+      "reverb": 0.4,
+      "reverbSize": 3.4,
+      "level": 0.49,
+      "strings": 4,
+      "spread": 16,
+      "width": 0.95,
+      "couple": 0,
+      "vibDepth": 9,
+      "chorus": 0.25
+     }
+    },
+    {
+     "cat": "Bowed",
+     "name": "Tremolo strings",
+     "params": {
+      "kind": "bowed",
+      "exciter": "bow",
+      "body": "violin",
+      "bodyMix": 0.75,
+      "position": 0.07,
+      "force": 0.42,
+      "ring": 1,
+      "damp": 0.5,
+      "keyRing": 0.3,
+      "stiff": 0,
+      "tension": 0,
+      "scrape": 0.5,
+      "attack": 0.04,
+      "release": 0.3,
+      "reverb": 0.35,
+      "reverbSize": 3,
+      "level": 0.99,
+      "strings": 3,
+      "spread": 14,
+      "width": 0.9,
+      "couple": 0,
+      "tremolo": 11
+     }
+    },
+    {
+     "cat": "Bowed",
+     "name": "Glassy bow on the bridge",
+     "params": {
+      "kind": "bowed",
+      "exciter": "bow",
+      "body": "violin",
+      "bodyMix": 0.75,
+      "position": 0.035,
+      "force": 0.22,
+      "ring": 2.5,
+      "damp": 0.3,
+      "keyRing": 0.3,
+      "stiff": 0,
+      "tension": 0,
+      "scrape": 0.7,
+      "attack": 0.4,
+      "release": 0.9,
+      "reverb": 0.45,
+      "reverbSize": 4.5,
+      "level": 0.51,
+      "vibDepth": 5
+     }
+    },
+    {
+     "cat": "Keys",
+     "name": "Upright piano",
+     "params": {
+      "kind": "keys",
+      "exciter": "hammer",
+      "body": "piano",
+      "scrape": 0,
+      "tension": 0,
+      "level": 0.37,
+      "strings": 3,
+      "spread": 2.2,
+      "couple": 0.45,
+      "hardness": 0.52,
+      "velTone": 0.6,
+      "damp": 0.3,
+      "ring": 9,
+      "keyRing": 0.6,
+      "stiff": 0.22,
+      "position": 0.12,
+      "bodyMix": 0.55,
+      "knock": 0.22,
+      "release": 0.18,
+      "along": 0.1,
+      "alongTune": "all",
+      "reverb": 0.12
+     }
+    },
+    {
+     "cat": "Keys",
+     "name": "Harpsichord",
+     "params": {
+      "level": 0.92,
+      "kind": "keys",
+      "exciter": "pluck",
+      "body": "harp",
+      "scrape": 0,
+      "tension": 0,
+      "strings": 2,
+      "pair": "octave",
+      "spread": 2,
+      "couple": 0.1,
+      "hardness": 0.97,
+      "velTone": 0,
+      "damp": 0.22,
+      "ring": 5,
+      "stiff": 0.12,
+      "position": 0.12,
+      "bodyMix": 0.5,
+      "knock": 0.12,
+      "lift": 0.5,
+      "release": 0.09,
+      "reverb": 0.2
+     }
+    },
+    {
+     "cat": "Keys",
+     "name": "Clavinet",
+     "params": {
+      "kind": "keys",
+      "exciter": "hammer",
+      "body": "none",
+      "scrape": 0,
+      "tension": 0.25,
+      "level": 0.54,
+      "hardness": 0.9,
+      "damp": 0.3,
+      "ring": 5,
+      "stiff": 0.14,
+      "position": 0.06,
+      "listen": "pickup",
+      "pickup": 0.19,
+      "knock": 0.08,
+      "lift": 0.35,
+      "release": 0.05,
+      "drive": 0.3,
+      "reverb": 0.04
+     }
+    },
+    {
+     "cat": "Keys",
+     "name": "Hammered dulcimer",
+     "params": {
+      "kind": "keys",
+      "exciter": "hammer",
+      "body": "harp",
+      "scrape": 0,
+      "tension": 0,
+      "level": 0.87,
+      "strings": 3,
+      "spread": 7,
+      "couple": 0.2,
+      "hardness": 0.8,
+      "damp": 0.27,
+      "ring": 6,
+      "stiff": 0.16,
+      "position": 0.1,
+      "bodyMix": 0.5,
+      "bounce": 8.5,
+      "knock": 0.1,
+      "release": 1.6,
+      "reverb": 0.3,
+      "reverbSize": 2.8
+     }
+    },
+    {
+     "cat": "World",
+     "name": "Sitar",
+     "params": {
+      "level": 1.09,
+      "reverb": 0.14,
+      "kind": "sitar",
+      "buzz": 0.75,
+      "slide": 0,
+      "hardness": 0.92,
+      "damp": 0.16,
+      "ring": 7,
+      "position": 0.07,
+      "stiff": 0.05,
+      "tension": 0.3,
+      "body": "gourd",
+      "bodyMix": 0.55,
+      "along": 0.4,
+      "alongTune": "raga",
+      "release": 0.5,
+      "c1From": "wheel",
+      "c1To": "pitch",
+      "c1Amt": 0.3
+     }
+    },
+    {
+     "cat": "World",
+     "name": "Tanpura",
+     "params": {
+      "level": 0.53,
+      "reverb": 0.22,
+      "kind": "sitar",
+      "buzz": 1,
+      "hardness": 0.3,
+      "damp": 0.1,
+      "ring": 14,
+      "keyRing": 0.3,
+      "position": 0.3,
+      "body": "gourd",
+      "bodySize": 1.4,
+      "bodyMix": 0.5,
+      "along": 0.3,
+      "alongTune": "octaves",
+      "strings": 2,
+      "spread": 3,
+      "couple": 0,
+      "release": 3
+     }
+    },
+    {
+     "cat": "World",
+     "name": "Koto",
+     "params": {
+      "reverb": 0.22,
+      "level": 1.3,
+      "hardness": 0.95,
+      "damp": 0.3,
+      "ring": 3.4,
+      "stiff": 0.06,
+      "position": 0.06,
+      "tension": 0.55,
+      "body": "harp",
+      "bodySize": 0.9,
+      "bodyMix": 0.55,
+      "scrape": 0.14,
+      "release": 0.7
+     }
+    },
+    {
+     "cat": "World",
+     "name": "Harp",
+     "params": {
+      "reverb": 0.32,
+      "level": 0.73,
+      "hardness": 0.42,
+      "damp": 0.36,
+      "ring": 6,
+      "stiff": 0.03,
+      "position": 0.4,
+      "body": "harp",
+      "bodyMix": 0.6,
+      "scrape": 0,
+      "release": 2.4,
+      "reverbSize": 3,
+      "along": 0.08,
+      "alongTune": "major"
+     }
+    },
+    {
+     "cat": "World",
+     "name": "Hurdy-gurdy",
+     "params": {
+      "kind": "sitar",
+      "exciter": "bow",
+      "body": "gourd",
+      "bodyMix": 0.55,
+      "position": 0.09,
+      "force": 0.7,
+      "ring": 2,
+      "damp": 0.38,
+      "keyRing": 0.3,
+      "stiff": 0,
+      "tension": 0,
+      "scrape": 0.35,
+      "attack": 0.06,
+      "release": 0.15,
+      "reverb": 0.25,
+      "reverbSize": 2.4,
+      "level": 0.68,
+      "buzz": 0.4,
+      "strings": 2,
+      "spread": 5,
+      "couple": 0,
+      "along": 0.22,
+      "alongTune": "fifths"
+     }
+    },
+    {
+     "cat": "Raw",
+     "name": "Karplus-Strong 1983",
+     "params": {
+      "level": 1.15,
+      "kind": "raw",
+      "exciter": "noise",
+      "position": 0.5,
+      "hardness": 1,
+      "velTone": 0.3,
+      "damp": 0.47,
+      "ring": 6,
+      "stiff": 0,
+      "tension": 0,
+      "body": "none",
+      "reverb": 0
+     }
+    },
+    {
+     "cat": "Raw",
+     "name": "Karplus-Strong drum",
+     "params": {
+      "level": 1.17,
+      "kind": "raw",
+      "exciter": "noise",
+      "drum": 1,
+      "position": 0.5,
+      "hardness": 1,
+      "damp": 0.42,
+      "ring": 1.4,
+      "keyRing": 0,
+      "stiff": 0,
+      "body": "none",
+      "oct": -1,
+      "reverb": 0.08
+     }
+    },
+    {
+     "cat": "Raw",
+     "name": "Bridge cable",
+     "params": {
+      "level": 1.47,
+      "kind": "raw",
+      "exciter": "hammer",
+      "hardness": 0.95,
+      "position": 0.04,
+      "damp": 0.06,
+      "ring": 24,
+      "keyRing": 0.1,
+      "stiff": 0.95,
+      "oct": -2,
+      "tension": 0.5,
+      "strings": 2,
+      "spread": 9,
+      "body": "metal",
+      "bodySize": 1.6,
+      "bodyMix": 0.3,
+      "release": 5,
+      "reverb": 0.4,
+      "reverbSize": 6
+     }
+    },
+    {
+     "cat": "Raw",
+     "name": "Glass bar",
+     "params": {
+      "level": 1.5,
+      "kind": "raw",
+      "exciter": "hammer",
+      "hardness": 0.8,
+      "position": 0.22,
+      "damp": 0.16,
+      "ring": 7,
+      "stiff": 0.8,
+      "oct": 1,
+      "body": "metal",
+      "bodySize": 0.5,
+      "bodyMix": 0.2,
+      "release": 2,
+      "reverb": 0.35,
+      "reverbSize": 3.5
+     }
+    },
+    {
+     "cat": "Patched",
+     "name": "Wandering pick",
+     "params": {
+      "reverb": 0.25,
+      "level": 0.71,
+      "hardness": 0.8,
+      "damp": 0.24,
+      "ring": 6,
+      "position": 0.2,
+      "strings": 2,
+      "spread": 6,
+      "body": "jumbo",
+      "bodyMix": 0.5,
+      "lfo2Rate": 0.13,
+      "delay": 0.28,
+      "delayTime": 0.36,
+      "c1From": "random",
+      "c1To": "position",
+      "c1Amt": 0.85,
+      "c2From": "lfo2",
+      "c2To": "damp",
+      "c2Amt": -0.4,
+      "c3From": "random",
+      "c3To": "pan",
+      "c3Amt": 0.7,
+      "c4From": "velocity",
+      "c4To": "force",
+      "c4Amt": 0.5
+     }
+    },
+    {
+     "cat": "Patched",
+     "name": "Bow that leans in",
+     "params": {
+      "kind": "bowed",
+      "exciter": "bow",
+      "body": "cello",
+      "bodyMix": 0.75,
+      "position": 0.16,
+      "force": 0.15,
+      "ring": 1,
+      "damp": 0.5,
+      "keyRing": 0.3,
+      "stiff": 0,
+      "tension": 0,
+      "scrape": 0.25,
+      "attack": 0.3,
+      "release": 0.8,
+      "reverb": 0.4,
+      "reverbSize": 4,
+      "level": 0.35,
+      "oct": -1,
+      "fAttack": 1.8,
+      "fDecay": 2,
+      "fSustain": 0.7,
+      "c1From": "env2",
+      "c1To": "force",
+      "c1Amt": 0.85,
+      "c2From": "env2",
+      "c2To": "position",
+      "c2Amt": -0.45,
+      "c3From": "lfo2",
+      "c3To": "pan",
+      "c3Amt": 0.4,
+      "lfo2Rate": 0.2
+     }
+    },
+    {
+     "cat": "Sequenced",
+     "name": "Self-playing kora",
+     "params": {
+      "reverb": 0.3,
+      "level": 0.76,
+      "exciter": "magnet",
+      "force": 0.6,
+      "hardness": 0.7,
+      "damp": 0.3,
+      "ring": 5,
+      "position": 0.22,
+      "body": "gourd",
+      "bodyMix": 0.5,
+      "release": 0.8,
+      "delay": 0.25,
+      "delayTime": 0.36,
+      "m1Kind": "steps",
+      "m1Steps": "0 0.2917 0.5 0.6667 0.7917 0.5 1 0.2917",
+      "m1Note": 2,
+      "m1Shape": "hold",
+      "m1Run": "song",
+      "m1Snap": "notes",
+      "m2Kind": "steps",
+      "m2Steps": "0.2 -0.1 0.1 -0.2 0.3 -0.1 0.2 0",
+      "m2Note": 2,
+      "m2Shape": "fall",
+      "m2Run": "song",
+      "m2Snap": "free",
+      "c1From": "m1",
+      "c1To": "pitch",
+      "c1Amt": 1,
+      "c2From": "m2",
+      "c2To": "volume",
+      "c2Amt": 1,
+      "c3From": "lfo2",
+      "c3To": "pan",
+      "c3Amt": 0.5,
+      "lfo2Rate": 0.21
+     }
+    }
+   ]
+  },
+  "sampler": {
+   "label": "Sampler",
+   "settings": [
+    {
+     "id": "instrument",
+     "def": "grand",
+     "hidden": true
+    },
+    {
+     "id": "touch",
+     "label": "Softer or harder",
+     "short": "Touch",
+     "group": "Recording",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "unit": "%",
+     "bipolar": true
+    },
+    {
+     "id": "velTone",
+     "label": "Velocity to tone",
+     "short": "Vel tone",
+     "group": "Recording",
+     "def": 1,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "velocity",
+     "label": "Velocity to volume",
+     "short": "Vel vol",
+     "group": "Recording",
+     "def": 0.75,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "start",
+     "label": "Start",
+     "group": "Recording",
+     "def": 0,
+     "min": 0,
+     "max": 1.5,
+     "unit": "s"
+    },
+    {
+     "id": "endless",
+     "label": "Endless",
+     "short": "Endless",
+     "group": "Recording",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%",
+     "sometimes": true
+    },
+    {
+     "id": "oct",
+     "label": "Octave",
+     "group": "Pitch",
+     "def": 0,
+     "min": -3,
+     "max": 3,
+     "step": 1,
+     "bipolar": true
+    },
+    {
+     "id": "semi",
+     "label": "Semitones",
+     "short": "Semi",
+     "group": "Pitch",
+     "def": 0,
+     "min": -12,
+     "max": 12,
+     "step": 1,
+     "bipolar": true
+    },
+    {
+     "id": "fine",
+     "label": "Fine",
+     "group": "Pitch",
+     "def": 0,
+     "min": -50,
+     "max": 50,
+     "step": 1,
+     "unit": "ct",
+     "bipolar": true
+    },
+    {
+     "id": "cutoff",
+     "label": "Brightness",
+     "short": "Bright",
+     "group": "Tone",
+     "def": 20000,
+     "min": 100,
+     "max": 20000,
+     "curve": "log",
+     "unit": "Hz",
+     "top": "Open"
+    },
+    {
+     "id": "resonance",
+     "label": "Resonance",
+     "group": "Tone",
+     "def": 0,
+     "min": 0,
+     "max": 24,
+     "unit": "dB",
+     "short": "Reso"
+    },
+    {
+     "id": "fVel",
+     "label": "Softer is darker",
+     "short": "Vel dark",
+     "group": "Tone",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "fAmount",
+     "label": "Envelope",
+     "short": "Env",
+     "group": "Tone",
+     "def": 0,
+     "min": -5,
+     "max": 5,
+     "unit": "oct",
+     "bipolar": true
+    },
+    {
+     "id": "lowCut",
+     "label": "Low cut",
+     "group": "Tone",
+     "def": 20,
+     "min": 20,
+     "max": 1000,
+     "curve": "log",
+     "unit": "Hz",
+     "none": "Off"
+    },
+    {
+     "id": "width",
+     "label": "Stereo width",
+     "short": "Width",
+     "group": "Stereo",
+     "def": 1,
+     "min": 0,
+     "max": 1.5,
+     "unit": "%",
+     "sometimes": true
+    },
+    {
+     "id": "keyPan",
+     "label": "Keys from left to right",
+     "short": "Key pan",
+     "group": "Stereo",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "tremolo",
+     "label": "Tremolo",
+     "short": "Depth",
+     "group": "Tremolo",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "tremRate",
+     "label": "Tremolo rate",
+     "short": "Rate",
+     "group": "Tremolo",
+     "def": 5.6,
+     "min": 0.1,
+     "max": 12,
+     "curve": "log",
+     "unit": "Hz",
+     "fixed": true
+    },
+    {
+     "id": "tremPan",
+     "label": "Tremolo from side to side",
+     "short": "Sides",
+     "group": "Tremolo",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "fAttack",
+     "label": "Attack",
+     "short": "Attack",
+     "group": "Envelope 2",
+     "def": 0.005,
+     "min": 0.001,
+     "max": 5,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "fDecay",
+     "label": "Decay",
+     "short": "Decay",
+     "group": "Envelope 2",
+     "def": 0.4,
+     "min": 0.001,
+     "max": 5,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "fSustain",
+     "label": "Sustain",
+     "short": "Sustain",
+     "group": "Envelope 2",
+     "def": 0.3,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "fRelease",
+     "label": "Release",
+     "short": "Release",
+     "group": "Envelope 2",
+     "def": 0.3,
+     "min": 0.001,
+     "max": 5,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "attack",
+     "label": "Attack",
+     "short": "Attack",
+     "group": "Volume envelope",
+     "def": 0.001,
+     "min": 0.001,
+     "max": 5,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "decay",
+     "label": "Decay",
+     "short": "Decay",
+     "group": "Volume envelope",
+     "def": 1,
+     "min": 0.001,
+     "max": 5,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "sustain",
+     "label": "Sustain",
+     "short": "Sustain",
+     "group": "Volume envelope",
+     "def": 1,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "release",
+     "label": "Release",
+     "short": "Release",
+     "group": "Volume envelope",
+     "def": 0.25,
+     "min": 0.015,
+     "max": 8,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "lfoShape",
+     "label": "Shape",
+     "group": "LFO 1",
+     "def": "sine",
+     "options": [
+      [
+       "sine",
+       "Sine"
+      ],
+      [
+       "triangle",
+       "Triangle"
+      ],
+      [
+       "square",
+       "Square"
+      ],
+      [
+       "sawtooth",
+       "Saw"
+      ]
+     ],
+     "icons": true
+    },
+    {
+     "id": "lfoRate",
+     "label": "Rate",
+     "group": "LFO 1",
+     "def": 5,
+     "min": 0.05,
+     "max": 20,
+     "curve": "log",
+     "unit": "Hz"
+    },
+    {
+     "id": "lfoPitch",
+     "label": "To pitch",
+     "group": "LFO 1",
+     "def": 0,
+     "min": 0,
+     "max": 100,
+     "unit": "ct"
+    },
+    {
+     "id": "lfoFilter",
+     "label": "To filter",
+     "group": "LFO 1",
+     "def": 0,
+     "min": 0,
+     "max": 4,
+     "unit": "oct"
+    },
+    {
+     "id": "lfoAmp",
+     "label": "To volume",
+     "short": "To vol",
+     "group": "LFO 1",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "lfo2Shape",
+     "label": "Shape of LFO 2",
+     "group": "LFO 1",
+     "def": "sine",
+     "options": [
+      [
+       "sine",
+       "Sine"
+      ],
+      [
+       "triangle",
+       "Triangle"
+      ],
+      [
+       "square",
+       "Square"
+      ],
+      [
+       "sawtooth",
+       "Saw"
+      ],
+      [
+       "steps",
+       "Random steps"
+      ]
+     ],
+     "icons": true,
+     "late": true
+    },
+    {
+     "id": "lfo2Rate",
+     "label": "Rate of LFO 2",
+     "short": "Rate 2",
+     "group": "LFO 1",
+     "def": 1,
+     "min": 0.02,
+     "max": 30,
+     "curve": "log",
+     "unit": "Hz",
+     "late": true
+    },
+    {
+     "id": "drive",
+     "label": "Drive",
+     "short": "Drive",
+     "group": "Effects",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "chorus",
+     "label": "Chorus",
+     "short": "Chorus",
+     "group": "Effects",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "delay",
+     "label": "Echo",
+     "short": "Echo",
+     "group": "Effects",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "delayTime",
+     "label": "Echo time",
+     "short": "Time",
+     "group": "Effects",
+     "def": 0.32,
+     "min": 0.03,
+     "max": 1.2,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "feedback",
+     "label": "Echo repeats",
+     "short": "Repeats",
+     "group": "Effects",
+     "def": 0.35,
+     "min": 0,
+     "max": 0.9,
+     "unit": "%"
+    },
+    {
+     "id": "reverb",
+     "label": "Reverb",
+     "short": "Reverb",
+     "group": "Effects",
+     "def": 0.1,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "reverbSize",
+     "label": "Reverb length",
+     "short": "Length",
+     "group": "Effects",
+     "def": 1.8,
+     "min": 0.3,
+     "max": 7,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "mono",
+     "label": "Notes",
+     "group": "Playing",
+     "def": false,
+     "options": [
+      [
+       false,
+       "Chords"
+      ],
+      [
+       true,
+       "Single"
+      ]
+     ]
+    },
+    {
+     "id": "glide",
+     "label": "Glide",
+     "group": "Playing",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "s"
+    },
+    {
+     "id": "level",
+     "label": "Level",
+     "group": "Playing",
+     "def": 0.8,
+     "min": 0,
+     "max": 1.5,
+     "unit": "%"
+    },
+    {
+     "id": "c1From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c1To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c1Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c2From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c2To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c2Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c3From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c3To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c3Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c4From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c4To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c4Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c5From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c5To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c5Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c6From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c6To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c6Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c7From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c7To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c7Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c8From",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c8To",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "c8Amt",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Kind",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Steps",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Note",
+     "label": "Step",
+     "def": 2,
+     "min": 0,
+     "max": 9,
+     "step": 1,
+     "names": [
+      "1/32",
+      "1/16 trip",
+      "1/16",
+      "1/8 trip",
+      "1/16 dot",
+      "1/8",
+      "1/8 dot",
+      "1/4",
+      "1/2",
+      "1/1"
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Shape",
+     "label": "Shape",
+     "def": "hold",
+     "options": [
+      [
+       "hold",
+       "Hold"
+      ],
+      [
+       "glide",
+       "Glide"
+      ],
+      [
+       "fall",
+       "Fall"
+      ],
+      [
+       "rise",
+       "Rise"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Run",
+     "label": "Starts",
+     "def": "song",
+     "options": [
+      [
+       "song",
+       "With the song"
+      ],
+      [
+       "note",
+       "With each note"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Snap",
+     "label": "Levels",
+     "def": "free",
+     "options": [
+      [
+       "free",
+       "Free"
+      ],
+      [
+       "notes",
+       "Semitones"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m1Value",
+     "label": "Value",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "unit": "%",
+     "bipolar": true,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Kind",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Steps",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Note",
+     "label": "Step",
+     "def": 2,
+     "min": 0,
+     "max": 9,
+     "step": 1,
+     "names": [
+      "1/32",
+      "1/16 trip",
+      "1/16",
+      "1/8 trip",
+      "1/16 dot",
+      "1/8",
+      "1/8 dot",
+      "1/4",
+      "1/2",
+      "1/1"
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Shape",
+     "label": "Shape",
+     "def": "hold",
+     "options": [
+      [
+       "hold",
+       "Hold"
+      ],
+      [
+       "glide",
+       "Glide"
+      ],
+      [
+       "fall",
+       "Fall"
+      ],
+      [
+       "rise",
+       "Rise"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Run",
+     "label": "Starts",
+     "def": "song",
+     "options": [
+      [
+       "song",
+       "With the song"
+      ],
+      [
+       "note",
+       "With each note"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Snap",
+     "label": "Levels",
+     "def": "free",
+     "options": [
+      [
+       "free",
+       "Free"
+      ],
+      [
+       "notes",
+       "Semitones"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m2Value",
+     "label": "Value",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "unit": "%",
+     "bipolar": true,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Kind",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Steps",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Note",
+     "label": "Step",
+     "def": 2,
+     "min": 0,
+     "max": 9,
+     "step": 1,
+     "names": [
+      "1/32",
+      "1/16 trip",
+      "1/16",
+      "1/8 trip",
+      "1/16 dot",
+      "1/8",
+      "1/8 dot",
+      "1/4",
+      "1/2",
+      "1/1"
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Shape",
+     "label": "Shape",
+     "def": "hold",
+     "options": [
+      [
+       "hold",
+       "Hold"
+      ],
+      [
+       "glide",
+       "Glide"
+      ],
+      [
+       "fall",
+       "Fall"
+      ],
+      [
+       "rise",
+       "Rise"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Run",
+     "label": "Starts",
+     "def": "song",
+     "options": [
+      [
+       "song",
+       "With the song"
+      ],
+      [
+       "note",
+       "With each note"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Snap",
+     "label": "Levels",
+     "def": "free",
+     "options": [
+      [
+       "free",
+       "Free"
+      ],
+      [
+       "notes",
+       "Semitones"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m3Value",
+     "label": "Value",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "unit": "%",
+     "bipolar": true,
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Kind",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Steps",
+     "def": "",
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Note",
+     "label": "Step",
+     "def": 2,
+     "min": 0,
+     "max": 9,
+     "step": 1,
+     "names": [
+      "1/32",
+      "1/16 trip",
+      "1/16",
+      "1/8 trip",
+      "1/16 dot",
+      "1/8",
+      "1/8 dot",
+      "1/4",
+      "1/2",
+      "1/1"
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Shape",
+     "label": "Shape",
+     "def": "hold",
+     "options": [
+      [
+       "hold",
+       "Hold"
+      ],
+      [
+       "glide",
+       "Glide"
+      ],
+      [
+       "fall",
+       "Fall"
+      ],
+      [
+       "rise",
+       "Rise"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Run",
+     "label": "Starts",
+     "def": "song",
+     "options": [
+      [
+       "song",
+       "With the song"
+      ],
+      [
+       "note",
+       "With each note"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Snap",
+     "label": "Levels",
+     "def": "free",
+     "options": [
+      [
+       "free",
+       "Free"
+      ],
+      [
+       "notes",
+       "Semitones"
+      ]
+     ],
+     "hidden": true,
+     "late": true
+    },
+    {
+     "id": "m4Value",
+     "label": "Value",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "unit": "%",
+     "bipolar": true,
+     "hidden": true,
+     "late": true
+    }
+   ],
+   "presets": [
+    {
+     "cat": "Grand piano",
+     "name": "Concert grand",
+     "params": {
+      "instrument": "grand",
+      "reverb": 0.12
+     }
+    },
+    {
+     "cat": "Grand piano",
+     "name": "Soft grand",
+     "params": {
+      "instrument": "grand",
+      "reverb": 0.24,
+      "level": 0.69,
+      "touch": -0.55,
+      "velTone": 0.7,
+      "cutoff": 5200,
+      "fVel": 0.25,
+      "attack": 0.006,
+      "release": 0.4,
+      "reverbSize": 2.6
+     }
+    },
+    {
+     "cat": "Grand piano",
+     "name": "Bright pop grand",
+     "params": {
+      "instrument": "grand",
+      "reverb": 0.16,
+      "level": 0.66,
+      "touch": 0.4,
+      "velocity": 0.5,
+      "lowCut": 95,
+      "width": 1.25,
+      "reverbSize": 1.6
+     }
+    },
+    {
+     "cat": "Grand piano",
+     "name": "Mono practice room",
+     "params": {
+      "instrument": "grand",
+      "reverb": 0.2,
+      "level": 1.5,
+      "width": 0,
+      "touch": 0.1,
+      "lowCut": 130,
+      "cutoff": 7500,
+      "reverbSize": 0.6
+     }
+    },
+    {
+     "cat": "Grand piano",
+     "name": "Ballroom from afar",
+     "params": {
+      "instrument": "grand",
+      "reverb": 0.7,
+      "level": 0.53,
+      "touch": -0.2,
+      "cutoff": 3000,
+      "lowCut": 120,
+      "release": 1.1,
+      "reverbSize": 5.5,
+      "width": 1.3
+     }
+    },
+    {
+     "cat": "Grand piano",
+     "name": "Bowed grand",
+     "params": {
+      "instrument": "grand",
+      "reverb": 0.45,
+      "level": 1.5,
+      "start": 0.3,
+      "attack": 0.9,
+      "endless": 1,
+      "touch": 0.1,
+      "release": 1.8,
+      "chorus": 0.2,
+      "reverbSize": 4.5,
+      "cutoff": 6500
+     }
+    },
+    {
+     "cat": "Grand piano",
+     "name": "Sequenced gate",
+     "params": {
+      "instrument": "grand",
+      "reverb": 0.3,
+      "level": 1.5,
+      "endless": 1,
+      "sustain": 1,
+      "release": 0.5,
+      "delay": 0.22,
+      "delayTime": 0.36,
+      "m1Kind": "steps",
+      "m1Steps": "0.4 -1 -0.1 -1 0.3 -0.4 -1 0",
+      "m1Note": 2,
+      "m1Shape": "fall",
+      "m1Run": "song",
+      "m1Snap": "free",
+      "c1From": "m1",
+      "c1To": "volume",
+      "c1Amt": 1,
+      "c2From": "lfo2",
+      "c2To": "pan",
+      "c2Amt": 0.5,
+      "lfo2Rate": 0.2
+     }
+    },
+    {
+     "cat": "Lo-fi piano",
+     "name": "Plain lo-fi piano",
+     "params": {
+      "instrument": "lofi",
+      "reverb": 0.12,
+      "level": 0.59,
+      "fVel": 0.35
+     }
+    },
+    {
+     "cat": "Lo-fi piano",
+     "name": "Worn tape",
+     "params": {
+      "instrument": "lofi",
+      "reverb": 0.18,
+      "level": 0.4,
+      "fVel": 0.4,
+      "cutoff": 4200,
+      "lowCut": 140,
+      "drive": 0.35,
+      "lfo2Shape": "sine",
+      "lfo2Rate": 0.55,
+      "c1From": "lfo2",
+      "c1To": "pitch",
+      "c1Amt": 0.08
+     }
+    },
+    {
+     "cat": "Lo-fi piano",
+     "name": "Tape music box",
+     "params": {
+      "instrument": "lofi",
+      "reverb": 0.35,
+      "level": 1.18,
+      "oct": 2,
+      "fVel": 0.3,
+      "lowCut": 300,
+      "decay": 0.7,
+      "sustain": 0.2,
+      "release": 0.8,
+      "delay": 0.22,
+      "delayTime": 0.42,
+      "reverbSize": 3,
+      "lfo2Rate": 0.8,
+      "c1From": "lfo2",
+      "c1To": "pitch",
+      "c1Amt": 0.07
+     }
+    },
+    {
+     "cat": "Lo-fi piano",
+     "name": "Slowed-down piano",
+     "params": {
+      "instrument": "lofi",
+      "reverb": 0.4,
+      "level": 0.37,
+      "oct": -1,
+      "attack": 0.02,
+      "cutoff": 3000,
+      "release": 1.2,
+      "chorus": 0.25,
+      "reverbSize": 4
+     }
+    },
+    {
+     "cat": "Wurlitzer",
+     "name": "Stage Wurlitzer",
+     "params": {
+      "instrument": "wurlitzer",
+      "reverb": 0.08,
+      "level": 0.69
+     }
+    },
+    {
+     "cat": "Wurlitzer",
+     "name": "Wurlitzer tremolo",
+     "params": {
+      "instrument": "wurlitzer",
+      "reverb": 0.1,
+      "level": 0.92,
+      "tremolo": 0.55
+     }
+    },
+    {
+     "cat": "Wurlitzer",
+     "name": "Side-to-side tremolo",
+     "params": {
+      "instrument": "wurlitzer",
+      "reverb": 0.16,
+      "level": 0.98,
+      "tremolo": 0.75,
+      "tremPan": 1,
+      "tremRate": 4.4,
+      "chorus": 0.15
+     }
+    },
+    {
+     "cat": "Wurlitzer",
+     "name": "Soft Wurlitzer",
+     "params": {
+      "instrument": "wurlitzer",
+      "reverb": 0.2,
+      "level": 0.67,
+      "touch": -0.5,
+      "velTone": 0.6,
+      "cutoff": 3800,
+      "tremolo": 0.3,
+      "tremRate": 4.8
+     }
+    },
+    {
+     "cat": "Wurlitzer",
+     "name": "Overdriven Wurlitzer",
+     "params": {
+      "instrument": "wurlitzer",
+      "reverb": 0.08,
+      "level": 0.43,
+      "touch": 0.35,
+      "drive": 0.7,
+      "lowCut": 110,
+      "tremolo": 0.25
+     }
+    },
+    {
+     "cat": "Wurlitzer",
+     "name": "Endless reeds",
+     "params": {
+      "instrument": "wurlitzer",
+      "reverb": 0.4,
+      "level": 0.39,
+      "endless": 1,
+      "attack": 0.35,
+      "start": 0.06,
+      "release": 1.4,
+      "touch": -0.2,
+      "tremolo": 0.35,
+      "tremPan": 0.8,
+      "tremRate": 2.6,
+      "chorus": 0.3,
+      "reverbSize": 4
      }
     }
    ]
@@ -12400,6 +15959,417 @@
     }
    ]
   },
+  "gate": {
+   "label": "Noise Gate",
+   "settings": [
+    {
+     "id": "mode",
+     "label": "Mode",
+     "def": "gate",
+     "options": [
+      [
+       "gate",
+       "Gate"
+      ],
+      [
+       "expand",
+       "Expander"
+      ],
+      [
+       "duck",
+       "Ducker"
+      ]
+     ],
+     "hidden": true
+    },
+    {
+     "id": "threshold",
+     "label": "Threshold",
+     "def": -40,
+     "min": -80,
+     "max": 0,
+     "unit": "dB"
+    },
+    {
+     "id": "close",
+     "label": "Hysteresis",
+     "short": "Closes",
+     "def": 4,
+     "min": 0,
+     "max": 24,
+     "unit": "dB"
+    },
+    {
+     "id": "ratio",
+     "label": "Ratio",
+     "def": 2,
+     "min": 1.05,
+     "max": 20,
+     "curve": "log",
+     "unit": ":1"
+    },
+    {
+     "id": "range",
+     "label": "Range",
+     "def": 40,
+     "min": 0,
+     "max": 80,
+     "unit": "dB"
+    },
+    {
+     "id": "knee",
+     "label": "Knee",
+     "def": 6,
+     "min": 0,
+     "max": 24,
+     "unit": "dB"
+    },
+    {
+     "id": "attack",
+     "label": "Attack",
+     "def": 0.001,
+     "min": 0.0001,
+     "max": 0.2,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "hold",
+     "label": "Hold",
+     "def": 0.04,
+     "min": 0.005,
+     "max": 1,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "release",
+     "label": "Release",
+     "def": 0.12,
+     "min": 0.005,
+     "max": 1.7,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "low",
+     "label": "Reacts from",
+     "short": "From",
+     "def": 20,
+     "min": 20,
+     "max": 20000,
+     "curve": "log",
+     "unit": "Hz"
+    },
+    {
+     "id": "high",
+     "label": "Reacts up to",
+     "short": "Up to",
+     "def": 20000,
+     "min": 20,
+     "max": 20000,
+     "curve": "log",
+     "unit": "Hz"
+    },
+    {
+     "id": "ahead",
+     "label": "Look-ahead",
+     "short": "Ahead",
+     "def": 0,
+     "min": 0,
+     "max": 0.01,
+     "unit": "s",
+     "fixed": true
+    },
+    {
+     "id": "link",
+     "label": "Left and right",
+     "def": "both",
+     "options": [
+      [
+       "both",
+       "L and R together"
+      ],
+      [
+       "apart",
+       "L and R apart"
+      ]
+     ],
+     "hidden": true
+    },
+    {
+     "id": "output",
+     "label": "Output",
+     "def": 0,
+     "min": -24,
+     "max": 24,
+     "unit": "dB",
+     "bipolar": true
+    }
+   ],
+   "presets": [
+    {
+     "name": "Clean up",
+     "params": {
+      "release": 0.2,
+      "range": 30
+     }
+    },
+    {
+     "name": "Kick, tight",
+     "params": {
+      "threshold": -20,
+      "close": 6,
+      "range": 80,
+      "attack": 0.0005,
+      "hold": 0.06,
+      "release": 0.12,
+      "high": 250,
+      "ahead": 0.002
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Snare without the hi-hat",
+     "params": {
+      "threshold": -20,
+      "close": 6,
+      "range": 30,
+      "attack": 0.0003,
+      "hold": 0.08,
+      "release": 0.16,
+      "low": 140,
+      "high": 1800,
+      "ahead": 0.002
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Toms that ring out",
+     "params": {
+      "threshold": -22,
+      "close": 12,
+      "range": 36,
+      "attack": 0.0005,
+      "hold": 0.18,
+      "release": 0.45,
+      "low": 60,
+      "high": 600,
+      "ahead": 0.002
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Less spill",
+     "params": {
+      "mode": "expand",
+      "threshold": -30,
+      "ratio": 2,
+      "range": 14,
+      "knee": 8,
+      "attack": 0.001,
+      "release": 0.15
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Dry room",
+     "params": {
+      "threshold": -18,
+      "close": 4,
+      "range": 80,
+      "attack": 0.0005,
+      "hold": 0.05,
+      "release": 0.06,
+      "ahead": 0.001
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Gated reverb",
+     "params": {
+      "threshold": -26,
+      "close": 8,
+      "range": 80,
+      "attack": 0.001,
+      "hold": 0.22,
+      "release": 0.04
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Quiet between the lines",
+     "params": {
+      "mode": "expand",
+      "threshold": -42,
+      "ratio": 2,
+      "range": 18,
+      "knee": 12,
+      "attack": 0.004,
+      "release": 0.3,
+      "low": 120,
+      "high": 6000,
+      "ahead": 0.005
+     },
+     "use": "Voice"
+    },
+    {
+     "name": "Softer breaths",
+     "params": {
+      "mode": "expand",
+      "threshold": -30,
+      "ratio": 1.6,
+      "range": 8,
+      "knee": 10,
+      "attack": 0.003,
+      "release": 0.12,
+      "low": 150,
+      "high": 1500,
+      "ahead": 0.005
+     },
+     "use": "Voice"
+    },
+    {
+     "name": "Speech in a noisy room",
+     "params": {
+      "threshold": -38,
+      "close": 6,
+      "range": 24,
+      "attack": 0.003,
+      "hold": 0.25,
+      "release": 0.35,
+      "low": 150,
+      "high": 5000,
+      "ahead": 0.008
+     },
+     "use": "Voice"
+    },
+    {
+     "name": "High gain, no hum",
+     "params": {
+      "threshold": -46,
+      "close": 8,
+      "range": 80,
+      "attack": 0.001,
+      "hold": 0.05,
+      "release": 0.18,
+      "low": 100,
+      "ahead": 0.001
+     },
+     "use": "Guitar and bass"
+    },
+    {
+     "name": "Tight palm mutes",
+     "params": {
+      "threshold": -30,
+      "close": 6,
+      "range": 80,
+      "attack": 0.0005,
+      "hold": 0.03,
+      "release": 0.05,
+      "low": 80,
+      "ahead": 0.001
+     },
+     "use": "Guitar and bass"
+    },
+    {
+     "name": "Clean guitar, less hiss",
+     "params": {
+      "mode": "expand",
+      "threshold": -48,
+      "ratio": 2,
+      "range": 20,
+      "knee": 12,
+      "attack": 0.003,
+      "release": 0.5
+     },
+     "use": "Guitar and bass"
+    },
+    {
+     "name": "Bass, no string noise",
+     "params": {
+      "mode": "expand",
+      "threshold": -40,
+      "ratio": 2.5,
+      "range": 26,
+      "knee": 8,
+      "attack": 0.004,
+      "release": 0.25,
+      "high": 400,
+      "ahead": 0.003
+     },
+     "use": "Guitar and bass"
+    },
+    {
+     "name": "Music under a voice",
+     "params": {
+      "mode": "duck",
+      "threshold": -36,
+      "close": 6,
+      "range": 9,
+      "attack": 0.03,
+      "hold": 0.35,
+      "release": 0.7,
+      "low": 150,
+      "high": 6000
+     },
+     "use": "With another track"
+    },
+    {
+     "name": "Pump with the kick",
+     "params": {
+      "mode": "duck",
+      "threshold": -24,
+      "close": 4,
+      "range": 14,
+      "attack": 0.002,
+      "hold": 0.03,
+      "release": 0.24,
+      "high": 200
+     },
+     "use": "With another track"
+    },
+    {
+     "name": "Bass makes room for the kick",
+     "params": {
+      "mode": "duck",
+      "threshold": -24,
+      "close": 4,
+      "range": 5,
+      "attack": 0.002,
+      "hold": 0.04,
+      "release": 0.1,
+      "high": 160
+     },
+     "use": "With another track"
+    },
+    {
+     "name": "Chopped by the drums",
+     "params": {
+      "threshold": -30,
+      "close": 6,
+      "range": 80,
+      "attack": 0.001,
+      "hold": 0.06,
+      "release": 0.07
+     },
+     "use": "With another track"
+    },
+    {
+     "name": "Deep note under the kick",
+     "params": {
+      "threshold": -24,
+      "close": 8,
+      "range": 80,
+      "attack": 0.001,
+      "hold": 0.12,
+      "release": 0.22,
+      "high": 200
+     },
+     "use": "With another track"
+    }
+   ]
+  },
   "maximizer": {
    "label": "Maximizer",
    "settings": [
@@ -14388,6 +18358,1278 @@
       "shape": "triangle",
       "mix": 0.55
      }
+    }
+   ]
+  },
+  "envelope": {
+   "label": "Envelope Filter",
+   "settings": [
+    {
+     "id": "mode",
+     "label": "Moves with",
+     "def": "follow",
+     "options": [
+      [
+       "follow",
+       "Follow"
+      ],
+      [
+       "hits",
+       "Hits"
+      ],
+      [
+       "trigger",
+       "Trigger"
+      ],
+      [
+       "pedal",
+       "Pedal"
+      ]
+     ],
+     "hidden": true
+    },
+    {
+     "id": "type",
+     "label": "Filter",
+     "def": "low",
+     "options": [
+      [
+       "low",
+       "Low-pass"
+      ],
+      [
+       "band",
+       "Band-pass"
+      ],
+      [
+       "high",
+       "High-pass"
+      ],
+      [
+       "notch",
+       "Notch"
+      ],
+      [
+       "peak",
+       "Peak"
+      ],
+      [
+       "talk",
+       "Talk"
+      ]
+     ],
+     "hidden": true
+    },
+    {
+     "id": "slope",
+     "label": "Slope",
+     "def": 24,
+     "options": [
+      [
+       12,
+       "12"
+      ],
+      [
+       24,
+       "24"
+      ]
+     ],
+     "hidden": true
+    },
+    {
+     "id": "start",
+     "label": "Start",
+     "def": -40,
+     "min": -70,
+     "max": -3,
+     "unit": "dB"
+    },
+    {
+     "id": "full",
+     "label": "Full",
+     "def": -12,
+     "min": -60,
+     "max": 6,
+     "unit": "dB"
+    },
+    {
+     "id": "dyn",
+     "label": "Dynamics",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "pedal",
+     "label": "Pedal",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "attack",
+     "label": "Attack",
+     "def": 0.01,
+     "min": 0.002,
+     "max": 0.5,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "hold",
+     "label": "Hold",
+     "def": 0.03,
+     "min": 0.005,
+     "max": 1,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "release",
+     "label": "Release",
+     "def": 0.25,
+     "min": 0.02,
+     "max": 1,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "bend",
+     "label": "Bend",
+     "def": 0,
+     "min": -1,
+     "max": 1,
+     "unit": "%",
+     "bipolar": true,
+     "hidden": true
+    },
+    {
+     "id": "rest",
+     "label": "Rest",
+     "def": 200,
+     "min": 30,
+     "max": 16000,
+     "curve": "log",
+     "unit": "Hz"
+    },
+    {
+     "id": "open",
+     "label": "Peak",
+     "def": 3000,
+     "min": 30,
+     "max": 16000,
+     "curve": "log",
+     "unit": "Hz"
+    },
+    {
+     "id": "res",
+     "label": "Resonance",
+     "short": "Reso",
+     "def": 9,
+     "min": 0,
+     "max": 30,
+     "unit": "dB"
+    },
+    {
+     "id": "drive",
+     "label": "Drive",
+     "def": 0,
+     "min": 0,
+     "max": 36,
+     "unit": "dB"
+    },
+    {
+     "id": "wobble",
+     "label": "Wobble",
+     "def": 0,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "rate",
+     "label": "Speed",
+     "def": 2,
+     "min": 0.05,
+     "max": 20,
+     "curve": "log",
+     "unit": "Hz",
+     "digits": 2,
+     "sometimes": true
+    },
+    {
+     "id": "note",
+     "label": "One wobble",
+     "short": "Speed",
+     "def": 7,
+     "min": 0,
+     "max": 12,
+     "step": 1,
+     "names": [
+      "8/1",
+      "4/1",
+      "2/1",
+      "1/1",
+      "1/2 dot",
+      "1/2",
+      "1/4 dot",
+      "1/4",
+      "1/8 dot",
+      "1/4 trip",
+      "1/8",
+      "1/8 trip",
+      "1/16"
+     ],
+     "sometimes": true
+    },
+    {
+     "id": "spread",
+     "label": "Spread",
+     "def": 0,
+     "min": 0,
+     "max": 2,
+     "unit": "oct",
+     "digits": 2
+    },
+    {
+     "id": "lowCut",
+     "label": "Low cut",
+     "def": 20,
+     "min": 20,
+     "max": 1000,
+     "curve": "log",
+     "unit": "Hz"
+    },
+    {
+     "id": "low",
+     "label": "Reacts from",
+     "short": "From",
+     "def": 20,
+     "min": 20,
+     "max": 20000,
+     "curve": "log",
+     "unit": "Hz"
+    },
+    {
+     "id": "high",
+     "label": "Reacts up to",
+     "short": "Up to",
+     "def": 20000,
+     "min": 20,
+     "max": 20000,
+     "curve": "log",
+     "unit": "Hz"
+    },
+    {
+     "id": "mix",
+     "label": "Mix",
+     "def": 1,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "output",
+     "label": "Output",
+     "def": 0,
+     "min": -24,
+     "max": 24,
+     "unit": "dB",
+     "bipolar": true
+    },
+    {
+     "id": "sync",
+     "label": "Wobble speed",
+     "def": "free",
+     "options": [
+      [
+       "free",
+       "Free"
+      ],
+      [
+       "tempo",
+       "Tempo"
+      ]
+     ],
+     "hidden": true
+    },
+    {
+     "id": "shape",
+     "label": "Wobble shape",
+     "def": "sine",
+     "options": [
+      [
+       "sine",
+       "Sine"
+      ],
+      [
+       "triangle",
+       "Triangle"
+      ]
+     ],
+     "hidden": true
+    },
+    {
+     "id": "place",
+     "label": "Drive goes",
+     "def": "before",
+     "options": [
+      [
+       "before",
+       "Before the filter"
+      ],
+      [
+       "after",
+       "After the filter"
+      ]
+     ],
+     "hidden": true
+    },
+    {
+     "id": "link",
+     "label": "Left and right",
+     "def": "both",
+     "options": [
+      [
+       "both",
+       "L and R together"
+      ],
+      [
+       "apart",
+       "L and R apart"
+      ]
+     ],
+     "hidden": true
+    },
+    {
+     "id": "f1a",
+     "label": "Rest, lower tone",
+     "def": 740,
+     "min": 220,
+     "max": 900,
+     "curve": "log",
+     "unit": "Hz",
+     "hidden": true
+    },
+    {
+     "id": "f2a",
+     "label": "Rest, upper tone",
+     "def": 1150,
+     "min": 600,
+     "max": 2600,
+     "curve": "log",
+     "unit": "Hz",
+     "hidden": true
+    },
+    {
+     "id": "f1b",
+     "label": "Peak, lower tone",
+     "def": 280,
+     "min": 220,
+     "max": 900,
+     "curve": "log",
+     "unit": "Hz",
+     "hidden": true
+    },
+    {
+     "id": "f2b",
+     "label": "Peak, upper tone",
+     "def": 2250,
+     "min": 600,
+     "max": 2600,
+     "curve": "log",
+     "unit": "Hz",
+     "hidden": true
+    }
+   ],
+   "presets": [
+    {
+     "name": "Funky auto-wah",
+     "params": {
+      "type": "band",
+      "slope": 12,
+      "rest": 320,
+      "open": 2200,
+      "res": 14,
+      "start": -36,
+      "full": -10,
+      "attack": 0.012,
+      "release": 0.22
+     }
+    },
+    {
+     "name": "Clavinet quack",
+     "params": {
+      "type": "band",
+      "slope": 24,
+      "rest": 420,
+      "open": 3200,
+      "res": 17,
+      "start": -34,
+      "full": -12,
+      "attack": 0.004,
+      "release": 0.14
+     },
+     "use": "Auto-wah"
+    },
+    {
+     "name": "Rubber envelope",
+     "params": {
+      "slope": 12,
+      "rest": 180,
+      "open": 2600,
+      "res": 18,
+      "start": -38,
+      "full": -10,
+      "attack": 0.02,
+      "release": 0.4,
+      "bend": -0.2,
+      "output": 2
+     },
+     "use": "Auto-wah"
+    },
+    {
+     "name": "Slow and round",
+     "params": {
+      "type": "band",
+      "slope": 12,
+      "rest": 300,
+      "open": 1500,
+      "res": 10,
+      "start": -42,
+      "full": -14,
+      "attack": 0.09,
+      "release": 0.7,
+      "mix": 0.85,
+      "output": 1.5
+     },
+     "use": "Auto-wah"
+    },
+    {
+     "name": "Backwards wah",
+     "params": {
+      "type": "band",
+      "slope": 12,
+      "rest": 2400,
+      "open": 380,
+      "res": 14,
+      "start": -36,
+      "full": -12,
+      "attack": 0.015,
+      "release": 0.3,
+      "output": 4
+     },
+     "use": "Auto-wah"
+    },
+    {
+     "name": "Gritty wah",
+     "params": {
+      "type": "band",
+      "slope": 12,
+      "rest": 380,
+      "open": 2400,
+      "res": 13,
+      "drive": 16,
+      "place": "before",
+      "start": -38,
+      "full": -12,
+      "attack": 0.01,
+      "release": 0.25
+     },
+     "use": "Auto-wah"
+    },
+    {
+     "name": "Classic wah pedal",
+     "params": {
+      "mode": "pedal",
+      "type": "band",
+      "slope": 12,
+      "rest": 380,
+      "open": 2200,
+      "res": 16,
+      "pedal": 0.4,
+      "output": 3
+     },
+     "use": "Wah pedal"
+    },
+    {
+     "name": "Wide lead wah",
+     "params": {
+      "mode": "pedal",
+      "type": "peak",
+      "slope": 12,
+      "rest": 300,
+      "open": 3400,
+      "res": 16,
+      "pedal": 0.5,
+      "drive": 8
+     },
+     "use": "Wah pedal"
+    },
+    {
+     "name": "Bass wah pedal",
+     "params": {
+      "mode": "pedal",
+      "type": "band",
+      "slope": 12,
+      "rest": 200,
+      "open": 1400,
+      "res": 12,
+      "pedal": 0.4,
+      "lowCut": 140,
+      "output": 3.5
+     },
+     "use": "Wah pedal"
+    },
+    {
+     "name": "Parked wah",
+     "params": {
+      "mode": "pedal",
+      "type": "band",
+      "slope": 12,
+      "rest": 380,
+      "open": 2200,
+      "res": 17,
+      "pedal": 0.55,
+      "drive": 10,
+      "output": 3
+     },
+     "use": "Wah pedal"
+    },
+    {
+     "name": "Foot on the beat",
+     "params": {
+      "mode": "pedal",
+      "type": "band",
+      "slope": 12,
+      "rest": 380,
+      "open": 2200,
+      "res": 15,
+      "pedal": 0.5,
+      "wobble": 0.9,
+      "sync": "tempo",
+      "note": 7,
+      "output": 1.5
+     },
+     "use": "Wah pedal"
+    },
+    {
+     "name": "Funk bass",
+     "params": {
+      "rest": 120,
+      "open": 1600,
+      "res": 15,
+      "start": -34,
+      "full": -10,
+      "attack": 0.008,
+      "release": 0.2,
+      "lowCut": 90,
+      "output": 1.5
+     },
+     "use": "Bass"
+    },
+    {
+     "name": "Bubbles",
+     "params": {
+      "mode": "hits",
+      "slope": 12,
+      "rest": 160,
+      "open": 1200,
+      "res": 20,
+      "start": -34,
+      "full": -10,
+      "dyn": 0.4,
+      "attack": 0.006,
+      "hold": 0.01,
+      "release": 0.12,
+      "lowCut": 80,
+      "output": 3
+     },
+     "use": "Bass"
+    },
+    {
+     "name": "Growl",
+     "params": {
+      "rest": 140,
+      "open": 900,
+      "res": 12,
+      "drive": 20,
+      "place": "after",
+      "start": -36,
+      "full": -12,
+      "attack": 0.03,
+      "release": 0.3,
+      "lowCut": 90,
+      "output": 4
+     },
+     "use": "Bass"
+    },
+    {
+     "name": "Synth pluck",
+     "params": {
+      "mode": "hits",
+      "rest": 160,
+      "open": 5000,
+      "res": 10,
+      "start": -36,
+      "full": -10,
+      "dyn": 0.3,
+      "attack": 0.003,
+      "hold": 0.01,
+      "release": 0.3,
+      "output": 1
+     },
+     "use": "Keys and synths"
+    },
+    {
+     "name": "Swell open",
+     "params": {
+      "mode": "trigger",
+      "rest": 220,
+      "open": 6000,
+      "res": 6,
+      "start": -44,
+      "attack": 0.5,
+      "hold": 0.1,
+      "release": 0.6,
+      "output": 1
+     },
+     "use": "Keys and synths"
+    },
+    {
+     "name": "Wide shimmer",
+     "params": {
+      "type": "peak",
+      "slope": 12,
+      "rest": 700,
+      "open": 5000,
+      "res": 12,
+      "start": -44,
+      "full": -16,
+      "attack": 0.05,
+      "release": 0.5,
+      "spread": 1,
+      "wobble": 0.2,
+      "rate": 0.6
+     },
+     "use": "Keys and synths"
+    },
+    {
+     "name": "Moving notch",
+     "params": {
+      "type": "notch",
+      "slope": 24,
+      "rest": 300,
+      "open": 3500,
+      "res": 0,
+      "start": -44,
+      "full": -12,
+      "attack": 0.04,
+      "release": 0.6,
+      "spread": 0.5,
+      "wobble": 0.25,
+      "rate": 0.4,
+      "output": 3.5
+     },
+     "use": "Keys and synths"
+    },
+    {
+     "name": "Snap",
+     "params": {
+      "rest": 900,
+      "open": 12000,
+      "res": 6,
+      "start": -30,
+      "full": -8,
+      "attack": 0.002,
+      "release": 0.08,
+      "mix": 0.8,
+      "output": 2
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Squelch loop",
+     "params": {
+      "mode": "hits",
+      "rest": 200,
+      "open": 3800,
+      "res": 20,
+      "start": -26,
+      "full": -8,
+      "dyn": 0.5,
+      "attack": 0.003,
+      "hold": 0.02,
+      "release": 0.16,
+      "lowCut": 100
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Thin between hits",
+     "params": {
+      "type": "high",
+      "slope": 12,
+      "rest": 700,
+      "open": 40,
+      "res": 3,
+      "start": -30,
+      "full": -12,
+      "attack": 0.003,
+      "release": 0.18,
+      "output": 1
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Say wow",
+     "params": {
+      "type": "talk",
+      "res": 8,
+      "f1a": 300,
+      "f2a": 870,
+      "f1b": 730,
+      "f2b": 1090,
+      "start": -36,
+      "full": -12,
+      "attack": 0.04,
+      "release": 0.3,
+      "output": 2
+     },
+     "use": "Talk"
+    },
+    {
+     "name": "Say yeah",
+     "params": {
+      "type": "talk",
+      "res": 9,
+      "f1a": 270,
+      "f2a": 2290,
+      "f1b": 660,
+      "f2b": 1720,
+      "start": -36,
+      "full": -12,
+      "attack": 0.06,
+      "release": 0.25,
+      "output": 1
+     },
+     "use": "Talk"
+    },
+    {
+     "name": "Talking pedal",
+     "params": {
+      "mode": "pedal",
+      "type": "talk",
+      "res": 9,
+      "f1a": 740,
+      "f2a": 1150,
+      "f1b": 280,
+      "f2b": 2250,
+      "drive": 12,
+      "pedal": 0.3,
+      "output": 2
+     },
+     "use": "Talk"
+    },
+    {
+     "name": "Opened by the drums",
+     "params": {
+      "mode": "hits",
+      "rest": 250,
+      "open": 4000,
+      "res": 10,
+      "start": -30,
+      "full": -10,
+      "attack": 0.004,
+      "hold": 0.03,
+      "release": 0.25,
+      "output": 2
+     },
+     "use": "With another track"
+    },
+    {
+     "name": "Dipped by the kick",
+     "params": {
+      "slope": 12,
+      "rest": 14000,
+      "open": 300,
+      "res": 4,
+      "start": -30,
+      "full": -12,
+      "attack": 0.004,
+      "release": 0.25,
+      "high": 200,
+      "output": 1
+     },
+     "use": "With another track"
+    }
+   ]
+  },
+  "debleed": {
+   "label": "De-Bleed",
+   "settings": [
+    {
+     "id": "cancel",
+     "label": "Cancel",
+     "def": 1,
+     "min": 0,
+     "max": 1,
+     "unit": "%",
+     "none": "Off"
+    },
+    {
+     "id": "length",
+     "label": "Length",
+     "def": 0.08,
+     "min": 0.003,
+     "max": 0.15,
+     "curve": "log",
+     "unit": "s",
+     "fixed": true
+    },
+    {
+     "id": "duck",
+     "label": "Duck",
+     "def": 12,
+     "min": 0,
+     "max": 40,
+     "unit": "dB",
+     "none": "Off"
+    },
+    {
+     "id": "sense",
+     "label": "Sensitivity",
+     "def": 0,
+     "min": -24,
+     "max": 24,
+     "unit": "dB",
+     "bipolar": true
+    },
+    {
+     "id": "smooth",
+     "label": "Smoothing",
+     "def": 0.7,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "release",
+     "label": "Release",
+     "def": 0.08,
+     "min": 0.005,
+     "max": 1,
+     "curve": "log",
+     "unit": "s"
+    },
+    {
+     "id": "tail",
+     "label": "Tail",
+     "def": 0.05,
+     "min": 0,
+     "max": 1,
+     "unit": "s",
+     "none": "None"
+    },
+    {
+     "id": "low",
+     "label": "From",
+     "def": 20,
+     "min": 20,
+     "max": 20000,
+     "curve": "log",
+     "unit": "Hz"
+    },
+    {
+     "id": "high",
+     "label": "Up to",
+     "def": 20000,
+     "min": 20,
+     "max": 20000,
+     "curve": "log",
+     "unit": "Hz"
+    },
+    {
+     "id": "output",
+     "label": "Output",
+     "def": 0,
+     "min": -24,
+     "max": 24,
+     "unit": "dB",
+     "bipolar": true
+    },
+    {
+     "id": "detail",
+     "label": "Detail",
+     "def": "fine",
+     "options": [
+      [
+       "fine",
+       "Fine"
+      ],
+      [
+       "fast",
+       "Fast"
+      ]
+     ],
+     "fixed": true
+    },
+    {
+     "id": "freq1",
+     "label": "Point 1 frequency",
+     "short": "Frequency",
+     "def": 200,
+     "min": 20,
+     "max": 20000,
+     "curve": "log",
+     "unit": "Hz",
+     "hidden": true
+    },
+    {
+     "id": "amount1",
+     "label": "Point 1 amount",
+     "short": "Amount",
+     "def": 0,
+     "min": -24,
+     "max": 24,
+     "unit": "dB",
+     "bipolar": true,
+     "hidden": true
+    },
+    {
+     "id": "width1",
+     "label": "Point 1 width",
+     "short": "Width",
+     "def": 1,
+     "min": 0.3,
+     "max": 4,
+     "curve": "log",
+     "unit": "oct",
+     "hidden": true
+    },
+    {
+     "id": "freq2",
+     "label": "Point 2 frequency",
+     "short": "Frequency",
+     "def": 1200,
+     "min": 20,
+     "max": 20000,
+     "curve": "log",
+     "unit": "Hz",
+     "hidden": true
+    },
+    {
+     "id": "amount2",
+     "label": "Point 2 amount",
+     "short": "Amount",
+     "def": 0,
+     "min": -24,
+     "max": 24,
+     "unit": "dB",
+     "bipolar": true,
+     "hidden": true
+    },
+    {
+     "id": "width2",
+     "label": "Point 2 width",
+     "short": "Width",
+     "def": 1,
+     "min": 0.3,
+     "max": 4,
+     "curve": "log",
+     "unit": "oct",
+     "hidden": true
+    },
+    {
+     "id": "freq3",
+     "label": "Point 3 frequency",
+     "short": "Frequency",
+     "def": 6000,
+     "min": 20,
+     "max": 20000,
+     "curve": "log",
+     "unit": "Hz",
+     "hidden": true
+    },
+    {
+     "id": "amount3",
+     "label": "Point 3 amount",
+     "short": "Amount",
+     "def": 0,
+     "min": -24,
+     "max": 24,
+     "unit": "dB",
+     "bipolar": true,
+     "hidden": true
+    },
+    {
+     "id": "width3",
+     "label": "Point 3 width",
+     "short": "Width",
+     "def": 1,
+     "min": 0.3,
+     "max": 4,
+     "curve": "log",
+     "unit": "oct",
+     "hidden": true
+    }
+   ],
+   "presets": [
+    {
+     "name": "Balanced",
+     "params": {}
+    },
+    {
+     "name": "Vocal mic and room mic",
+     "params": {
+      "length": 0.15,
+      "duck": 14,
+      "smooth": 0.85,
+      "release": 0.15,
+      "tail": 0.15
+     },
+     "use": "Voice"
+    },
+    {
+     "name": "Two singers in one room",
+     "params": {
+      "length": 0.1,
+      "duck": 10,
+      "release": 0.12,
+      "tail": 0.1
+     },
+     "use": "Voice"
+    },
+    {
+     "name": "Podcast, two people",
+     "params": {
+      "length": 0.06,
+      "duck": 18,
+      "smooth": 0.8,
+      "release": 0.2,
+      "tail": 0.12
+     },
+     "use": "Voice"
+    },
+    {
+     "name": "Singer with a guitar",
+     "params": {
+      "length": 0.05,
+      "duck": 8,
+      "sense": -2,
+      "release": 0.12
+     },
+     "use": "Voice"
+    },
+    {
+     "name": "Headphone bleed",
+     "params": {
+      "length": 0.02,
+      "duck": 12,
+      "sense": 2,
+      "release": 0.1,
+      "low": 200,
+      "amount3": 4,
+      "freq3": 5000,
+      "width3": 2
+     },
+     "use": "Voice"
+    },
+    {
+     "name": "Click in the vocal",
+     "params": {
+      "length": 0.02,
+      "duck": 24,
+      "sense": 4,
+      "smooth": 0.4,
+      "release": 0.03,
+      "tail": 0.03,
+      "low": 300,
+      "detail": "fast"
+     },
+     "use": "Voice"
+    },
+    {
+     "name": "Stage monitors",
+     "params": {
+      "length": 0.06,
+      "duck": 9,
+      "sense": -1,
+      "release": 0.12,
+      "tail": 0.08
+     },
+     "use": "Voice"
+    },
+    {
+     "name": "Snare without the overheads",
+     "params": {
+      "length": 0.04,
+      "duck": 14,
+      "smooth": 0.5,
+      "release": 0.06,
+      "tail": 0.04,
+      "detail": "fast"
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Snare without the hi-hat",
+     "params": {
+      "length": 0.02,
+      "duck": 18,
+      "sense": 2,
+      "smooth": 0.5,
+      "release": 0.05,
+      "tail": 0.03,
+      "low": 1500,
+      "amount3": 5,
+      "freq3": 9000,
+      "width3": 2,
+      "detail": "fast"
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Kick without the rest",
+     "params": {
+      "length": 0.03,
+      "duck": 20,
+      "sense": 2,
+      "smooth": 0.5,
+      "release": 0.08,
+      "tail": 0.05,
+      "low": 150,
+      "detail": "fast"
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Toms without the cymbals",
+     "params": {
+      "length": 0.03,
+      "duck": 18,
+      "sense": 3,
+      "smooth": 0.6,
+      "release": 0.15,
+      "tail": 0.08,
+      "low": 400,
+      "detail": "fast"
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Overheads without the snare",
+     "params": {
+      "length": 0.06,
+      "duck": 5,
+      "sense": -3,
+      "smooth": 0.6,
+      "release": 0.05,
+      "detail": "fast"
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Room mic without the kick",
+     "params": {
+      "length": 0.15,
+      "duck": 8,
+      "sense": -2,
+      "smooth": 0.7,
+      "release": 0.1,
+      "tail": 0.1,
+      "high": 250
+     },
+     "use": "Drums"
+    },
+    {
+     "name": "Guitar mic without the voice",
+     "params": {
+      "length": 0.06,
+      "duck": 9,
+      "sense": -1,
+      "release": 0.12,
+      "tail": 0.06
+     },
+     "use": "Instruments"
+    },
+    {
+     "name": "Piano without the voice",
+     "params": {
+      "length": 0.1,
+      "duck": 8,
+      "sense": -2,
+      "smooth": 0.85,
+      "release": 0.2,
+      "tail": 0.1
+     },
+     "use": "Instruments"
+    },
+    {
+     "name": "Amp without the drums",
+     "params": {
+      "length": 0.08,
+      "duck": 12,
+      "sense": 1,
+      "smooth": 0.6,
+      "release": 0.08,
+      "tail": 0.06,
+      "detail": "fast"
+     },
+     "use": "Instruments"
+    },
+    {
+     "name": "Strings without the brass",
+     "params": {
+      "length": 0.15,
+      "duck": 8,
+      "sense": -2,
+      "smooth": 0.9,
+      "release": 0.25,
+      "tail": 0.2
+     },
+     "use": "Instruments"
+    },
+    {
+     "name": "Cancel only, most natural",
+     "params": {
+      "length": 0.1,
+      "duck": 0
+     },
+     "use": "One step only"
+    },
+    {
+     "name": "Cancel the direct sound only",
+     "params": {
+      "length": 0.006,
+      "duck": 0
+     },
+     "use": "One step only"
+    },
+    {
+     "name": "Duck only, mics that moved",
+     "params": {
+      "cancel": 0,
+      "duck": 14,
+      "smooth": 0.8,
+      "release": 0.12,
+      "tail": 0.1
+     },
+     "use": "One step only"
+    },
+    {
+     "name": "Everything out",
+     "params": {
+      "length": 0.15,
+      "duck": 40,
+      "sense": 4,
+      "smooth": 0.8,
+      "release": 0.1,
+      "tail": 0.15
+     },
+     "use": "One step only"
     }
    ]
   },
@@ -16687,6 +21929,593 @@
     }
    ]
   },
+  "room": {
+   "label": "Room",
+   "settings": [
+    {
+     "id": "width",
+     "label": "Width",
+     "def": 12,
+     "min": 2,
+     "max": 40,
+     "curve": "log",
+     "unit": "m"
+    },
+    {
+     "id": "depth",
+     "label": "Depth",
+     "def": 6.8,
+     "min": 2,
+     "max": 60,
+     "curve": "log",
+     "unit": "m"
+    },
+    {
+     "id": "height",
+     "label": "Height",
+     "def": 3.4,
+     "min": 2,
+     "max": 25,
+     "curve": "log",
+     "unit": "m"
+    },
+    {
+     "id": "decay",
+     "label": "Decay",
+     "def": 1,
+     "min": 0.25,
+     "max": 4,
+     "curve": "log",
+     "unit": "%"
+    },
+    {
+     "id": "scatter",
+     "label": "Scatter",
+     "def": 0.35,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "air",
+     "label": "Air",
+     "def": -2,
+     "min": -18,
+     "max": 6,
+     "unit": "dB",
+     "bipolar": true
+    },
+    {
+     "id": "left",
+     "label": "Left",
+     "def": "brick",
+     "options": [
+      [
+       "curtain",
+       "Curtain"
+      ],
+      [
+       "absorber",
+       "Absorber"
+      ],
+      [
+       "carpet",
+       "Carpet"
+      ],
+      [
+       "wood",
+       "Wood panels"
+      ],
+      [
+       "plaster",
+       "Plaster"
+      ],
+      [
+       "brick",
+       "Brick"
+      ],
+      [
+       "glass",
+       "Glass"
+      ],
+      [
+       "concrete",
+       "Concrete"
+      ]
+     ]
+    },
+    {
+     "id": "right",
+     "label": "Right",
+     "def": "glass",
+     "options": [
+      [
+       "curtain",
+       "Curtain"
+      ],
+      [
+       "absorber",
+       "Absorber"
+      ],
+      [
+       "carpet",
+       "Carpet"
+      ],
+      [
+       "wood",
+       "Wood panels"
+      ],
+      [
+       "plaster",
+       "Plaster"
+      ],
+      [
+       "brick",
+       "Brick"
+      ],
+      [
+       "glass",
+       "Glass"
+      ],
+      [
+       "concrete",
+       "Concrete"
+      ]
+     ]
+    },
+    {
+     "id": "front",
+     "label": "Front",
+     "def": "curtain",
+     "options": [
+      [
+       "curtain",
+       "Curtain"
+      ],
+      [
+       "absorber",
+       "Absorber"
+      ],
+      [
+       "carpet",
+       "Carpet"
+      ],
+      [
+       "wood",
+       "Wood panels"
+      ],
+      [
+       "plaster",
+       "Plaster"
+      ],
+      [
+       "brick",
+       "Brick"
+      ],
+      [
+       "glass",
+       "Glass"
+      ],
+      [
+       "concrete",
+       "Concrete"
+      ]
+     ]
+    },
+    {
+     "id": "back",
+     "label": "Back",
+     "def": "wood",
+     "options": [
+      [
+       "curtain",
+       "Curtain"
+      ],
+      [
+       "absorber",
+       "Absorber"
+      ],
+      [
+       "carpet",
+       "Carpet"
+      ],
+      [
+       "wood",
+       "Wood panels"
+      ],
+      [
+       "plaster",
+       "Plaster"
+      ],
+      [
+       "brick",
+       "Brick"
+      ],
+      [
+       "glass",
+       "Glass"
+      ],
+      [
+       "concrete",
+       "Concrete"
+      ]
+     ]
+    },
+    {
+     "id": "floor",
+     "label": "Floor",
+     "def": "wood",
+     "options": [
+      [
+       "curtain",
+       "Curtain"
+      ],
+      [
+       "absorber",
+       "Absorber"
+      ],
+      [
+       "carpet",
+       "Carpet"
+      ],
+      [
+       "wood",
+       "Wood panels"
+      ],
+      [
+       "plaster",
+       "Plaster"
+      ],
+      [
+       "brick",
+       "Brick"
+      ],
+      [
+       "glass",
+       "Glass"
+      ],
+      [
+       "concrete",
+       "Concrete"
+      ]
+     ]
+    },
+    {
+     "id": "ceiling",
+     "label": "Ceiling",
+     "def": "plaster",
+     "options": [
+      [
+       "curtain",
+       "Curtain"
+      ],
+      [
+       "absorber",
+       "Absorber"
+      ],
+      [
+       "carpet",
+       "Carpet"
+      ],
+      [
+       "wood",
+       "Wood panels"
+      ],
+      [
+       "plaster",
+       "Plaster"
+      ],
+      [
+       "brick",
+       "Brick"
+      ],
+      [
+       "glass",
+       "Glass"
+      ],
+      [
+       "concrete",
+       "Concrete"
+      ]
+     ]
+    },
+    {
+     "id": "setup",
+     "label": "Mics",
+     "def": "spaced",
+     "options": [
+      [
+       "spaced",
+       "Spaced"
+      ],
+      [
+       "xy",
+       "XY"
+      ],
+      [
+       "ortf",
+       "ORTF"
+      ],
+      [
+       "blumlein",
+       "Blumlein"
+      ],
+      [
+       "tree",
+       "Tree"
+      ]
+     ]
+    },
+    {
+     "id": "pattern",
+     "label": "Pattern",
+     "def": "cardioid",
+     "options": [
+      [
+       "omni",
+       "Omni"
+      ],
+      [
+       "cardioid",
+       "Cardioid"
+      ],
+      [
+       "eight",
+       "Figure 8"
+      ]
+     ]
+    },
+    {
+     "id": "micX",
+     "label": "Mics across",
+     "def": 0.47,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "micY",
+     "label": "Mics deep",
+     "def": 0.72,
+     "min": 0,
+     "max": 1,
+     "unit": "%"
+    },
+    {
+     "id": "spread",
+     "label": "Spread",
+     "def": 0.96,
+     "min": 0,
+     "max": 6,
+     "unit": "m"
+    },
+    {
+     "id": "micZ",
+     "label": "Height",
+     "def": 1.9,
+     "min": 0.2,
+     "max": 20,
+     "curve": "log",
+     "unit": "m"
+    },
+    {
+     "id": "angle",
+     "label": "Angle",
+     "def": 56,
+     "min": 0,
+     "max": 180,
+     "unit": "°"
+    },
+    {
+     "id": "turn",
+     "label": "Turn",
+     "def": 0,
+     "min": -180,
+     "max": 180,
+     "unit": "°",
+     "bipolar": true
+    },
+    {
+     "id": "direct",
+     "label": "Direct sound",
+     "def": "off",
+     "options": [
+      [
+       "off",
+       "Off"
+      ],
+      [
+       "on",
+       "On"
+      ]
+     ]
+    },
+    {
+     "id": "early",
+     "label": "Early",
+     "def": 0,
+     "min": -60,
+     "max": 12,
+     "curve": "fader",
+     "unit": "vol"
+    },
+    {
+     "id": "tail",
+     "label": "Tail",
+     "def": 0,
+     "min": -60,
+     "max": 12,
+     "curve": "fader",
+     "unit": "vol"
+    },
+    {
+     "id": "level",
+     "label": "Return",
+     "def": 0,
+     "min": -60,
+     "max": 12,
+     "curve": "fader",
+     "unit": "vol"
+    },
+    {
+     "id": "mix",
+     "label": "Mix",
+     "def": 0.3,
+     "min": 0,
+     "max": 1,
+     "unit": "%",
+     "hidden": true
+    }
+   ],
+   "presets": [
+    {
+     "name": "Live room",
+     "params": {}
+    },
+    {
+     "name": "Vocal booth",
+     "params": {
+      "width": 2.4,
+      "depth": 2.2,
+      "height": 2.4,
+      "front": "absorber",
+      "back": "absorber",
+      "left": "curtain",
+      "right": "curtain",
+      "floor": "carpet",
+      "ceiling": "absorber",
+      "setup": "xy",
+      "spread": 0,
+      "angle": 90,
+      "micZ": 1.6,
+      "scatter": 0.2
+     }
+    },
+    {
+     "name": "Drum room",
+     "params": {
+      "width": 7.5,
+      "depth": 6,
+      "height": 4.2,
+      "front": "wood",
+      "back": "brick",
+      "left": "wood",
+      "right": "wood",
+      "floor": "wood",
+      "ceiling": "wood",
+      "micY": 0.8,
+      "micZ": 2.4,
+      "spread": 1.6,
+      "angle": 40,
+      "air": 0
+     }
+    },
+    {
+     "name": "Stairwell",
+     "params": {
+      "width": 3,
+      "depth": 5,
+      "height": 14,
+      "front": "concrete",
+      "back": "concrete",
+      "left": "concrete",
+      "right": "plaster",
+      "floor": "concrete",
+      "ceiling": "plaster",
+      "decay": 0.7,
+      "pattern": "omni",
+      "micZ": 4,
+      "spread": 0.6,
+      "air": -4
+     }
+    },
+    {
+     "name": "Garage",
+     "params": {
+      "width": 6,
+      "depth": 6.5,
+      "height": 2.6,
+      "front": "concrete",
+      "back": "brick",
+      "left": "brick",
+      "right": "brick",
+      "floor": "concrete",
+      "ceiling": "plaster",
+      "decay": 0.6,
+      "scatter": 0.5,
+      "micZ": 1.5,
+      "setup": "ortf",
+      "spread": 0.17,
+      "angle": 110
+     }
+    },
+    {
+     "name": "Church",
+     "params": {
+      "width": 17,
+      "depth": 36,
+      "height": 14,
+      "front": "plaster",
+      "back": "wood",
+      "left": "plaster",
+      "right": "plaster",
+      "floor": "concrete",
+      "ceiling": "wood",
+      "decay": 0.55,
+      "micY": 0.5,
+      "micZ": 4,
+      "setup": "ortf",
+      "spread": 0.17,
+      "angle": 110,
+      "scatter": 0.6,
+      "air": -3
+     }
+    },
+    {
+     "name": "Concert hall",
+     "params": {
+      "width": 24,
+      "depth": 40,
+      "height": 16,
+      "front": "wood",
+      "back": "curtain",
+      "left": "plaster",
+      "right": "plaster",
+      "floor": "wood",
+      "ceiling": "plaster",
+      "decay": 0.6,
+      "micY": 0.42,
+      "micZ": 3.5,
+      "setup": "tree",
+      "pattern": "omni",
+      "spread": 2,
+      "angle": 60,
+      "scatter": 0.7
+     }
+    },
+    {
+     "name": "Glass box",
+     "params": {
+      "width": 5,
+      "depth": 5,
+      "height": 3,
+      "front": "glass",
+      "back": "glass",
+      "left": "glass",
+      "right": "glass",
+      "floor": "concrete",
+      "ceiling": "glass",
+      "decay": 0.5,
+      "scatter": 0.1,
+      "setup": "blumlein",
+      "pattern": "eight",
+      "spread": 0,
+      "angle": 90,
+      "air": 1
+     }
+    }
+   ]
+  },
   "phase": {
    "label": "Phase Control",
    "settings": [
@@ -17210,7 +23039,7 @@
   },
   {
    "name": "Streaming all-round",
-   "goal": "stream",
+   "goal": -14,
    "text": "The common chain, in the usual order: balance, glue, warmth, width, loudness. Fits most songs that go to streaming services.",
    "at": -18,
    "effects": [
@@ -17738,7 +23567,7 @@
   },
   {
    "name": "Loud and punchy",
-   "goal": "loud",
+   "goal": -10,
    "text": "Dense and up front, while drums still hit. For CDs, downloads and DJ sets. Streaming services turn it down.",
    "at": -18,
    "effects": [
@@ -18116,7 +23945,7 @@
   },
   {
    "name": "Hip-hop and electronic, big lows",
-   "goal": "loud",
+   "goal": -10,
    "text": "Heavy, steady lows in the middle, and wide above. For music that lives on kick and bass.",
    "at": -18,
    "effects": [
@@ -18476,7 +24305,7 @@
   },
   {
    "name": "Pop, bright and wide",
-   "goal": "stream",
+   "goal": -14,
    "text": "Shine and space, with highs that never sting. For pop, synths and layered voices.",
    "at": -18,
    "effects": [
@@ -19105,7 +24934,7 @@
   },
   {
    "name": "Acoustic and open",
-   "goal": "open",
+   "goal": -16,
    "text": "Keeps quiet parts quiet and loud parts loud. For acoustic, classical, jazz and film music.",
    "at": -18,
    "effects": [
@@ -20059,21 +25888,44 @@
    ]
   }
  ],
- "goals": [
-  [
-   "open",
-   "Open",
-   -16
-  ],
-  [
-   "stream",
-   "Streaming",
-   -14
-  ],
-  [
-   "loud",
-   "Loud",
-   -9
+ "goal": {
+  "min": -18,
+  "calm": -12,
+  "max": -8,
+  "def": -14,
+  "ranges": [
+   {
+    "from": -18,
+    "name": "Natural",
+    "text": "The widest swing between quiet and loud. For classical, film music and solo instruments. Can sound quieter than other songs on streaming services."
+   },
+   {
+    "from": -17,
+    "name": "Open",
+    "text": "Quiet parts stay quiet and loud parts loud. For acoustic music, folk and jazz. Apple Music plays at −16."
+   },
+   {
+    "from": -15,
+    "name": "Streaming",
+    "text": "The usual choice for a release. Spotify, YouTube and Tidal play at −14."
+   },
+   {
+    "from": -13,
+    "name": "Full",
+    "text": "Denser and more forward, with punch left. For pop, rock and hip-hop. Streaming services turn it down a little."
+   },
+   {
+    "from": -11,
+    "name": "Loud",
+    "text": "Dense and up front. For DJ sets, CDs and downloads. Streaming services turn it down.",
+    "look": "warm"
+   },
+   {
+    "from": -9,
+    "name": "Smashed",
+    "text": "Abandon all dynamics, ye who enter here. Your snare had a family. Streaming services will turn it down, and your mastering engineer will need a moment. If chaos is the point, welcome home.",
+    "look": "hot"
+   }
   ]
- ]
+ }
 }

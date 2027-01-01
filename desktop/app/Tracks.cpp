@@ -27,18 +27,17 @@ Head::Head (Tracks& v, Host& h, std::string track_) : id (std::move (track_)), v
   pan (Dial::pan, handleOf (h, id, "pan")), volume (Dial::volume, handleOf (h, id, "volume")),
   sides ([this] { const auto* t = track(); return t ? std::pair { heard (host.desk(), *t, "left", t->strip.left), heard (host.desk(), *t, "right", t->strip.right) } : std::pair { -1., 1. }; },
          [this] (double l, double r) { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.left = l; x.right = r; }); }) {
-  for (juce::Component* c : std::initializer_list<juce::Component*> { &close, &name, &kind, &mute, &solo, &mode, &fx, &ice, &pan, &volume, &sides }) addAndMakeVisible (c);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &close, &name, &kind, &mute, &solo, &mode, &ice, &pan, &volume, &sides }) addAndMakeVisible (c);
   close.framed = false; close.iconSize = 12;
-  for (auto* b : { &mute, &solo, &fx }) { b->weight = Weight::bold; b->round = 5; }
-  mode.round = ice.round = fx.round = 5; mode.iconSize = 16; ice.iconSize = 14; fx.size = 12;
+  for (auto* b : { &mute, &solo }) { b->weight = Weight::bold; b->round = 5; }
+  mode.round = ice.round = 5; mode.iconSize = 16; ice.iconSize = 14;
   solo.fill = SOLO; solo.fillInk = INK; ice.fill = ICE; ice.fillInk = INK;
-  mute.name ("Mute"); solo.name ("Solo"); fx.name ("Effects");
+  mute.name ("Mute"); solo.name ("Solo");
   sides.locked = [this] { return follows (*track(), "left") || follows (*track(), "right"); }; sides.refused = [this] { host.say ("The pan of " + str (track()->name) + " follows its automation."); };
   close.onClick = [this] { host.removeTracks ({ id }); };
   mute.onClick = [this] { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.mute = ! x.mute; }); };
   solo.onClick = [this] { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.solo = ! x.solo; }); };
   mode.onClick = [this] { host.desk().change ([&] (Song& s) { auto& t = *s.edit (id); setMode (t, modeOf (t.strip) == Mode::mono ? Mode::stereo : modeOf (t.strip) == Mode::stereo ? Mode::split : Mode::mono); }); };
-  fx.onClick = [this] { host.desk().show (id); host.routing().open (id); };
   ice.setInterceptsMouseClicks (false, false);
   for (auto* c : getChildren()) c->addMouseListener (this, true); // so that what is pressed shows its track too, and a right-click opens its menu
 }
@@ -55,7 +54,7 @@ void Head::sync() {
   seen = now; shown = show; marked = mark; first = false;
   setTitle (str (t.name));
   name.sync();
-  for (int i = 0; i < (int) std::size (KINDS); i++) if (t.type == KINDS[i]) kind.setSelectedItemIndex (i, juce::dontSendNotification);
+  kind.setText (str (kindName (t.type)), juce::dontSendNotification);
   kind.setEnabled (! t.isFrozen());
   kind.setColour (well, palette (t.color)); kind.setColour (on, inkOn (t.color)); kind.setColour (edge, theme().line);
   mute.setToggleState (t.strip.mute, juce::dontSendNotification); solo.setToggleState (t.strip.solo, juce::dontSendNotification);
@@ -63,7 +62,6 @@ void Head::sync() {
   const auto icon = m == Mode::mono ? Icon::mono : m == Mode::stereo ? Icon::stereo : Icon::split;
   if (mode.icon != icon) { mode.icon = icon; mode.repaint(); }
   mode.name (m == Mode::mono ? "Mono" : m == Mode::stereo ? "Stereo" : "Stereo split");
-  fx.setToggleState (std::ranges::any_of (t.effects, works), juce::dontSendNotification);
   ice.setToggleState (true, juce::dontSendNotification); ice.setVisible (t.isFrozen());
   close.name ("Delete " + str (t.name));
   pan.setVisible (! t.strip.stereo); sides.setVisible (t.strip.stereo);
@@ -83,7 +81,7 @@ void Head::resized() {
     volume.setBounds (289, (h - 25) / 2, 26, 25); pan.setBounds (260, (h - 25) / 2, 26, 25); sides.setBounds (260, (h - 27) / 2, 26, 27);
     volume.dial = pan.dial = 25; sides.dial = 26; volume.title = pan.title = sides.title = false;
     int x = 254;
-    for (auto [b, w] : { std::pair { &fx, 27 }, { &mode, 24 }, { &solo, 24 }, { &mute, 24 } }) { b->setBounds (x - w, (h - 22) / 2, w, 22); x -= w + 3; }
+    for (auto [b, w] : { std::pair { &mode, 24 }, { &solo, 24 }, { &mute, 24 } }) { b->setBounds (x - w, (h - 22) / 2, w, 22); x -= w + 3; }
     kind.setBounds (0, 0, 0, 0);
     name.setBounds (32, (h - 24) / 2, x - 32, 24);
     ice.setBounds (0, 0, 0, 0);
@@ -94,7 +92,7 @@ void Head::resized() {
   const int line = std::max (0, (tall - 50) / 2) + y;
   name.setBounds (28, line, 90, 24); kind.setBounds (122, line + 1, 101, 22);
   int x = 33;
-  for (auto [b, w] : { std::pair { &mute, 24 }, { &solo, 24 }, { &mode, 28 }, { &fx, 27 }, { &ice, 24 } }) { b->setBounds (x, line + 28, w, 22); x += w + 4; }
+  for (auto [b, w] : { std::pair { &mute, 24 }, { &solo, 24 }, { &mode, 28 }, { &ice, 24 } }) { b->setBounds (x, line + 28, w, 22); x += w + 4; }
   const bool names = h >= 62;
   volume.dial = pan.dial = 34; sides.dial = 39; volume.title = pan.title = sides.title = names;
   const int knob = names ? 62 : 48, top = std::max (0, (h - knob) / 2);
@@ -525,7 +523,8 @@ Tracks::Tracks (Host& h) : ruler (*this, h), signs (*this, h), lanes (*this, h),
     if (at.x (t) < 0 || at.x (t) > rows().getWidth() - 40) scrollTo (t * at.pps - 40, at.top);
     std::string id; for (const auto& x : d.song().meter) if (x.bar == bar) id = x.id;
     host.signature (id, bar, signs.localAreaToGlobal (juce::Rectangle<int> ((int) at.x (t), 0, 40, signs.getHeight()))); };
-  example.onClick = [this] { host.loadExample(); };
+  example.ground = theme().ink; example.ink = theme().ground;
+  example.onClick = [this] { host.openProject(); };
   const auto off_ = [this] (bool solo) {
     auto& d = host.desk();
     int n = 0;
@@ -567,7 +566,7 @@ void Tracks::sync() {
   for (juce::Component* c : std::initializer_list<juce::Component*> { &wide, &high, &fit }) c->setVisible (! marking);
   repaint (0, 0, View::GUTTER, View::RULER);
   if (marking) { merge.setButtonText (sides ? juce::String ("Join as L and R") : "Consolidate " + str (count (many.size(), "track"))); gather.setButtonText ("Bus " + str (count (many.size(), "track"))); corner(); }
-  example.setVisible (song.clips() == 0); example.setButtonText ("Load an example");
+  example.setVisible (song.clips() == 0); 
   seen = song; first = false; picks = host.desk().blocks();
   const bool loading = host.desk().loading();
   if (other || loading || reading) redraw();
@@ -672,7 +671,8 @@ void Tracks::dragTracks (int y, bool done) {
   dropAt = -1; repaint();
   auto& d = host.desk();
   const auto ids = d.marked();
-  d.change ([&] (Song& s) { moveTracks (s, ids, to); });
+  const auto who = ids.size() == 1 ? str (d.song().stripName (ids[0])) : str (count (ids.size(), "track"));
+  if (d.change ([&] (Song& s) { moveTracks (s, ids, to); })) host.say ("Moved " + who + ". Undo puts " + (ids.size() == 1 ? "it" : "them") + " back.");
 }
 void Tracks::filesDropped (const juce::StringArray& f, int x, int y) {
   over = false; repaint();
@@ -701,7 +701,7 @@ void Tracks::resized() {
   down.setBounds (r.removeFromRight (12));
   left.setBounds (r.removeFromLeft (View::GUTTER));
   lanes.setBounds (r); tools.setBounds (r);
-  example.setBounds (lanes.getBounds().withSizeKeepingCentre (138, 31).translated (0, 16));
+  example.setBounds (lanes.getBounds().withSizeKeepingCentre (158, 31).translated (0, 16));
   corner(); limits(); placeLine(); wide.sync(); high.sync();
 }
 void Tracks::corner() {

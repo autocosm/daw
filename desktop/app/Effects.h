@@ -1,40 +1,42 @@
 #pragma once
-/* The effects of the selected track or bus, or of the master: on the left the chain from top to bottom, which can be put into another order, and beside
-   it all settings of one of them. As the Effects view of the Chrome version, which has pictures where this has knobs. */
-#include "Routing.h"
+/* One effect of a strip or of the master: its name and its presets on the left, and beside them everything that can be set. Or, for "+", all kinds of
+   effects to choose from. The tabs that lead here are in Panel.h. The Chrome version has pictures where this has knobs. */
 #include "Settings.h"
+#include "Sound.h"
 
 namespace ui {
 
 class Effects : public juce::Component {
 public:
-  Effects (Host&, bool master);
+  explicit Effects (Host&);
   ~Effects() override;
+  /* Which strip, or the master for an empty id, and whether it offers new effects instead of the one that is open. */
+  void show (const std::string& strip, bool adding);
   void sync();
   void follow(); // while automation moves something
-  /* Which one of a strip is shown. */
-  void choose (const std::string& strip, const std::string& effect) { if (! effect.empty()) chosen[strip] = effect; }
-  bool drop(); // lets go of one that is dragged
+  /* Which effect of a strip is open from now on. */
+  void choose (const std::string& strip, const std::string& effect) { if (! effect.empty()) chosen[strip].id = effect; }
+  const std::string& shown() const { return open; } // empty while it offers new ones
   void resized() override;
   void paint (juce::Graphics&) override;
   void lookAndFeelChanged() override { sync(); }
   Settings settings;
+  Library presets;
 private:
-  struct Row; struct Chain;
-  std::string strip() const { return main ? std::string() : host.desk().track(); }
-  const daw::edit::Fx* now() const { return daw::edit::effectOf (host.desk().song(), strip(), shown); }
+  struct Kinds; struct Power;
+  const daw::edit::Fx* now() const { return daw::edit::effectOf (host.desk().song(), strip, open); }
   std::vector<daw::edit::Field> fields() const;
-  void presets();
   void arrange();
   Host& host;
-  const bool main;
-  std::unique_ptr<Chain> chain;
-  juce::Viewport left, right;
-  Opener add { "Add an effect" }, preset { "Preset" };
+  std::unique_ptr<Kinds> kinds;
+  std::unique_ptr<Power> power;
+  juce::Viewport left, right, all;
   Press remove { "Delete" };
-  std::map<std::string, std::string> chosen;
-  std::string shown, about; // the effect on show, and the strip that it is on
-  juce::String title, none;
+  struct Last { std::string id; size_t place = 0; }; // the one after it opens when it is deleted
+  std::map<std::string, Last> chosen;
+  std::string strip, open, about;
+  bool adding = false;
+  juce::String name, note;
   Colour paper;
 };
 

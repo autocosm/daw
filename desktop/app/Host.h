@@ -40,8 +40,10 @@ public:
   /* What can be done to the chosen notes, `time` being the place in the block that was clicked. */
   virtual void notesMenu (double time) = 0;
   virtual void chooseFiles (const std::string& track = {}) = 0;
-  virtual void loadExample() = 0;
+  virtual void openProject() = 0;
   virtual void switchMode() = 0;
+  /* The size of everything, in percent. It opens a small box under what was pressed. */
+  virtual void sizes (juce::Component& under) = 0;
   /* What can be done to buses, sends and effects. */
   virtual class Routing& routing() = 0;
   /* Asks before something is lost. `yes` is what the button for it says. */

@@ -70,6 +70,7 @@ namespace {
       case Icon::hush: return { "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9.5l5 5M20.5 9.5l-5 5", 1.9f, false };
       case Icon::fade: return { "M3.5 19 20.5 5v14z", 1.9f, false };
       case Icon::slip: return { "M4 5v14M20 5v14M8 12h8M10.5 9 7.5 12l3 3M13.5 9l3 3-3 3", 1.9f, false };
+      case Icon::unfold: return { "M7 14l5-5 5 5", 1.9f, false };
       case Icon::none: break;
     }
     return { "", 0, false };
@@ -105,9 +106,9 @@ Colour partInk (int i, int color) {
 juce::Font font (float size, Weight w) {
  #if DAW_EXCON
   static const juce::Typeface::Ptr faces[] { juce::Typeface::createSystemTypefaceFor (DawFonts::ExconRegular_otf, DawFonts::ExconRegular_otfSize), juce::Typeface::createSystemTypefaceFor (DawFonts::ExconMedium_otf, DawFonts::ExconMedium_otfSize), juce::Typeface::createSystemTypefaceFor (DawFonts::ExconBold_otf, DawFonts::ExconBold_otfSize) };
-  return juce::Font (juce::FontOptions (faces[(int) w]).withPointHeight (size));
+  return juce::Font (juce::FontOptions (faces[w == Weight::normal ? 0 : size < 16 ? 1 : 2]).withPointHeight (size));
  #elif JUCE_MAC
-  return juce::Font (juce::FontOptions ("Helvetica Neue", w == Weight::bold ? "Bold" : w == Weight::normal ? "Medium" : "Regular", size).withPointHeight (size));
+  return juce::Font (juce::FontOptions ("Helvetica Neue", w == Weight::normal ? "Regular" : size < 16 ? "Medium" : "Bold", size).withPointHeight (size));
  #elif JUCE_WINDOWS
   return juce::Font (juce::FontOptions ("Segoe UI", w == Weight::bold ? "Bold" : "Regular", size).withPointHeight (size));
  #else
@@ -176,7 +177,7 @@ void Look::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& are
     g.strokePath (p->getPath(), juce::PathStrokeType (1.9f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), juce::AffineTransform::scale (17 / 24.f).translated (c.x - 8.5f - 2, c.y - 8.5f));
   }
   if (sub) { juce::Path p; const auto c = x.removeFromRight (10).toFloat().getCentre(); p.startNewSubPath (c.x - 2, c.y - 4); p.lineTo (c.x + 2, c.y); p.lineTo (c.x - 2, c.y + 4); g.strokePath (p, juce::PathStrokeType (1.6f)); }
-  if (keys.isNotEmpty()) { g.setFont (font (12, Weight::light)); g.drawText (keys, x, juce::Justification::centredRight, true); g.setFont (font()); }
+  if (keys.isNotEmpty()) { g.setFont (font (12)); g.drawText (keys, x, juce::Justification::centredRight, true); g.setFont (font()); }
   g.drawText (text, x, juce::Justification::centredLeft, true);
 }
 void Look::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& b) {

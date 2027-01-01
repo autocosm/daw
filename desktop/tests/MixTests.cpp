@@ -47,6 +47,15 @@ namespace {
       expect (! s.strip (fx)); same (s.track (a)->to, one); expect (s.track (a)->sends.empty());
       const auto& after = (*s.track (c)->source ("drums"))["pads"]; same (after[0]["out"], one); expect (after[1]["sends"].size() == 1 && after[1]["sends"][0]["to"] == other);
 
+      beginTest ("Strips change places among their own kind");
+      const auto three = addBus (s), deep = addEffectsBus (s, "delay");
+      const auto row = [&] (const auto& list) { std::string out; for (const auto& t : list) out += (out.empty() ? "" : ", ") + t->name; return out; };
+      same (row (s.buses), "Bus 3, Bus 2, Bus 1, Delay, Reverb 2", "effects buses are beside the master"); expectEquals (s.strip (three)->color, busColor (2)); expectEquals (s.strip (deep)->color, -1);
+      placeStrip (s, one, 0); same (row (s.buses), "Bus 1, Bus 3, Bus 2, Delay, Reverb 2"); placeStrip (s, one, 99); same (row (s.buses), "Bus 3, Bus 2, Bus 1, Delay, Reverb 2");
+      placeStrip (s, deep, 1); placeStrip (s, a, 1); same (row (s.buses), "Bus 3, Bus 2, Bus 1, Reverb 2, Delay"); same (row (s.tracks), "B, A, C"); placeStrip (s, a, 0); same (row (s.tracks), "A, B, C");
+      expect (peersOf (s, deep) == std::vector { other, deep } && peersOf (s, a) == std::vector { a, b, c } && peersOf (s, "").empty());
+      removeBus (s, three); removeBus (s, deep);
+
       beginTest ("Effects in a chain, and from one to another");
       const auto comp = addEffect (s, a, "compressor"), gain = addEffect (s, a, "gain"), max = addEffect (s, a, "maximizer"), delay = addEffect (s, a, "delay");
       const auto order = [&] (const std::string& strip) { std::string out; for (const auto& e : chainOf (s, strip)) out += e.type + " "; return out; };

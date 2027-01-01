@@ -1,5 +1,6 @@
 /* What the app has in hand, without its window: files, undo between projects, and what is left after a crash. */
 #include "DeskSet.h"
+#include "../engine/ProjectFile.h"
 
 namespace {
   using namespace deskset;
@@ -7,7 +8,36 @@ namespace {
   struct DeskTests : juce::UnitTest {
     DeskTests() : juce::UnitTest ("The app without its window", "edit") {}
 
+    /* What is in `a` but not in `b`, except for noughts, which `b` may leave out. */
+    static std::string lost (const Json& a, const Json& b, const std::string& at = {}) {
+      if (a.is_number() && b.is_number()) return std::abs (a.get<double>() - b.get<double>()) < 1e-9 ? "" : at;
+      if (a.type() != b.type()) return a.is_null() ? "" : at;
+      if (a.is_object()) { for (const auto& [k, v] : a.items()) { if (! b.contains (k)) { if (v == 0) continue; return at + "/" + k; } if (const auto x = lost (v, b[k], at + "/" + k); ! x.empty()) return x; } return {}; }
+      if (a.is_array()) { if (a.size() != b.size()) return at; for (size_t i = 0; i < a.size(); i++) if (const auto x = lost (a[i], b[i], at + "/" + std::to_string (i)); ! x.empty()) return x; return {}; }
+      return a == b ? "" : at;
+    }
+
     void runTest() override {
+      beginTest ("The demo songs of the Chrome version open, and lose nothing");
+      {
+        const juce::File home (DAW_DEMOS);
+        const auto list = Json::parse (home.getChildFile ("demos.json").loadFileAsString().toStdString());
+        expectEquals ((int) list.size(), 4);
+        for (const auto& x : list) {
+          Room room;
+          Set s (room.at.getChildFile ("data"));
+          const auto file = home.getChildFile (juce::String (x["id"].get<std::string>()) + ".zip");
+          s.desk.openCopy ([file] { return file; }); s.settle();
+          const auto& song = s.desk.song();
+          expect (s.wrong.empty() && song.name == x["name"].get<std::string>() && song.bpm == x["bpm"].get<double>() && std::abs (song.end() - x["seconds"].get<double>()) < 1, file.getFileName());
+          expect (! s.desk.changed() && s.desk.folder() == juce::File() && s.last() == "Opened " + song.name + ".", s.last());
+          const ProjectFile was (file);
+          expectEquals (juce::String (lost (was.project.json, song.json())), juce::String());
+          expect (! was.project.missing().empty() && Project::from (song.json()).missing() == was.project.missing(), "it says what this version cannot play");
+          for (const auto& m : was.project.missing()) logMessage ("  " + juce::String::fromUTF8 (m.c_str()));
+        }
+      }
+
       beginTest ("A new project, saved, opened again and renamed");
       {
         Room room;

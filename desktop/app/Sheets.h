@@ -137,9 +137,13 @@ private:
 
 class OpenSheet : public Sheet, private juce::ListBoxModel {
 public:
-  OpenSheet (std::vector<juce::File> projects, const juce::File& home, std::function<void (juce::File)>);
-  void appeared() override { list.grabKeyboardFocus(); }
+  struct Demo { juce::String id, name, about, long_; };
+  OpenSheet (std::vector<juce::File> projects, const juce::File& home, std::function<void (juce::File)>, std::vector<Demo>, std::function<void (juce::String id)>);
+  ~OpenSheet() override;
+  void appeared() override { if (list.isVisible()) list.grabKeyboardFocus(); else grabKeyboardFocus(); }
+  void demo (const juce::String& id) { const auto f = start; done(); f (id); }
 private:
+  struct Song;
   int getNumRows() override { return (int) all.size(); }
   void paintListBoxItem (int, juce::Graphics&, int w, int h, bool picked) override;
   void listBoxItemClicked (int, const juce::MouseEvent&) override {}
@@ -152,8 +156,31 @@ private:
   std::vector<std::pair<juce::File, juce::Time>> all;
   juce::ListBox list;
   std::function<void (juce::File)> open;
+  std::function<void (juce::String)> start;
+  std::vector<std::unique_ptr<Song>> demos;
+  Words heads[2];
   Press* opener = nullptr;
   std::unique_ptr<juce::FileChooser> chooser;
+};
+
+/* What this version cannot play of a song that was just opened. */
+class MissingSheet : public Sheet {
+public:
+  MissingSheet (const juce::String& song, const std::vector<std::string>& what);
+private:
+  std::vector<std::unique_ptr<Words>> lines;
+};
+
+/* A small box for the size of everything: smaller, back to 100%, larger. */
+class SizeBox : public juce::Component {
+public:
+  SizeBox (std::function<int()> get, std::function<void (int)> set);
+  void sync();
+  void resized() override { join ({ &less, &usual, &more }, getLocalBounds().reduced (8), { 34, 62, 34 }); }
+  static int next (int now, int by); // the steps there are
+private:
+  std::function<int()> get;
+  Press less { "\u2212"_u }, usual { "100%" }, more { "+" };
 };
 
 /* Which sound card plays, and how much of a hurry it is in. */

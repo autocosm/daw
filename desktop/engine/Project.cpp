@@ -1,4 +1,5 @@
 #include "Project.h"
+#include "Catalog.h"
 #include "Upgrade.h"
 
 #include <algorithm>
@@ -236,17 +237,41 @@ int Project::find (std::string_view id) const {
   return -1;
 }
 
+bool knowsEffect (std::string_view type) {
+  static const std::set<std::string, std::less<>> all { "eq", "graphic", "gain", "width", "compressor", "multiband", "maximizer", "reverb", "saturation", "distortion", "phaser", "flanger", "chorus", "delay", "ring", "rotary", "space", "phase" };
+  return all.contains (type);
+}
+bool knowsSource (std::string_view type) {
+  static const std::set<std::string, std::less<>> all { "audio", "midi", "waveform", "synth", "additive", "drums" };
+  return all.contains (type);
+}
 std::vector<std::string> Project::missing() const {
-  static const std::set<std::string> known { "eq", "graphic", "gain", "width", "compressor", "multiband", "maximizer", "reverb", "saturation", "distortion", "phaser", "flanger", "chorus", "delay", "ring", "rotary", "space", "phase" },
-    plays { "audio", "midi", "waveform", "synth", "additive", "drums" };
-  std::set<std::string> silent, past;
-  const auto look = [&] (const Chain& c) { for (const auto& e : c.effects) if (! known.contains (e.type)) past.insert (e.type); };
-  for (const auto& c : channels) { look (c); if (! c.notes.empty() && ! c.frozen && ! plays.contains (c.type)) silent.insert (c.name); }
+  using Names = std::vector<std::string>;
+  std::vector<std::pair<std::string, Names>> silent; // the tracks of every kind that cannot be played
+  Names past, drums, sloped;
+  const auto once = [] (Names& all, const std::string& x) { if (std::ranges::find (all, x) == all.end()) all.push_back (x); };
+  const auto called = [] (const char* part, const std::string& type) { const auto& all = at (Schema::catalog(), part); return text (at (all, type.c_str()), "label", type.empty() ? "something unknown" : type); };
+  const auto look = [&] (const Chain& c) { for (const auto& e : c.effects) if (e.on && ! knowsEffect (e.type)) once (past, called ("effects", e.type) + " on " + c.name); };
+  for (const auto& c : channels) {
+    look (c);
+    if (c.kind != Channel::Kind::track) continue;
+    if (! c.notes.empty() && ! c.frozen && ! knowsSource (c.type)) {
+      const auto kind = called ("sources", c.type);
+      auto it = std::ranges::find (silent, kind, [] (const auto& x) { return x.first; });
+      if (it == silent.end()) it = silent.insert (it, { kind, {} });
+      it->second.push_back (c.name);
+    }
+    if (c.type == "drums" && ! c.frozen) for (const auto& x : at (c.source, "pads")) if (at (x, "effects").is_array() && std::ranges::any_of (at (x, "effects"), [] (const Json& e) { return e.is_object() && flag (e, "on", true); })) once (drums, text (x, "name") + " on " + c.name);
+  }
   look (master);
-  const auto list = [] (const std::set<std::string>& all) { std::string out; for (const auto& x : all) out += (out.empty() ? "" : ", ") + x; return out; };
-  std::vector<std::string> out;
-  if (! silent.empty()) out.push_back ("Silent, since this version has no such instrument: " + list (silent) + ".");
-  if (! past.empty()) out.push_back ("Not heard, since this version has no such effect: " + list (past) + ".");
+  for (const auto& c : at (json, "channels")) for (const auto& k : at (c, "clips")) if (at (k, "curve").is_array() && ! at (k, "curve").empty()) once (sloped, text (c, "name"));
+  const auto list = [] (const Names& all) { std::string out; for (size_t i = 0; i < all.size(); i++) out += (i == 0 ? "" : i + 1 < all.size() ? ", " : all.size() > 2 ? ", and " : " and ") + all[i]; return out; };
+  Names out;
+  for (const auto& [kind, names] : silent) out.push_back ((names.size() == 1 ? "Silent, since it is played by the " : "Silent, since they are played by the ") + kind + ": " + list (names) + ".");
+  if (! past.empty()) out.push_back ("Effects that are skipped: " + list (past) + ".");
+  if (! drums.empty()) out.push_back ("Single drums without their own effects: " + list (drums) + ".");
+  if (! at (at (json, "stunts"), "list").empty()) out.push_back ("The stunts are skipped.");
+  if (! sloped.empty()) out.push_back ("Blocks at one level, without their gain line, on " + list (sloped) + ".");
   return out;
 }
 

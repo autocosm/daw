@@ -121,9 +121,13 @@ struct Project {
 
   double end() const; // seconds, where the last block ends
   int find (std::string_view id) const; // the place in `channels`, or -1
-  /* What the engine leaves out for now, in words. */
+  /* What the engine leaves out for now, in sentences. */
   std::vector<std::string> missing() const;
 };
+
+/* Whether this version can play such an effect or such a sound source. */
+bool knowsEffect (std::string_view type);
+bool knowsSource (std::string_view type);
 
 /* Knob positions from 0 to 1, for the settings that lanes move. */
 struct Knob {

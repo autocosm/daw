@@ -17,6 +17,7 @@ public:
 
   std::function<void()> heard;                       // something has changed
   std::function<void (const std::string&)> say;      // a sentence about what was just done
+  std::function<void()> arrived;                     // a project that somebody opened is there, with its sounds
   std::function<void (const std::string&)> trouble;  // and one that must not be missed
 
   /* Call this many times a second. */
@@ -156,6 +157,7 @@ public:
 private:
   std::string job;
   std::string opened;              // what to say once its sounds are there
+  bool resumed = false;            // it is the one from last time
   bool fresh = true, reading = false, opening = false;
   juce::uint32 lastEdit = 0, openedAt = 0; // milliseconds
   bool kept = true;                // the rescue has everything

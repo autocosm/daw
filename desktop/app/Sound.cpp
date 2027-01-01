@@ -16,7 +16,8 @@ namespace {
   Json* one (Json& list, const std::string& id) { for (auto& x : list) if (text (x, "id") == id) return &x; return nullptr; }
   const char* aboutOf (const std::string& type) {
     for (const auto& [t, words] : { std::pair { "audio", "Blocks on the timeline play as they are. The settings below shape this file when you play it from the keys." }, { "midi", "Plays General MIDI instruments by name, up to 16 on one track." },
-                                    { "waveform", "One oscillator and a volume envelope." }, { "synth", "Bright waves, shaped by a filter that takes away from them." }, { "additive", "Up to 32 harmonics, each with a level of its own." }, { "drums", "Up to 16 drums. Click one to hear it and to set it." } }) if (type == t) return words;
+                                    { "waveform", "One oscillator and a volume envelope." }, { "synth", "Bright waves, shaped by a filter that takes away from them." }, { "additive", "Up to 32 harmonics, each with a level of its own." }, { "drums", "Up to 16 drums. Click one to hear it and to set it." },
+                                    { "strings", "Strings modeled by physics. This app can't play them yet, so the track is silent." }, { "sampler", "Recorded pianos. This app can't play them yet, so the track is silent." } }) if (type == t) return words;
     return "";
   }
 }

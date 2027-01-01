@@ -8,8 +8,8 @@ namespace ui {
 using namespace daw::edit;
 
 // ---------- the color and the controls of a strip
-Colour paperOf (const Track& t) { const auto c = t.bus ? BUS : palette (t.color); return t.isFrozen() ? Colour (222, 238, 247).interpolatedWith (c, .38f) : c; }
-void tint (juce::Component& c, const Track& t) { if (t.bus) tint (c, BUS); else tint (c, t.isFrozen() ? 0 : t.color); }
+Colour paperOf (const Track& t) { const auto c = t.color < 0 ? BUS : palette (t.color); return t.isFrozen() ? Colour (222, 238, 247).interpolatedWith (c, .38f) : c; }
+void tint (juce::Component& c, const Track& t) { if (t.color < 0) tint (c, BUS); else tint (c, t.isFrozen() ? 0 : t.color); }
 bool follows (const Track& t, const char* lane) { return t.lane (lane); }
 double heard (const Desk& d, const Track& t, const char* lane, double set) {
   if (! t.lane (lane)) return set;
@@ -159,7 +159,7 @@ void Routing::effectsBuses (juce::Component& under) {
 }
 
 // ---------- effects
-int Routing::place (const std::string& strip, const std::string& effect) const {
+int Routing::placeOf (const std::string& strip, const std::string& effect) const {
   const auto& list = chainOf (host.desk().song(), strip);
   const auto it = std::ranges::find (list, effect, &Fx::id);
   return it == list.end() ? -1 : (int) (it - list.begin());
@@ -170,7 +170,7 @@ void Routing::add (const std::string& strip, const std::string& type) {
   open (strip, id);
 }
 void Routing::remove (const std::string& strip, const std::string& effect) {
-  const int i = place (strip, effect);
+  const int i = placeOf (strip, effect);
   if (i < 0) return;
   const auto label = str (effectNames (chainOf (host.desk().song(), strip))[(size_t) i]);
   host.desk().change ([&] (Song& s) { removeEffect (s, strip, effect); });
@@ -178,32 +178,40 @@ void Routing::remove (const std::string& strip, const std::string& effect) {
 }
 void Routing::flip (const std::string& strip, const std::string& effect) { host.desk().change ([&] (Song& s) { if (auto* e = effectOf (s, strip, effect)) e->on = ! e->on; }); }
 void Routing::move (const std::string& strip, const std::string& effect, const std::string& to, int at) {
-  if (place (strip, effect) < 0 || ! host.desk().change ([&] (Song& s) { moveEffect (s, strip, effect, to, at); })) return;
+  if (placeOf (strip, effect) < 0 || ! host.desk().change ([&] (Song& s) { moveEffect (s, strip, effect, to, at); })) return;
   const auto& list = chainOf (host.desk().song(), to);
-  const int i = place (to, effect);
+  const int i = placeOf (to, effect);
   if (i < 0) return;
   host.say (str (effectName (list[(size_t) i].type)) + " is now " + (i == 0 ? list.size() > 1 ? juce::String ("first") : juce::String() : i + 1 == (int) list.size() ? juce::String ("last") : "after " + str (effectName (list[(size_t) i - 1].type))) + (list.size() > 1 ? " on " : "on ") + name (to) + ".");
 }
 void Routing::shift (const std::string& strip, const std::string& effect, int by) {
-  const int to = place (strip, effect) + by;
+  const int to = placeOf (strip, effect) + by;
   if (to >= 0 && to < (int) chainOf (host.desk().song(), strip).size()) move (strip, effect, strip, to);
+}
+void Routing::place (const std::string& strip, int to) {
+  if (host.desk().change ([&] (Song& s) { placeStrip (s, strip, to); })) host.say ("Moved " + name (strip) + ". Undo puts it back.");
+}
+void Routing::shift (const std::string& strip, int by) {
+  const auto all = peersOf (host.desk().song(), strip);
+  const int to = (int) (std::ranges::find (all, strip) - all.begin()) + by;
+  if (to >= 0 && to < (int) all.size()) place (strip, to);
 }
 void Routing::effects (const std::string& strip, juce::Component& under) {
   juce::PopupMenu m;
   for (const auto& [type, label] : effectKinds()) item (m, str (label), {}, true, [this, strip, type_ = type] { add (strip, type_); });
   host.open (m, 170, &under);
 }
-void Routing::effectMenu (const std::string& strip, const std::string& effect) {
+void Routing::effectMenu (const std::string& strip, const std::string& effect, bool across) {
   const auto& list = chainOf (host.desk().song(), strip);
-  const int i = place (strip, effect);
+  const int i = placeOf (strip, effect);
   if (i < 0) return;
   const auto label = str (effectNames (list)[(size_t) i]);
   juce::PopupMenu m;
   m.addSectionHeader (label);
   item (m, "On", {}, true, [this, strip, effect] { flip (strip, effect); }, list[(size_t) i].on);
   m.addSeparator();
-  item (m, "Move up", {}, i > 0, [this, strip, effect] { shift (strip, effect, -1); });
-  item (m, "Move down", {}, i + 1 < (int) list.size(), [this, strip, effect] { shift (strip, effect, 1); });
+  item (m, across ? "Move left" : "Move up", {}, i > 0, [this, strip, effect] { shift (strip, effect, -1); });
+  item (m, across ? "Move right" : "Move down", {}, i + 1 < (int) list.size(), [this, strip, effect] { shift (strip, effect, 1); });
   m.addSeparator();
   item (m, "Delete " + label, {}, true, [this, strip, effect] { remove (strip, effect); });
   host.open (m, 170);

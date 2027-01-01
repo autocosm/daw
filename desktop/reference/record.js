@@ -3,7 +3,7 @@
 /* Renders the references that the desktop version is measured against, in the Chrome version:
 
      node desktop/reference/record.js                 all of it
-     node desktop/reference/record.js engine songs    only some of: engine, effects, instruments, songs, catalog
+     node desktop/reference/record.js engine songs    only some of: engine, effects, instruments, songs, catalog, demos
      --only=pan      only what has this in its name
      --out=folder    where to, instead of desktop/reference/out
      --jobs=4        how many windows work at the same time
@@ -14,7 +14,8 @@
    out/instruments/<type>/    every preset of every sound source, playing the same notes
    out/songs/<name>/          made-up songs, as a project and as a mix
    out/levels.json            how long and how loud each of them is
-   shared/catalog.json        all settings and presets. This one belongs into the repository
+   shared/catalog.json        all settings and presets. This one belongs into the repository,
+   shared/demos/              and so do the demo songs as finished projects, for the desktop app, and their list
 
    Random numbers are the same every time, so the same browser on the same computer gives the same files. */
 const fs = require('fs'), path = require('path'), http = require('http'), os = require('os'), zlib = require('zlib');
@@ -23,7 +24,8 @@ const {tests, chord, noise, after, wav} = require('../../shared/test-projects.js
 
 const ROOT = path.resolve(__dirname, '../..'), args = process.argv.slice(2), option = (name, other) => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? other;
 const OUT = path.resolve(option('out', path.join(__dirname, 'out'))), ONLY = option('only', ''), JOBS = +option('jobs', Math.max(1, Math.min(4, os.cpus().length)));
-const PARTS = ['engine', 'effects', 'instruments', 'songs', 'catalog'], asked = args.filter(a => !a.startsWith('--')), parts = asked.length ? asked : PARTS;
+const PARTS = ['engine', 'effects', 'instruments', 'songs', 'catalog', 'demos'], asked = args.filter(a => !a.startsWith('--')), parts = asked.length ? asked : PARTS;
+for (const a of args) if (a.startsWith('--') && !/^--(only|out|jobs)=/.test(a)) { console.error(`There is no option ${a}. See the top of this file.`); process.exit(2); }
 for (const a of parts) if (!PARTS.includes(a)) { console.error(`There is no part "${a}". Choose from ${PARTS.join(', ')}.`); process.exit(2); }
 
 const write = (file, bytes) => { const to = path.resolve(OUT, file); if (!to.startsWith(OUT + path.sep)) throw new Error('Outside of the folder: ' + file); fs.mkdirSync(path.dirname(to), {recursive: true}); fs.writeFileSync(to, bytes); };
@@ -43,6 +45,18 @@ const zip = files => {
   const size = index.reduce((n, b) => n + b.length, 0), end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(size, 12); end.writeUInt32LE(at, 16);
   return Buffer.concat([...body, ...index, end]);
+};
+
+/* The files of a zip whose entries are not packed, as the DAW writes them. */
+const unzip = bytes => {
+  const out = [];
+  for (let at = bytes.readUInt32LE(bytes.length - 6), n = bytes.readUInt16LE(bytes.length - 12); n--; ) {
+    const size = bytes.readUInt32LE(at + 24), name = bytes.readUInt16LE(at + 28), from = bytes.readUInt32LE(at + 42), data = from + 30 + bytes.readUInt16LE(from + 26) + bytes.readUInt16LE(from + 28);
+    if (bytes.readUInt16LE(at + 10)) throw new Error('This zip is packed');
+    out.push({name: bytes.toString('utf8', at + 46, at + 46 + name), data: bytes.subarray(data, data + size)});
+    at += 46 + name + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
+  }
+  return out;
 };
 
 /* Writes a test project as a folder, and gives its zip. */
@@ -102,6 +116,17 @@ const server = http.createServer((q, r) => {
   const first = await window(), list = await first.evaluate(() => Reference.list()), wanted = name => name.toLowerCase().includes(ONLY.toLowerCase()), work = [], levels = {}, all = tests();
   const plan = (name, run, more) => { if (wanted(name)) work.push({name, run, ...more}); };
   if (parts.includes('catalog')) fs.writeFileSync(path.join(ROOT, 'shared/catalog.json'), JSON.stringify(await first.evaluate(() => Reference.catalog()), null, 1) + '\n');
+  if (parts.includes('demos')) {
+    const to = path.join(ROOT, 'shared/demos'), list = [];
+    fs.mkdirSync(to, {recursive: true});
+    for (const id of await first.evaluate(() => DAW.demos.map(d => d.id))) {
+      const page = await window(), {zip: packed, ...about} = await page.evaluate(id => Reference.demo(id), id);
+      fs.writeFileSync(path.join(to, id + '.zip'), zip(unzip(Buffer.from(packed, 'base64')).map(({name, data}) => ({name, data: name.endsWith('.json') ? Buffer.from(data.toString().replace(/"saved": ?"[^"]*"/, '"saved":"2027-01-01T00:00:00.000Z"')) : data}))));
+      list.push(about);
+      await page.context().close();
+    }
+    fs.writeFileSync(path.join(to, 'demos.json'), JSON.stringify(list, null, 1) + '\n');
+  }
   if (parts.includes('engine')) for (const test of all) plan('engine/' + test.name, async page => {
     make(test);
     if (test.bank) { write(`engine/${test.name}/bank.dls`, test.bank); await page.evaluate(p => Reference.bank(p), `/made/engine/${test.name}/bank.dls`); }

@@ -183,7 +183,18 @@ namespace {
       shell.options(); picture ("7 Options");
       shell.soundCard(); picture ("8 Sound card");
       shell.removeTracks ({ shell.desk().song().tracks[0]->id }); picture ("9 Delete");
-      finish ({});
+      shell.asked()->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+      shell.openDemo ("snap");
+      until ("The demo song was not opened.", 60, [this] { return dynamic_cast<ui::MissingSheet*> (shell.asked()) != nullptr; }, [this] { picture ("10 What is missing"); shell.asked()->dismiss(); demo(); });
+    }
+    void demo() {
+      auto& d = shell.desk();
+      shell.tracks()->fitAll(); shell.details()->showMixer (true); d.tick(); picture ("11 A demo song");
+      if (d.changed() || d.folder() != juce::File() || d.song().name != "Snap Judgment") { finish ("The demo song is not as it should be."); return; }
+      if (! card) { finish ({}); return; }
+      loudest = 0; began = juce::Time::getMillisecondCounter();
+      d.seek (8); d.playPause();
+      until ("The demo song was not played.", 45, [this, &d] { loudest = std::max (loudest, shell.audio.outputPeak (0)); return d.player.position() > 11 && loudest > .01f; }, [this, &d] { told.add ("A demo song: " + progress()); d.stop(); finish ({}); });
     }
 
     /* Waits for something, and gives up after a while. */
@@ -198,7 +209,7 @@ namespace {
     }
     void picture (const String& name) {
       shell.desk().tick(); shell.follow();
-      const auto image = shell.createComponentSnapshot (shell.getLocalBounds(), true, 2);
+      const auto image = shell.createComponentSnapshot (shell.getLocalBounds(), true, 2 * shell.scale());
       const auto f = folder.getChildFile (name + ".png");
       f.deleteFile();
       if (auto out = f.createOutputStream()) juce::PNGImageFormat().writeImageToStream (image, *out);
@@ -263,9 +274,18 @@ namespace {
     void systemRequestedQuit() override { if (shell && ! check) shell->leave ([] { quit(); }); else quit(); }
 
   private:
+    /* Holds all of it at the size that somebody has chosen. */
+    struct Frame : juce::Component {
+      explicit Frame (std::unique_ptr<ui::Shell> s) : shell (std::move (s)) {
+        addAndMakeVisible (*shell); shell->sized = [this] { resized(); if (auto* w = findParentComponentOfClass<Window>()) w->limit(); };
+        setSize (juce::roundToInt ((float) shell->getWidth() * shell->scale()), juce::roundToInt ((float) shell->getHeight() * shell->scale()));
+      }
+      void resized() override { const auto z = shell->scale(); shell->setTransform (juce::AffineTransform::scale (z)); shell->setBounds (0, 0, (int) std::ceil ((float) getWidth() / z), (int) std::ceil ((float) getHeight() / z)); }
+      std::unique_ptr<ui::Shell> shell;
+    };
     struct Window : juce::DocumentWindow {
       Window (std::unique_ptr<ui::Shell> s, juce::PropertiesFile& p, bool remember) : juce::DocumentWindow (JUCE_APPLICATION_NAME_STRING, ui::theme().ground, allButtons) {
-        setUsingNativeTitleBar (true); setContentOwned (s.release(), true); setResizable (true, false); setResizeLimits (900, 420, 10000, 8000);
+        setUsingNativeTitleBar (true); auto* all = s.get(); setContentOwned (new Frame (std::move (s)), true); setResizable (true, false); shell_ = all; limit();
         const auto place = p.getValue ("window");
         if (! remember) centreWithSize (getWidth(), getHeight());
         else if (place.isEmpty() || ! restoreWindowStateFromString (place)) {
@@ -274,9 +294,18 @@ namespace {
           centreWithSize (std::min (1440, r.getWidth()), std::min (900, r.getHeight()));
         }
         setVisible (true);
-        getContentComponent()->grabKeyboardFocus();
+        shell_->grabKeyboardFocus();
+      }
+      /* Everything has to fit in, unless the screen is smaller than that. */
+      void limit() {
+        const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+        const auto room = d ? d->userBounds.toNearestInt() : juce::Rectangle<int> (1440, 860);
+        const auto z = shell_->scale();
+        setResizeLimits (std::min (juce::roundToInt (975 * z), room.getWidth()), std::min (juce::roundToInt (455 * z), room.getHeight()), 10000, 8000);
+        if (getWidth() < juce::roundToInt (975 * z) && ! isFullScreen()) setSize (std::min (juce::roundToInt (975 * z), room.getWidth()), getHeight());
       }
       void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
+      ui::Shell* shell_ = nullptr;
     };
     ui::Look look;
     std::unique_ptr<juce::PropertiesFile> settings;

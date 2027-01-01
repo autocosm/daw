@@ -57,18 +57,19 @@ bool canSend (const Song& s, std::string_view strip, std::string_view bus) {
 void playInto (Song& s, const std::vector<std::string>& strips, const std::string& bus) { for (const auto& id : strips) if (canSend (s, id, bus)) if (auto* t = s.edit (id)) t->to = bus; }
 
 namespace {
-  Track& newBus (Song& s, const std::string& name) {
+  /* The newest is the leftmost of its kind, and effects buses come after the others, so that they are beside the master. */
+  Track& newBus (Song& s, const std::string& name, bool fx) {
     Track b;
-    b.id = newId(); b.name = name; b.bus = true;
-    s.buses.insert (s.buses.begin(), Shared<Track> (std::move (b))); // the newest is the leftmost
-    return s.buses.front().edit();
+    b.id = newId(); b.name = name; b.bus = true; b.fx = fx; b.color = fx ? -1 : busColor (s.dyedBuses++);
+    const auto at = fx ? std::ranges::count_if (s.buses, [] (const auto& x) { return ! x->fx; }) : 0;
+    return s.buses.insert (s.buses.begin() + at, Shared<Track> (std::move (b)))->edit();
   }
   bool called (const Song& s, const std::string& name) { return std::ranges::any_of (s.buses, [&] (const auto& b) { return b->name == name; }); }
 }
 std::string addBus (Song& s, const std::vector<std::string>& strips, const std::string& wanted) {
   auto name = wanted;
   for (int n = 1; name.empty(); n++) if (const auto free = "Bus " + std::to_string (n); ! called (s, free)) name = free;
-  auto& b = newBus (s, name);
+  auto& b = newBus (s, name, false);
   b.effects.push_back (freshEffect ("eq"));
   const auto id = b.id;
   const auto* first = strips.empty() ? nullptr : s.strip (strips[0]);
@@ -80,8 +81,7 @@ std::string addEffectsBus (Song& s, const std::string& type, const std::vector<s
   const auto label = effectName (type);
   auto name = label;
   for (int n = 2; called (s, name); n++) name = label + " " + std::to_string (n);
-  auto& b = newBus (s, name);
-  b.fx = true;
+  auto& b = newBus (s, name, true);
   const auto id = b.id;
   addEffect (s, id, type);
   for (const auto& x : strips) addSend (s, x, id);
@@ -106,6 +106,26 @@ void removeBus (Song& s, const std::string& id) {
   std::erase_if (s.buses, [&] (const auto& b) { return b->id == id; });
 }
 
+
+std::vector<std::string> peersOf (const Song& s, std::string_view strip) {
+  std::vector<std::string> out;
+  const auto* t = s.strip (strip);
+  if (t) for (const auto& x : t->bus ? s.buses : s.tracks) if (x->fx == t->fx) out.push_back (x->id);
+  return out;
+}
+void placeStrip (Song& s, const std::string& strip, int to) {
+  const auto* t = s.strip (strip);
+  if (! t) return;
+  auto& list = t->bus ? s.buses : s.tracks;
+  const bool fx = t->fx;
+  const auto it = std::ranges::find (list, strip, [] (const auto& x) { return x->id; });
+  const auto mine = *it;
+  list.erase (it);
+  const int first = t->bus && fx ? (int) std::ranges::count_if (list, [] (const auto& x) { return ! x->fx; }) : 0;
+  const int many = (int) std::ranges::count_if (list, [&] (const auto& x) { return x->fx == fx; });
+  list.insert (list.begin() + first + std::clamp (to, 0, many), mine);
+}
+
 const Send* sendOf (const Track& t, std::string_view bus) { for (const auto& x : t.sends) if (x.to == bus) return &x; return nullptr; }
 void addSend (Song& s, const std::string& strip, const std::string& bus) {
   const auto* t = s.strip (strip);
@@ -126,13 +146,14 @@ const Fx* effectOf (const Song& s, std::string_view strip, std::string_view id) 
 Fx* effectOf (Song& s, std::string_view strip, std::string_view id) { if (auto* list = chain (s, strip)) for (auto& e : *list) if (e.id == id) return &e; return nullptr; }
 
 const std::vector<std::pair<std::string, std::string>>& effectKinds() {
-  static const auto all = [] { std::vector<std::pair<std::string, std::string>> out; for (const auto& [type, x] : Schema::catalog().at ("effects").items()) out.emplace_back (type, x.at ("label").get<std::string>()); return out; }();
+  static const auto all = [] { std::vector<std::pair<std::string, std::string>> out; for (const auto& [type, x] : Schema::catalog().at ("effects").items()) if (knowsEffect (type)) out.emplace_back (type, x.at ("label").get<std::string>()); return out; }();
   return all;
 }
 std::string effectName (std::string_view type, bool brief) {
-  if (brief) for (const auto& [t, name] : { std::pair { "compressor", "Comp" }, { "distortion", "Dist" }, { "gain", "Gain" }, { "graphic", "Graphic" }, { "phase", "Phase Ctrl" }, { "ring", "Ring Mod" }, { "saturation", "Satur" }, { "space", "Adv. Reverb" } }) if (type == t) return name;
-  for (const auto& [t, name] : effectKinds()) if (t == type) return name;
-  return "Unknown effect";
+  if (brief) for (const auto& [t, name] : { std::pair { "compressor", "Comp" }, { "distortion", "Dist" }, { "envelope", "Env Filter" }, { "gate", "Gate" }, { "gain", "Gain" }, { "graphic", "Graphic" }, { "phase", "Phase Ctrl" }, { "ring", "Ring Mod" }, { "saturation", "Satur" }, { "space", "Adv. Reverb" } }) if (type == t) return name;
+  const auto& all = Schema::catalog().at ("effects");
+  const auto it = all.find (std::string (type));
+  return it == all.end() ? "Unknown effect" : it->at ("label").get<std::string>();
 }
 std::vector<std::string> effectNames (const std::vector<Fx>& list) {
   std::vector<std::string> out;
