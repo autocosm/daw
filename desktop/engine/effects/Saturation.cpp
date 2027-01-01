@@ -1,4 +1,5 @@
 /* Saturation: bends the wave, from a little warmth to fuzz: src/saturation.js. */
+#include "Curves.h"
 #include "Kinds.h"
 
 #include <array>
@@ -115,5 +116,10 @@ private:
 };
 
 } // namespace
+Curve saturated (const Settings& p) {
+  const auto kind = p.is ("kind", "kernel") ? std::string ("tape") : p.text ("kind"); // whose filters take away most of what its curve adds
+  const double d = driven (kind, p["drive"]), k = balance (p.text ("kind"), p["drive"]), mix = p["mix"];
+  return [=] (double x) { return shape (kind, d * x) * k * mix + x * (1 - mix); };
+}
 std::unique_ptr<Effect> makeSaturation (Hand& h, const daw::Effect& e) { return std::make_unique<Saturation> (h, e); }
 } // namespace daw::fx

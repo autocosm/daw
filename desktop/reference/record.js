@@ -144,7 +144,7 @@ const server = http.createServer((q, r) => {
     for (const [type, names] of Object.entries(list.instruments)) names.forEach((n, i) => plan(`instruments/${type}/${n}`, page => page.evaluate(([t, i]) => Reference.instrument(t, i), [type, i])));
     list.kits.forEach((n, i) => plan(`instruments/drums/${n}`, page => page.evaluate(i => Reference.kit(i), i)));
   }
-  if (parts.includes('songs')) for (const n of ['example', 'band', 'machine']) plan('songs/' + n, page => page.evaluate(n => Reference.song(n), n));
+  if (parts.includes('songs')) for (const n of ['example', 'band', 'machine', 'sloped']) plan('songs/' + n, page => page.evaluate(n => Reference.song(n), n));
 
   const {length} = work;
   let done = 0;

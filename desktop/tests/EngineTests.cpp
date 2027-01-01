@@ -73,7 +73,7 @@ namespace {
       const auto only = juce::SystemStats::getEnvironmentVariable ("DAW_ONLY", {});
       const auto run = [&] (const char* which, void (EngineTests::*test)()) { if (only.isEmpty() || only == which) (this->*test)(); };
 #define RUN(x) run (#x, &EngineTests::x)
-      RUN (cores); RUN (live); RUN (instruments); RUN (loops); RUN (moves); RUN (steering); RUN (goesOn); RUN (byHand); RUN (metronome); RUN (disk); RUN (rates); RUN (packed); RUN (writing); RUN (saving); RUN (older); RUN (broken);
+      RUN (cores); RUN (live); RUN (instruments); RUN (loops); RUN (moves); RUN (steering); RUN (looking); RUN (goesOn); RUN (byHand); RUN (metronome); RUN (disk); RUN (rates); RUN (packed); RUN (writing); RUN (saving); RUN (older); RUN (broken);
 #undef RUN
     }
 
@@ -328,6 +328,61 @@ namespace {
     }
 
     /* Notes that are played while the song stands still, and while it plays. */
+    /* What pictures show, and what somebody hears who listens to one part of an effect. */
+    void looking() {
+      const auto level = [] (const std::vector<float>& x, double hz, size_t from, size_t n) { double a = 0, b = 0; for (size_t i = from; i < from + n; i++) { const double w = 2 * std::numbers::pi * hz * (double) i / RATE; a += x[i] * std::cos (w); b += x[i] * std::sin (w); } return 2 * std::hypot (a, b) / (double) n; };
+      const auto made = [] (const std::string& type, Json params, Json more = Json::object()) { Json e { { "id", "fx1" }, { "type", type }, { "on", true }, { "params", std::move (params) } }; e.update (more); return e; };
+      const auto of = [] (const Json& e) { return std::make_shared<const Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 30) }), { { "effects", Json::array ({ e }) } }), track ("b", Json::array ({ block ("y", 0, 30) })) }))); };
+      const SoundMap s { { "x", sound (30, [low = sine (100, .25f), high = sine (5000, .25f)] (int c, int64_t i) { return low (c, i) + high (c, i); }) }, { "y", sound (30, sine (700, .01f)) } };
+      struct Try { const char* what; Json effect; std::string listen; double low, high; }; // how loud each tone is then
+      Json bands = Json::array(); for (int i = 0; i < 12; i++) bands.push_back (Json::object());
+      bands[5] = { { "freq", 5000 }, { "gain", 6 }, { "q", 8 } };
+      const Json multi { { "on1", "on" }, { "low1", 1000 }, { "high1", 20000 }, { "threshold1", -40 }, { "range1", -12 }, { "ratio1", 20 }, { "on2", "none" }, { "on3", "none" }, { "on4", "none" }, { "on5", "none" }, { "on6", "none" } };
+      const Json gate { { "threshold", -6 }, { "close", 0 }, { "range", 20 }, { "low", 1000 } };
+      for (const auto& t : std::vector<Try> { { "a band of the EQ", made ("eq", Json::object(), { { "bands", bands }, { "gain", 0 } }), "5", 0, .25 }, { "a band of the EQ that is off", made ("eq", Json::object(), { { "bands", bands }, { "on", false } }), "5", 0, .25 },
+                                              { "a band of the Multiband", made ("multiband", multi), "1", 0, .0625 }, { "what a band reacts to", made ("multiband", multi), "1 key", 0, .25 },
+                                              { "what a gate reacts to", made ("gate", gate), "key", 0, .25 }, { "what a gate takes away", made ("gate", gate), "taken", .225, .225 },
+                                              { "the same loudness of a Maximizer", made ("maximizer", { { "gain", 12 }, { "ceiling", 0 } }), "same", .25 * .5, .25 * .5 } }) {
+        beginTest (juce::String ("Listens to ") + t.what);
+        const auto p = of (t.effect);
+        const auto with = [&] (const std::string& listen) { auto x = p->channels[0].effects[0]; x.data["listen"] = listen; return std::vector<Turned> { { "a", x } }; };
+        Player player; player.prepare (RATE, 256); player.open (p, s); player.play();
+        player.glass.look ("fx1", "b");
+        Card card (player); card.begin(); card.run (1.2);
+        const size_t n = (size_t) (RATE / 5);
+        const auto tones = [&] { const auto to = card.heard.l.size(); return std::pair (level (card.heard.l, 100, to - n, n), level (card.heard.l, 5000, to - n, n)); };
+        const auto [low, high] = tones();
+        const auto seen = player.glass.count();
+        expectGreaterThan ((double) seen, RATE, "nothing was seen");
+        float in = 0, beside = 0; for (int64_t i = seen - 2000; i < seen; i++) { in = std::max (in, player.glass.at (Glass::inL, i)); beside = std::max (beside, player.glass.at (Glass::otherR, player.glass.others() - 2000 + i - seen + 1999)); }
+        expectWithinAbsoluteError (in, .5f, .02f, "what comes in"); expectWithinAbsoluteError (beside, .01f, .001f, "the track beside it");
+        player.tweak (with (t.listen), [p, e = with (t.listen)[0].effect] { auto x = std::make_shared<Project> (*p); x->channels[0].effects[0] = e; return x; });
+        const auto at = card.heard.l.size();
+        for (int i = 0; i < 60; i++) { card.run (.3); if (tones().first < t.low + .03 && i > 3) break; juce::Thread::sleep (10); } // one that did nothing takes another show, which is soon there
+        const auto [a, b] = tones();
+        if (t.listen == "same") { expect (b < high * .4 && a < low * .4, "it is not turned down: " + juce::String (a) + ", " + juce::String (b)); }
+        else { expectWithinAbsoluteError (a, t.low, .03, "the low tone"); expectWithinAbsoluteError (b, t.high, t.high * .3 + .003, "the high tone"); }
+        player.tweak (with (""), [p] { return p; });
+        card.run (1.4);
+        const auto [c, d] = tones();
+        expectWithinAbsoluteError (c, low, .002, "the low tone afterwards"); expectWithinAbsoluteError (d, high, .002, "the high tone afterwards");
+        expectLessThan (step (card.heard.l, at), 1.2f, "clicks");
+      }
+      beginTest ("Shows how far an effect turns down");
+      struct Down { Json effect; int value; double scale; };
+      for (const auto& t : std::vector<Down> { { made ("compressor", { { "threshold", -30 }, { "ratio", 4 }, { "knee", 0 }, { "makeup", 0 }, { "lowCut", 20 } }), 0, 1 }, { made ("compressor", { { "flavor", "opto" }, { "threshold", -30 }, { "ratio", 4 }, { "knee", 0 }, { "makeup", 0 }, { "color", 0 } }), 0, 1 },
+                                               { made ("gate", { { "threshold", 0 }, { "range", 20 } }), 0, 1 }, { made ("multiband", multi), 0, 1 } }) {
+        Player player; player.prepare (RATE, 256); player.open (of (t.effect), s); player.play();
+        player.glass.look ("fx1");
+        Card card (player); card.begin(); card.run (1.5);
+        const auto n = player.glass.count(), many = (int64_t) (RATE / 5);
+        std::vector<float> in, out; for (auto i = n - many; i < n; i++) { in.push_back (player.glass.at (Glass::inL, i)); out.push_back (player.glass.at (Glass::outL, i)); }
+        const double down = 20 * std::log10 (level (out, 5000, 0, in.size()) / level (in, 5000, 0, in.size()));
+        expectWithinAbsoluteError ((double) player.glass.value (t.value, n - 1), down, 1.2, juce::String (t.effect["type"].get<std::string>()));
+        expectLessThan (down, -6.);
+      }
+    }
+
     void byHand() {
       Json tone = preset ("waveform", 0);
       tone["params"].update (Json { { "shape", "sine" }, { "attack", .002 }, { "sustain", 1 }, { "decay", .01 }, { "release", .02 }, { "level", 1 }, { "octave", 0 }, { "semi", 0 }, { "fine", 0 } });

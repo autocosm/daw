@@ -6,6 +6,7 @@ namespace daw::fx {
 /* One for each type of effect, in the file with its name. */
 std::unique_ptr<Effect> makeEq (Hand&, const daw::Effect&);
 std::unique_ptr<Effect> makeCompressor (Hand&, const daw::Effect&);
+std::unique_ptr<Effect> makeGate (Hand&, const daw::Effect&);
 std::unique_ptr<Effect> makeGain (Hand&, const daw::Effect&);
 std::unique_ptr<Effect> makeGraphic (Hand&, const daw::Effect&);
 std::unique_ptr<Effect> makeReverb (Hand&, const daw::Effect&);

@@ -43,7 +43,7 @@ namespace {
     }
     void runTest() override {
       const auto home = juce::File (DAW_TESTS).getSiblingFile ("reference/out/songs");
-      for (const auto* song : { "example", "band", "machine" }) try {
+      for (const auto* song : { "example", "band", "machine", "sloped" }) try {
         beginTest (juce::String ("The song \"") + song + "\"");
         const auto from = home.getChildFile (song);
         const Room room;

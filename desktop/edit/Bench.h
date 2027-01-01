@@ -57,6 +57,10 @@ public:
   void cross();
   void unfade();
   void normalize();
+  /* Changes the gain of the chosen blocks by some decibels, or puts it back to 0 and makes its line flat. */
+  void louder (std::optional<double> by);
+  /* Says what gain a block has now that it was changed, with as many as there are in all. */
+  void tellGain (const std::string& id, size_t all) const;
   void reverse();
   void selectAll();
   void selectAfter (const std::string& id);

@@ -8,6 +8,7 @@
      time, and at rest it changes nothing at all. The filters stand still, and only how much of each is added moves, since a filter that is
      turned fast thumps.
    - linear: a filter with linear phase takes the band out, and its louder or softer copy makes up the difference. */
+#include "Curves.h"
 #include "Kinds.h"
 
 #include <array>
@@ -86,15 +87,17 @@ double partOf (const Ends& e, double steep, double f) {
   return up * down;
 }
 
-/* What a band does to a level, in decibels. Between `lo` and `hi` its gain changes. */
-struct Law {
-  double way, slope, lo, hi, threshold, knee, size, sign; // `way`: 1 if it works above the threshold, -1 below it
-  double out (double level) const { return sign * most (slope * soft (way * (level - threshold), knee), size); }
-};
+std::string named (const char* k, int n) { return k + std::to_string (n); }
+Ends endsOf (const Settings& p, int n) { const double x = p[named ("low", n)], y = p[named ("high", n)]; return { std::min (x, y), std::max (x, y) }; }
+/* Laid out for a gain a little past the middle of what the band may do. */
+std::vector<Stages> stages (const Settings& p, int n, double rate) {
+  return layOut (endsOf (p, n), std::clamp (p[named ("gain", n)] + (bandLaw (p, n) ? .6 * p[named ("range", n)] * p["amount"] : 0), -36., 36.), rate);
+}
 
 class Multiband final : public ParamEffect {
 public:
   Multiband (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved), past (ctx, dry), trim (gain()) {
+    for (int n = 0; n < COUNT; n++) { auto& s = seen[(size_t) n]; s.level = &gain(); s.turned = &gain(); s.sense = &both(); }
     body.sides (2);
     input.disconnect (dry); past.set (&input, held); // what goes past it has to come as late
     trim.connect (wet);
@@ -105,6 +108,31 @@ public:
     if (std::abs (p["output"]) > .01) return true;
     for (int n = 1; n <= COUNT; n++) if (works (n)) return true;
     return false;
+  }
+  void show (Glass::Now& to) noexcept override {
+    for (size_t n = 0; n < COUNT; n++) {
+      to.values[2 * n] = (float) (last (*seen[n].turned) * SPAN);
+      const auto& b = seen[n].level->pull();
+      to.values[2 * n + 1] = b.silent ? 0 : *std::max_element (b.side (0), b.side (0) + QUANTUM);
+    }
+  }
+  /* One band of what comes out, or with "3 key" what the third one reacts to. */
+  Node* solo() override {
+    const int n = heardBand();
+    if (n < 1) return nullptr;
+    if (listening.ends_with ("key")) return seen[(size_t) n - 1].sense;
+    if (! alone.out) {
+      Node* last = &trim;
+      for (size_t i = 0; i < 4; i++) { auto& f = filter (i < 2 ? T::highpass : T::lowpass, 350, decibels (i % 2 == 0 ? .5412 : 1.3066)); if (! i) f.sides (2); last = &last->connect (f); alone.cuts[i] = &f; }
+      auto& from = split (*last);
+      alone.out = &ctx.make<Merger>();
+      for (int i = 0; i < 4; i++) { auto& g = gain (i == 0 || i == 3); from.connect (g, i >> 1); g.connect (*alone.out, 0, i & 1); alone.cells[(size_t) i] = &g; }
+    }
+    const auto [low, high] = ends (n);
+    for (size_t i = 0; i < 4; i++) aim (alone.cuts[i]->frequency, i < 2 ? low <= LOW ? 0 : low : high >= HIGH ? ctx.rate / 2 : std::min (high, ctx.rate * .49), .01);
+    const Four cells = is ("place", n, "mid") ? Four { .5, .5, .5, .5 } : is ("place", n, "side") ? Four { .5, -.5, -.5, .5 } : Four { 1, 0, 0, 1 };
+    for (size_t i = 0; i < 4; i++) aim (alone.cells[i]->gain, cells[i], .01);
+    return alone.out;
   }
   double tail() const override {
     double most = 0;
@@ -125,7 +153,7 @@ public:
   }
 
 private:
-  static std::string named (const char* k, int n) { return k + std::to_string (n); }
+  int heardBand() const { return listening.empty() || listening[0] < '1' || listening[0] > '0' + COUNT ? 0 : listening[0] - '0'; }
   double of (const char* k, int n) const { return p[named (k, n)]; }
   bool is (const char* k, int n, const char* choice) const { return p.is (named (k, n), choice); }
   bool there (int n) const { return ! is ("on", n, "none"); }
@@ -137,21 +165,10 @@ private:
   bool other (int n) const { return is ("hears", n, "track") && keyNode; } // whether it reacts to another track
   bool linear() const { return ! p.is ("phase", "natural"); }
 
-  /* Nothing if the band never does anything. */
-  std::optional<Law> law (int n) const {
-    const double R = of ("range", n), t = of ("threshold", n), k = of ("knee", n), r = of ("ratio", n), size = std::abs (R);
-    const bool compress = is ("mode", n, "compress");
-    const double s = compress ? 1 - 1 / r : r - 1;
-    if (size < .05 || s < .002 || p["amount"] == 0) return {};
-    const double way = compress == (R < 0) ? 1 : -1, far = std::max (k / 2, 1.25 * size / s);
-    return Law { way, s, std::max (FLOOR, std::min (0., way > 0 ? t - k / 2 : t - far)), std::min (20., way > 0 ? t + far : t + k / 2), t, k, size, (R > 0 ? 1 : -1) * p["amount"] };
-  }
-  /* Laid out for a gain a little past the middle of what the band may do. */
-  std::vector<Stages> stagesOf (int n) const {
-    return layOut (ends (n), std::clamp (of ("gain", n) + (law (n) ? .6 * of ("range", n) * p["amount"] : 0), -36., 36.), ctx.rate);
-  }
+  std::optional<Law> law (int n) const { return bandLaw (p, n); }
+  std::vector<Stages> stagesOf (int n) const { return stages (p, n, ctx.rate); }
   /* Whether a band has to be there: it does something, or automation may make it. */
-  bool runs (int n) const { return there (n) && (works (n) || moves ({ named ("on", n), named ("range", n), named ("ratio", n), named ("gain", n), "amount" })); }
+  bool runs (int n) const { return there (n) && (works (n) || heardBand() == n || moves ({ named ("on", n), named ("range", n), named ("ratio", n), named ("gain", n), "amount" })); }
   /* What the blocks depend on. */
   using Shape = std::vector<std::array<int, 6>>;
   Shape shape() const {
@@ -172,6 +189,7 @@ private:
     std::vector<Fixed> filters;
     std::vector<std::pair<Biquad*, size_t>> cuts; // with the end of the range that each stands at
     std::unique_ptr<LongFilter> fir;
+    Gain* sense;
     Constant* base;                               // the band's own gain
     std::optional<Law> law;
     std::vector<int64_t> rule;
@@ -234,6 +252,7 @@ private:
     core = std::make_shared<Core>();
     auto& now = *core;
     now.shape = shape(); now.made = now.at = t;
+    if (old) look (*old, false);
     Group blocks;
     {
       const Gather gather (ctx, blocks);
@@ -259,6 +278,7 @@ private:
         }
         auto& sense = both();
         hear->connect (sense);
+        b.sense = &sense;
         b.base = &ctx.make<Constant> (0); b.base->offset.aimed = 0; b.base->start (t);
         auto* ears = apart ? &split (sense) : nullptr;
         for (int i = 0; i < (apart ? 2 : 1); i++) {
@@ -300,6 +320,7 @@ private:
       turn (true);
       body.connect (*now.start);
     }
+    look (now, true);
     now.blocks = std::move (blocks);
     if (! old) return;
     const bool early = old->before && t < old->at;
@@ -323,6 +344,16 @@ private:
     now.later = hand.after (at - t + .08, [this, sounding, here = std::weak_ptr (core)] { drop (sounding); if (const auto c = here.lock()) c->before = nullptr; });
   }
 
+  /* Joins the blocks that `show` and `solo` ask to what there is now, or parts them. */
+  void look (Core& c, bool joined) {
+    for (auto& b : c.bands) {
+      const auto& s = seen[(size_t) b.n - 1];
+      const auto to = [&] (Node& from, Node& there) { if (joined) from.connect (there); else from.disconnect (there); };
+      to (*b.sense, *s.sense);
+      for (const auto& l : b.lanes) { to (*l.much, *s.turned); to (l.follower->level, *s.level); }
+      if (joined) s.turned->gain.set (b.lanes.size() > 1 ? .5 : 1);
+    }
+  }
   /* Hands the settings to the bands there are. */
   void turn (bool first = false) {
     const double rate = ctx.rate, top = rate * .49, ahead = std::min (p["ahead"], held);
@@ -388,9 +419,46 @@ private:
 
   Wire past;
   Gain& trim;
+  struct Seen { Gain *level, *turned, *sense; };
+  std::array<Seen, COUNT> seen {};  // of each band, for a picture
+  struct { std::array<Biquad*, 4> cuts {}; std::array<Gain*, 4> cells {}; Merger* out = nullptr; } alone; // one band of what comes out, for `solo`
   CorePtr core;
 };
 
 } // namespace
+double Law::out (double level) const { return sign * most (slope * soft (way * (level - threshold), knee), size); }
+std::optional<Law> bandLaw (const Settings& p, int n) {
+  const double R = p[named ("range", n)], t = p[named ("threshold", n)], k = p[named ("knee", n)], r = p[named ("ratio", n)], size = std::abs (R);
+  const bool compress = p.is (named ("mode", n), "compress");
+  const double s = compress ? 1 - 1 / r : r - 1;
+  if (size < .05 || s < .002 || p["amount"] == 0) return {};
+  const double way = compress == (R < 0) ? 1 : -1, far = std::max (k / 2, 1.25 * size / s);
+  return Law { way, s, std::max (FLOOR, std::min (0., way > 0 ? t - k / 2 : t - far)), std::min (20., way > 0 ? t + far : t + k / 2), t, k, size, (R > 0 ? 1 : -1) * p["amount"] };
+}
+std::function<double (const std::array<double, 7>&, size_t)> bandsCurve (const Settings& p, double rate, const std::vector<double>& list) {
+  struct Term { double share; std::vector<std::array<double, 2>> at; };
+  struct One { int n; std::vector<double> part; std::vector<std::vector<Term>> stages; };
+  auto all = std::make_shared<std::vector<One>>();
+  const bool linear = ! p.is ("phase", "natural");
+  for (int n = 1; n <= COUNT; n++) if (! p.is (named ("on", n), "none")) {
+    One one { n, {}, {} };
+    if (linear) for (const double f : list) one.part.push_back (partOf (endsOf (p, n), p[named ("steep", n)], f));
+    else for (const auto& s : stages (p, n, rate)) {
+      auto& terms = one.stages.emplace_back();
+      for (const auto& part : s.parts) { auto& t = terms.emplace_back (Term { s.share * part.share, {} }); for (const double f : list) t.at.push_back (through (part, s.hz, rate, f)); }
+    }
+    all->push_back (std::move (one));
+  }
+  return [all, linear] (const std::array<double, 7>& gains, size_t i) {
+    double sum = 1;
+    for (const auto& one : *all) {
+      const double g = gains[(size_t) one.n];
+      if (g == 0) continue;
+      if (linear) { sum += (loud (g) - 1) * one.part[i]; continue; }
+      for (const auto& terms : one.stages) { double re = 1, im = 0; for (const auto& t : terms) { const double much = loud (g * t.share) - 1; re += much * t.at[i][0]; im += much * t.at[i][1]; } sum *= re * re + im * im; }
+    }
+    return linear ? 20 * std::log10 (std::max (1e-4, sum)) : 10 * std::log10 (std::max (1e-9, sum));
+  };
+}
 std::unique_ptr<Effect> makeMultiband (Hand& h, const daw::Effect& e) { return std::make_unique<Multiband> (h, e); }
 } // namespace daw::fx

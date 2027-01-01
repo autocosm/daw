@@ -40,6 +40,23 @@ namespace {
   struct BlockTests : juce::UnitTest {
     BlockTests() : juce::UnitTest ("Blocks", "edit") {}
 
+    void lines() {
+      beginTest ("A gain line on a block");
+      Clip k; k.start = 2; k.offset = 1; k.length = 4; k.gain = -3;
+      expect (blocks::corners (k).size() == 2 && k.curve.empty() && blocks::sayGain (k) == "\u22123.0");
+      const auto [first, at] = blocks::withPoint (k, 3);
+      expect (first.size() == 3 && at == 1 && first[0].first == 1 && first[2].first == 5);
+      auto line = first; line[at].second = 3;
+      blocks::setLine (k, line);
+      expectWithinAbsoluteError (blocks::dbAt (k, 0), -3., 1e-9); expectWithinAbsoluteError (blocks::dbAt (k, 1), 0., 1e-9); expectWithinAbsoluteError (blocks::dbAt (k, 2), 3., 1e-9);
+      expect (blocks::sayGain (k) == "\u22123.0 to +3.0", blocks::sayGain (k));
+      line[at].second = 99; blocks::setLine (k, line);
+      expect (blocks::dbAt (k, 2) < 50, "A point has no limit.");
+      for (auto& p : line) p.second = 2;
+      line.erase (line.begin() + 1); blocks::setLine (k, line);
+      expect (k.curve.empty() && k.gain == 2, "A flat line keeps its points.");
+    }
+
     void against (const Json& all) {
       beginTest ("Every edit does what it does in Chrome");
       const auto& cases = all["cases"];
@@ -147,7 +164,7 @@ namespace {
       }
     }
 
-    void runTest() override { try { against (Json::parse (readAll ("edits.json"))); } catch (const std::exception& e) { expect (false, e.what()); } }
+    void runTest() override { lines(); try { against (Json::parse (readAll ("edits.json"))); } catch (const std::exception& e) { expect (false, e.what()); } }
   };
   const BlockTests blockTests;
 }

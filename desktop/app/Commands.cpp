@@ -321,7 +321,7 @@ void Shell::strip (bool pan, double v) {
 // ---------- files that are brought in
 void Shell::chooseFiles (const std::string& row) {
   const juce::File was (settings_.getValue ("imports", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getFullPathName()));
-  chooser = std::make_unique<juce::FileChooser> ("Import files", was, (row.empty() ? "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.m4a;" : "") + juce::String ("*.mid;*.midi"));
+  chooser = std::make_unique<juce::FileChooser> ("Import files", was, (row.empty() ? "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.opus;*.m4a;" : "") + juce::String ("*.mid;*.midi"));
   chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems, [this, row] (const juce::FileChooser& c) {
     std::vector<juce::File> files;
     for (const auto& f : c.getResults()) files.push_back (f);
@@ -341,7 +341,7 @@ struct Shell::Incoming {
 };
 /* A file for the keys of an audio track, or for a drum. */
 void Shell::chooseSample (const std::string& id, const std::string& pad) {
-  chooser = std::make_unique<juce::FileChooser> ("Choose a sample", juce::File (settings_.getValue ("imports", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getFullPathName())), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.m4a");
+  chooser = std::make_unique<juce::FileChooser> ("Choose a sample", juce::File (settings_.getValue ("imports", juce::File::getSpecialLocation (juce::File::userMusicDirectory).getFullPathName())), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.opus;*.m4a");
   chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, id, pad] (const juce::FileChooser& c) {
     const auto f = c.getResult();
     if (f == juce::File()) return;

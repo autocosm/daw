@@ -336,7 +336,7 @@ std::string cannotJoin (const Song& s, const std::string& left, const std::strin
   for (auto* list : { &x, &y }) std::ranges::stable_sort (*list, {}, &Clip::start);
   if (x.size() != y.size()) return "The blocks on these two tracks do not start together. Line them up first.";
   for (size_t i = 0; i < x.size(); i++) if (std::abs (x[i].start - y[i].start) > .005 || std::abs (x[i].offset - y[i].offset) > .005) return "The blocks on these two tracks do not start together. Line them up first.";
-  for (size_t i = 0; i < x.size(); i++) if (x[i].mute != y[i].mute || x[i].gain != y[i].gain || x[i].fadeIn != y[i].fadeIn || x[i].fadeOut != y[i].fadeOut || x[i].bendIn != y[i].bendIn || x[i].bendOut != y[i].bendOut) return "The blocks on these two tracks have different gains or fades. Make them the same first.";
+  for (size_t i = 0; i < x.size(); i++) if (x[i].mute != y[i].mute || x[i].gain != y[i].gain || x[i].fadeIn != y[i].fadeIn || x[i].fadeOut != y[i].fadeOut || x[i].bendIn != y[i].bendIn || x[i].bendOut != y[i].bendOut || x[i].curve != y[i].curve) return "The blocks on these two tracks have different gains or fades. Make them the same first.";
   return {};
 }
 std::string joinSides (Song& s, const std::string& left, const std::string& right, const Pairing& pair) {

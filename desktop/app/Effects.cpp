@@ -116,7 +116,28 @@ std::vector<Field> Effects::fields() const {
   auto out = fieldsOf (e->type, *e->data);
   const auto& s = host.desk().song();
   for (auto& f : out) if (f.heeds) for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) if (t->id != strip) f.options.push_back ({ t->id, t->name });
+  if (view) {
+    std::erase_if (out, [&] (const Field& f) { return ! view->shows (f); });
+    if (e->type == "eq" || e->type == "multiband") { // the picked band first
+      for (auto& f : out) if (f.group.empty()) f.group = "All bands";
+      std::ranges::stable_partition (out, [] (const Field& f) { return f.group != "All bands"; });
+    }
+  }
   return out;
+}
+/* Has the picture of what is open, or none. */
+void Effects::look() {
+  const auto* e = isVisible() ? now() : nullptr;
+  if (e && subject && subject->id == e->id && subject->strip == strip && subject->type == e->type) return;
+  view.reset(); subject.reset();
+  if (e) {
+    subject = std::make_unique<Subject> (host, strip, e->id);
+    view = pictureOf (*subject);
+    if (view) {
+      addAndMakeVisible (*view); if (auto* h = view->head()) addAndMakeVisible (*h);
+      view->picking = [this] { settings.show (fields()); right.setViewPosition (0, 0); arrange(); };
+    }
+  }
 }
 void Effects::show (const std::string& s, bool offer) {
   strip = s; adding = offer;
@@ -128,8 +149,10 @@ void Effects::show (const std::string& s, bool offer) {
   const auto next = adding || it == list.end() ? std::string() : it->id;
   if (next != open || strip != about) { settings.clear(); open = next; about = strip; right.setViewPosition (0, 0); }
 }
+void Effects::visibilityChanged() { if (! isVisible()) { view.reset(); subject.reset(); host.desk().player.glass.look ({}); } }
 void Effects::sync() {
   if (! isVisible()) return;
+  look();
   const auto& s = host.desk().song();
   const auto* t = strip.empty() ? nullptr : s.strip (strip);
   if (! strip.empty() && ! t) return;
@@ -155,12 +178,16 @@ void Effects::sync() {
     name = "Add an effect";
     if (list.empty()) note = t && t->fx ? juce::String ("This effects bus has no effects, so nothing comes out of it.") : (t ? str (t->name) : juce::String ("The master")) + " has no effects yet.";
   }
+  if (view) view->sync();
+  host.desk().player.glass.look (view ? open : std::string(), view ? view->beside() : std::string());
+  settings.knobsFirst = e && view && (e->type == "eq" || e->type == "multiband" || e->type == "gate");
   settings.show (fields());
-  arrange();
+  resized();
   repaint(); kinds->repaint(); presets.repaint();
 }
 void Effects::follow() {
   if (! isVisible()) return;
+  if (view && now()) view->follow();
   const auto* t = strip.empty() ? nullptr : host.desk().song().strip (strip);
   if (const auto& lanes = t ? t->lanes : host.desk().song().lanes; lanes->is_array() && ! lanes->empty()) settings.sync();
 }
@@ -179,6 +206,13 @@ void Effects::resized() {
   remove.setBounds (foot.withWidth (84));
   left.setBounds (side);
   r.removeFromLeft (16);
+  if (view) { // as much as the picture leaves, and no less than the settings need
+    auto knobs = r.removeFromRight (std::clamp (r.getWidth() * 34 / 100, 264, 384));
+    r.removeFromRight (14);
+    view->setBounds (r);
+    if (auto* h = view->head()) { h->setBounds (knobs.removeFromTop (view->headTall (knobs.getWidth())).withTrimmedRight (12)); h->resized(); }
+    r = knobs;
+  }
   right.setBounds (r);
   arrange();
 }

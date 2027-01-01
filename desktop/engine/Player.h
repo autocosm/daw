@@ -60,6 +60,7 @@ public:
      It is below the place to play from while the metronome counts in, and nothing while the song stands still. */
   std::optional<double> heard (int64_t ticks, double late) const;
   Hands hands;
+  Glass glass; // what one effect does, in what is heard now
   /* How often something from the disk, or of the plan, came too late. */
   int gaps() const { return missed; }
   /* The part of the time that there is which making the sound takes, from 0 to 1. */
@@ -110,7 +111,7 @@ private:
   void turnAll (const std::vector<std::shared_ptr<Act>>&);
   bool catchUp();
   void read();
-  void render (Act&, float* left, float* right, int n, int64_t out, float gain = 1) noexcept;
+  void render (Act&, float* left, float* right, int n, int64_t out, float gain = 1, bool seen = false) noexcept;
   void rest (float* left, float* right, int n, int64_t out) noexcept;
   void settle();
   void tell() noexcept;

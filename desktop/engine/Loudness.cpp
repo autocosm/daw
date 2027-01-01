@@ -158,4 +158,18 @@ Mastered master (Mix& m, double goal, double ceiling, const std::function<bool (
   return { now, std::min (peak, top), -decibels (low), isShort };
 }
 
+Ear::Ear (double rate) {
+  const auto w = weighting (rate);
+  b[0] = w.b0; b[1] = w.b1; b[2] = w.b2; a[0] = w.a1; a[1] = w.a2; c[0] = w.c1; c[1] = w.c2;
+}
+double Ear::add (double l, double r) {
+  double sum = 0;
+  for (int s = 0; s < 2; s++) {
+    const double in = s ? r : l, mid = b[0] * in + b[1] * x[s][0] + b[2] * x[s][1] - a[0] * y[s][0] - a[1] * y[s][1], out = mid - 2 * y[s][0] + y[s][1] - c[0] * z[s][0] - c[1] * z[s][1];
+    x[s][1] = x[s][0]; x[s][0] = in; y[s][1] = y[s][0]; y[s][0] = mid; z[s][1] = z[s][0]; z[s][0] = out;
+    sum += out * out;
+  }
+  return sum;
+}
+
 } // namespace daw

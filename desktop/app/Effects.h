@@ -1,6 +1,7 @@
 #pragma once
 /* One effect of a strip or of the master: its name and its presets on the left, and beside them everything that can be set. Or, for "+", all kinds of
-   effects to choose from. The tabs that lead here are in Panel.h. The Chrome version has pictures where this has knobs. */
+   effects to choose from. The tabs that lead here are in Panel.h. In the middle is the picture of the effect, where there is one: see Picture.h. */
+#include "Picture.h"
 #include "Settings.h"
 #include "Sound.h"
 
@@ -15,11 +16,13 @@ public:
   void sync();
   void follow(); // while automation moves something
   /* Which effect of a strip is open from now on. */
-  void choose (const std::string& strip, const std::string& effect) { if (! effect.empty()) chosen[strip].id = effect; }
+  void choose (const std::string& of, const std::string& effect) { if (! effect.empty()) chosen[of].id = effect; }
   const std::string& shown() const { return open; } // empty while it offers new ones
   void resized() override;
+  void visibilityChanged() override;
   void paint (juce::Graphics&) override;
   void lookAndFeelChanged() override { sync(); }
+  Picture* picture() const { return view.get(); }
   Settings settings;
   Library presets;
 private:
@@ -27,10 +30,13 @@ private:
   const daw::edit::Fx* now() const { return daw::edit::effectOf (host.desk().song(), strip, open); }
   std::vector<daw::edit::Field> fields() const;
   void arrange();
+  void look();
   Host& host;
   std::unique_ptr<Kinds> kinds;
   std::unique_ptr<Power> power;
   juce::Viewport left, right, all;
+  std::unique_ptr<Subject> subject;
+  std::unique_ptr<Picture> view; // of `subject`
   Press remove { "Delete" };
   struct Last { std::string id; size_t place = 0; }; // the one after it opens when it is deleted
   std::map<std::string, Last> chosen;

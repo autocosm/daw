@@ -40,7 +40,7 @@ namespace {
     k.start = std::max (0., number (d, "start")); k.offset = number (d, "offset"); k.length = std::max (0., number (d, "length")); k.mute = flag (d, "mute");
     if (k.sound) { // as the engine reads it
       const auto b = Block::from (d);
-      k.gain = b.gain; k.fadeIn = b.fadeIn; k.fadeOut = b.fadeOut; k.bendIn = b.bendIn; k.bendOut = b.bendOut;
+      k.gain = b.gain; k.fadeIn = b.fadeIn; k.fadeOut = b.fadeOut; k.bendIn = b.bendIn; k.bendOut = b.bendOut; k.curve = b.curve;
     } else {
       Notes list;
       for (const auto& x : at (d, "notes")) {
@@ -51,7 +51,7 @@ namespace {
       }
       k.notes = Shared<Notes> (std::move (list));
     }
-    k.more = rest (d, { "id", "name", "kind", "fileId", "start", "offset", "length", "mute", "gain", "fadeIn", "fadeOut", "bendIn", "bendOut", "notes" });
+    k.more = rest (d, { "id", "name", "kind", "fileId", "start", "offset", "length", "mute", "gain", "fadeIn", "fadeOut", "bendIn", "bendOut", "curve", "notes" });
     return k;
   }
   Json clipTo (const Clip& k) {
@@ -60,6 +60,7 @@ namespace {
     d["start"] = num (k.start); d["offset"] = num (k.offset); d["length"] = num (k.length);
     if (k.mute) d["mute"] = true;
     for (const auto& [key, v] : { std::pair { "gain", k.gain }, { "fadeIn", k.fadeIn }, { "fadeOut", k.fadeOut }, { "bendIn", k.bendIn }, { "bendOut", k.bendOut } }) if (v != 0) d[key] = num (v);
+    if (! k.curve.empty()) { auto& list = d["curve"] = Json::array(); for (const auto& [t, v] : k.curve) list.push_back (Json::array ({ num (t), num (v) })); }
     if (! k.sound) {
       auto& list = d["notes"] = Json::array();
       for (const auto& n : *k.notes) {

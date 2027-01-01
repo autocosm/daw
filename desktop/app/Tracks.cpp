@@ -401,7 +401,7 @@ void Lanes::drawClip (juce::Graphics& g, const Track& track, const Clip& k, juce
   g.setColour (paint); g.fillRoundedRectangle (box, round);
   g.reduceClipRegion (box.getSmallestIntegerContainer().getIntersection (getLocalBounds()));
   g.setColour (ink);
-  if (k.sound) { drawWave (g, k, x0, a, b, top + LABEL, high - LABEL - 2, track.strip.stereo); g.setColour (ink); drawFades (g, k, x0, top, high, true); }
+  if (k.sound) { drawWave (g, k, x0, a, b, top + LABEL, high - LABEL - 2, track.strip.stereo); g.setColour (ink); drawFades (g, k, x0, top, high, true); if (! track.isFrozen()) drawGain (g, k, x0, a, b, top, high); }
   else drawNotes (g, track, k, x0, a, b, top + LABEL + 2, high - LABEL - 7);
   g.setColour (ink);
   drawName (g, k, a, b, top);
@@ -437,6 +437,23 @@ void Lanes::drawFades (juce::Graphics& g, const Clip& k, float x0, float top, fl
     g.strokePath (line_, juce::PathStrokeType (1.5f));
   }
 }
+/* The gain line of a block with its points, white with a dark rim, so that it can be seen on any color and over any wave. */
+void Lanes::drawGain (juce::Graphics& g, const Clip& k, float x0, float a, float b, float top, float high) {
+  const double pps = view.at.pps, wide = k.length * pps;
+  if (wide < LINED) return;
+  const auto all = daw::edit::blocks::corners (k);
+  const bool flat = k.curve.empty();
+  const auto y = [&] (double dB) { return top + gainY (dB, high); };
+  juce::Path line, dots;
+  if (! flat) for (size_t i = 0; i < all.size(); i++) { const juce::Point<float> p (x0 + (float) ((all[i].t - k.offset) * pps), y (all[i].dB)); if (i) line.lineTo (p); else line.startNewSubPath (p); }
+  const auto spots = [&] (float r) { juce::Path p; if (wide >= CORNERED) for (const auto& c : all) { const double x = cornerX (k, c, pps); if (x0 + x > a - 6 && x0 + x < b + 6) p.addEllipse (x0 + (float) x - r, y (flat ? all[0].dB : daw::edit::blocks::dbAt (k, x / pps)) - r, 2 * r, 2 * r); } return p; };
+  const float strong = k.gain == 0 && flat ? .75f : 1;
+  for (const auto& [color, thick, r] : { std::tuple { INK, 3.5f, 4.7f }, { WHITE, 1.5f, 3.2f } }) {
+    g.setColour (color.withAlpha (strong));
+    if (flat) g.fillRect (juce::Rectangle<float> (a, y (all[0].dB) - thick / 2, b - a, thick)); else g.strokePath (line, { thick, juce::PathStrokeType::curved });
+    g.fillPath (spots (r));
+  }
+}
 void Lanes::drawNotes (juce::Graphics& g, const Track& track, const Clip& k, float x0, float a, float b, float top, float high) {
   int lo = 127, hi = 0;
   for (const auto& n : *k.notes) if (n.t < k.offset + k.length && n.t + n.d > k.offset) { lo = std::min (lo, n.note); hi = std::max (hi, n.note); }
@@ -468,8 +485,7 @@ void Lanes::drawWave (juce::Graphics& g, const Clip& k, float x0, float a, float
   const double scale = juce::Component::getApproximateScaleFactorForComponent (this) * (double) g.getInternalContext().getPhysicalPixelScaleFactor();
   const float px = (float) (1 / std::max (1., scale));
   const double per = p.rate / view.at.pps, step = Peaks::STEP;
-  daw::Block shape;
-  shape.length = k.length; shape.gain = k.gain; shape.fadeIn = k.fadeIn; shape.fadeOut = k.fadeOut; shape.bendIn = k.bendIn; shape.bendOut = k.bendOut;
+  const auto shape = daw::edit::blocks::shapeOf (k);
   const bool shaped = ! shape.plain();
   const bool fine = per * px < step && f->sound && ! f->sound->streamed; // close enough to see single samples, which are there for a short sound
   const bool two = stereo && p.sides > 1;

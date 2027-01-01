@@ -8,6 +8,7 @@
 
    An effect can react to another track: `keys` are the ids of those, and `listen` gives their sound, in time with what comes out here. */
 #include "../Catalog.h"
+#include "../Glass.h"
 #include "../Project.h"
 #include "Parts.h"
 
@@ -34,7 +35,7 @@ public:
      the song is. `walk` is only there when automation moves something of `paceOf`. */
   void start (const daw::Effect& saved, Moved moved, const Clock& clock, Walk walk);
   /* Somebody turns it: it takes all of its settings anew. Only for what `like` allows. */
-  void turn (const daw::Effect& now) { on = now.on; read (now.data); apply(); settle(); }
+  void turn (const daw::Effect& now) { on = now.on; attend (now.data); read (now.data); apply(); hear(); settle(); }
   bool still() const { return ! moved; }             // no automation moves it
   /* Moves a setting, as a lane does. `apply` and `settle` come after the last one. */
   virtual void move (std::string_view key, Value v);
@@ -45,11 +46,14 @@ public:
   /* Playing begins somewhere else. */
   virtual void follow (const Clock& c) { clock = c; }
 
+  /* Tells what it does right now, after each quantum. For the sound's thread, which may only ask blocks that are always there. */
+  virtual void show (Glass::Now&) noexcept {}
+
   virtual bool active() const { return on; }        // whether it changes the sound at all
   virtual double tail() const { return .05; }       // seconds that it sounds on after its input ends
   virtual bool widens() const { return false; }     // whether it makes the two sides differ when they come in the same
   double latency() const { return held; }           // seconds the sound takes to pass through, on or off
-  bool engaged() const { return moved ? on || moved->contains ("on") : active(); } // whether it changes anything somewhere in the song
+  bool engaged() const { return ! listening.empty() || (moved ? on || moved->contains ("on") : active()); } // whether it changes anything somewhere in the song
   bool used() const { return through; }
 
   Hand& hand;
@@ -61,6 +65,9 @@ public:
 protected:
   virtual void read (const Json& data) = 0;
   virtual bool wanted() const { return moved ? on : active(); } // whether sound has to go through it
+  /* What is played instead of what comes out, for somebody who wants to hear only one part of what it works on: see `listening`. It has to be a block
+     that is always there. */
+  virtual Node* solo() { return nullptr; }
   virtual void keyed() {}                            // the track listened to has changed
   bool moves (std::initializer_list<std::string_view> ids) const { return moved && std::ranges::any_of (ids, [&] (auto k) { return moved->contains (k); }); }
   void aim (Param& p, double v, double soft = .012) { hand.aim (p, v, soft); }
@@ -73,7 +80,12 @@ protected:
   Biquad& filter (Biquad::Type type, double hz = 350, double q = 1, double dB = 0) { auto& f = ctx.make<Biquad> (type, hz, q, dB); f.frequency.aimed = hz; f.q.aimed = q; f.gain.aimed = dB; return f; }
   static Node& row (std::initializer_list<Node*> list) { Node* last = nullptr; for (auto* n : list) { if (last) last->connect (*n); last = n; } return *last; }
 
+  /* Reads the sound of a block for `show`. */
+  static void ear (Glass::Now& to, Node& from) { const auto& b = from.pull(); if (b.silent) return; to.ear[0] = b.side (0); to.ear[1] = b.side (b.count > 1 ? 1 : 0); }
+  static float last (Node& from) { const auto& b = from.pull(); return b.silent ? 0 : b.side (0)[QUANTUM - 1]; }
+
   Gain &dry, &body, &wet;
+  std::string listening;   // what somebody listens to by itself, or empty. It is not part of the project, see "listen" in `attend`
   std::vector<Node*> ends; // what plays into `meets` besides `dry`
   Node* meets = &output;
   Moved moved;
@@ -86,6 +98,12 @@ protected:
   Node* keyNode = nullptr;
 
 private:
+  void attend (const Json& data) { const auto it = data.find ("listen"); listening = it != data.end() && it->is_string() ? it->get<std::string>() : std::string(); }
+  void hear();
+  Gain* alone = nullptr;   // where that comes out
+  Node* sensed = nullptr;
+  Hand::Work quiet;
+  std::array<double, 2> shares { 0, 1 }; // the levels of `dry` and `wet`
   bool through = true;     // sound goes through it, not past it
   bool plugged = true;
 };

@@ -110,6 +110,7 @@ private:
   void drawNotes (juce::Graphics&, const daw::edit::Track&, const daw::edit::Clip&, float x0, float a, float b, float top, float high);
   void drawTake (juce::Graphics&, const daw::edit::Track&, juce::Rectangle<int> row); // what is being recorded
   void drawName (juce::Graphics&, const daw::edit::Clip&, float a, float b, float top);
+  void drawGain (juce::Graphics&, const daw::edit::Clip&, float x0, float a, float b, float top, float high);
   void drawFades (juce::Graphics&, const daw::edit::Clip&, float x0, float top, float high, bool shade);
   Tracks& view;
   Host& host;

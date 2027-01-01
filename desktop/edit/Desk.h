@@ -71,6 +71,9 @@ public:
   Player& player;
   std::function<void (Song&)> also; // adds something to what the player gets, which is not in the song yet,
   void again (bool all = false);    // and is another now. With `all`, it gets the whole song afresh
+  /* Plays only one part of what an effect works on, such as one band, until it is told something else. Nothing for all of it again. It is not part of the song. */
+  void listen (const std::string& strip, const std::string& effect, const std::string& part);
+  const std::string& listening() const { return ear.part; }
   std::function<void()> jumps;      // called before the song stops, or goes on somewhere else
   void setBpm (double);
   void setLoop (double start, double end);
@@ -131,6 +134,7 @@ private:
   void sync (std::optional<double> at = {});
   void edited();
   void tidy();
+  struct { std::string strip, effect, part; } ear;
   std::string shown, anchor;
   std::vector<std::string> marks, picks;
   std::optional<Area> part;

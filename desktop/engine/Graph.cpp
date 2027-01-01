@@ -36,6 +36,7 @@ namespace {
     double into = 0, rise = 0, fall = 0; // seconds into the block, and samples that its edges take
     struct To { Stereo* sound; float gain; };
     std::vector<To> to {}; // where it plays. The recording of a single drum may go several ways
+    std::vector<double> cuts {}; // seconds into the block: where a fade or a slope of its gain line begins or ends
 
     void place (const Stretch& s, double rate) {
       round = s.round; length = 0;
@@ -54,6 +55,22 @@ namespace {
       if (join == FADE && offset == 0 && std::abs (sound->first) < .001) rise = 0; // a file that starts from silence keeps its first hit whole
     }
 
+    /* A part of a fade or of a gain line: from `a` to `c`, with the levels it has there. */
+    struct Leg {
+      const Block& b; const double a, c, bend, first, last;
+      int part = -1; double lo = 0, hi = 0;
+      Leg (const Block& k, double from, double to, double how) : b (k), a (from), c (to), bend (how), first ((float) k.level (from)), last ((float) k.level (to)) {}
+      float at (double t) {
+        if (bend == 0) return (float) (first + (last - first) * (t - a) / (c - a));
+        const double x = std::min ((t - a) / (c - a - 1e-6), 1.0) * POINTS;
+        if (const int now = std::min ((int) x, POINTS - 1); now != part) {
+          lo = (float) b.level (a + (c - a) * now / POINTS); hi = (float) b.level (a + (c - a) * (now + 1) / POINTS);
+          part = now;
+        }
+        return (float) (lo + (hi - lo) * (x - part));
+      }
+    };
+
     /* The gain of its edges and of its own fades, for `n` samples from the sample `i` of what it plays. */
     void gains (float* out, int64_t i, int n, double rate) const {
       for (int k = 0; k < n; k++) out[k] = 1;
@@ -63,28 +80,37 @@ namespace {
 
       /* Blocks.ride: a straight fade is a straight line, and a bent one many short ones. */
       const Block& b = block;
+      if (! b.curve.empty()) { slope (out, i, n, rate); return; }
       const double end = into + (double) length / rate, z = b.length - b.fadeOut, inEnd = std::min (b.fadeIn, end), outStart = std::max (into, z);
       const bool hasIn = into < b.fadeIn && inEnd - into >= SAME, hasOut = b.fadeOut > 0 && end > z, outMoves = hasOut && end - outStart >= SAME;
-      /* One of the two: from `a` to `c`, with the levels it has there. */
-      struct Leg {
-        const Block& b; const double a, c, bend, first, last;
-        int part = -1; double lo = 0, hi = 0;
-        Leg (const Block& k, double from, double to, double how) : b (k), a (from), c (to), bend (how), first ((float) k.level (from)), last ((float) k.level (to)) {}
-        float at (double t) {
-          if (bend == 0) return (float) (first + (last - first) * (t - a) / (c - a));
-          const double x = std::min ((t - a) / (c - a - 1e-6), 1.0) * POINTS;
-          if (const int now = std::min ((int) x, POINTS - 1); now != part) {
-            lo = (float) b.level (a + (c - a) * now / POINTS); hi = (float) b.level (a + (c - a) * (now + 1) / POINTS);
-            part = now;
-          }
-          return (float) (lo + (hi - lo) * (x - part));
-        }
-      } in (b, into, inEnd, b.bendIn), leave (b, outStart, end, b.bendOut);
+      Leg in (b, into, inEnd, b.bendIn), leave (b, outStart, end, b.bendOut);
       const float held = (float) (hasIn ? in.last : in.first); // between the two
       for (int k = 0; k < n; k++) {
         const double t = into + (double) (i + k) / rate;
         out[k] *= hasOut && t >= outStart ? outMoves ? leave.at (t) : (float) leave.first : hasIn && t < inEnd ? in.at (t) : held;
       }
+    }
+    /* The same for a block with a gain line: a leg from each of `cuts` to the next. Where neither bends it stays as it is. */
+    void slope (float* out, int64_t i, int n, double rate) const {
+      const Block& b = block;
+      const double end = into + (double) length / rate, z = b.length - b.fadeOut;
+      double a = into;
+      float held = (float) b.level (into);
+      int k = 0;
+      const auto leg = [&] (double c) {
+        if (c - a < SAME) return;
+        const double mid = (a + c) / 2, bend = mid < b.fadeIn ? b.bendIn : mid > z ? b.bendOut : 0;
+        const bool fades = mid < b.fadeIn || mid > z, slopes = std::abs (slopeAt (b.curve, b.gain, b.offset + c) - slopeAt (b.curve, b.gain, b.offset + a)) > 1e-6;
+        const auto stop = std::min<int64_t> (n, (int64_t) std::ceil ((c - into) * rate) - i); // the first sample that is not in it any more
+        if (fades || slopes) {
+          if (k < stop) { Leg way (b, a, c, slopes || bend != 0 ? 1 : 0); for (; k < stop; k++) out[k] *= way.at (into + (double) (i + k) / rate); }
+          held = (float) b.level (c);
+        } else for (; k < stop; k++) out[k] *= held;
+        a = c;
+      };
+      for (const double c : cuts) if (c > into + SAME && c < end - SAME) leg (c);
+      leg (end);
+      for (; k < n; k++) out[k] *= held;
     }
   };
 }
@@ -132,6 +158,8 @@ struct Graph::Node {
   Stereo tap, before;      // to what comes out of its effects now, or came out a quantum ago
   std::vector<float> gain, level; // scratch
   Turn ll, rl, lr, rr, fader, gate;
+  Glass::Name name = 0;    // for a glass,
+  std::vector<Glass::Name> passed; // and the effects that the rack does not have, since they do nothing
   std::atomic<float> peaks[2] { 0, 0 };
 };
 
@@ -207,6 +235,8 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
       if (! rack->idle) { rack->begin (from); built.push_back (rack.get()); x.rack = std::move (rack); }
       else if (i < n && p.channels[i].fx && ! rack->works()) std::erase_if (into[i], [] (auto& w) { return w.sent; });
     } else if (i < n && p.channels[i].fx) std::erase_if (into[i], [] (auto& w) { return w.sent; }); // an effects bus gets nothing while its effects do nothing
+    x.name = Glass::of (c.id);
+    for (const auto& e : c.effects) if (! x.rack || ! x.rack->has (Glass::of (e.id))) x.passed.push_back (Glass::of (e.id));
   }
   auto& master = *nodes.back();
   master.master = true;
@@ -224,6 +254,12 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
     for (const auto& b : c.blocks) if (const auto s = sounds.find (b.fileId); ! b.mute && s != sounds.end() && s->second) {
       const auto some = [&] (auto fn) { return std::ranges::any_of (c.blocks, fn); };
       x.takes.push_back ({ b, s->second, some ([&] (auto& k) { return k.joins (b); }), some ([&] (auto& k) { return b.joins (k); }) });
+      if (! b.curve.empty()) {
+        auto& cuts = x.takes.back().cuts;
+        cuts = { b.fadeIn, b.length - b.fadeOut };
+        for (const auto& [t, _] : b.curve) cuts.push_back (t - b.offset);
+        std::ranges::sort (cuts);
+      }
       auto& to = x.takes.back().to;
       if (std::ranges::find (c.away, b.pad) == c.away.end()) to.push_back ({ &x.in, 1 });
       if (s->second->streamed && std::ranges::count (streamed, s->second) == 0) streamed.push_back (s->second);
@@ -336,7 +372,12 @@ void Graph::render (Node& x) noexcept {
   for (int i = 0; i < count; i++) play (x, stretches[i]);
   for (const auto& f : x.feeds) (f.sent && x.rack ? x.aux : x.in).add (*f.sound, size);
   if (x.lent) x.in.add (*x.lent, size);
-  if (x.rack) x.rack->run (x.in, &x.aux, x.heard.data(), x.apart.data(), size); else x.late.run (x.in, size);
+  if (x.rack) x.rack->run (x.in, &x.aux, x.heard.data(), x.apart.data(), size, glass); else x.late.run (x.in, size);
+  if (glass) {
+    const float *const l = x.in.silent ? nullptr : x.in.l.data(), *const r = x.in.silent ? nullptr : x.in.r.data();
+    for (const auto e : x.passed) if (glass->sees (e)) for (int at = 0; at < size; at += Glass::STEP) glass->add (l ? l + at : l, r ? r + at : r, l ? l + at : l, r ? r + at : r, {});
+    if (x.name && glass->seesBeside (x.name)) glass->addBeside (l, r, size);
+  }
   if (x.heeded) { x.tap.silent = true; x.tap.add (x.in, size); }
 
   /* Multiplies one or both sides by a gain that may move, through the song or by hand. With `add` it comes on top of what is there. */
