@@ -49,6 +49,7 @@ public:
     through (gain (1)), send (gain (0)), mono (gain (1)), amp (gain (1)),
     lows { &cut (Biquad::Type::lowpass, 800), &cut (Biquad::Type::lowpass, 800) }, highs { &cut (Biquad::Type::highpass, 800), &cut (Biquad::Type::highpass, 800) }, top (cut (Biquad::Type::lowpass, 7500)),
     horn (h, goals (p)[0], output), drum (h, goals (p)[1], output), hornLevel (gain (1)), drumLevel (gain (1)) {
+    horn.watch(); drum.watch();
     body.connect (through).connect (wet);
     mono.sides (1); // it has one input, like the real one
     body.connect (mono);
@@ -73,6 +74,11 @@ public:
     join.connect (send).connect (wet);
   }
   bool active() const override { return on && p["mix"] > 0; }
+  void show (Glass::Now& to) noexcept override { // how far horn and drum have turned, how fast they go, and what is played into them
+    const auto h = horn.seen(), d = drum.seen();
+    to.values[0] = h.turn; to.values[1] = h.hz; to.values[2] = d.turn; to.values[3] = d.hz;
+    ear (to, amp);
+  }
   bool widens() const override { return engaged() && (p["angle"] > .5 || moves ({ "angle" })); }
   double tail() const override { return .2; }
   void follow (const Clock& c) override { clock = c; place(); }

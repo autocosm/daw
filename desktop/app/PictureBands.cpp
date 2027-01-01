@@ -8,7 +8,6 @@ using G = daw::Glass;
 
 namespace {
 
-struct Listener : Press { Listener (const juce::String& words, const juce::String& name_) : Press (words), plain (words) { size = 12.5f; name (name_); } void say (bool lit, const juce::String& now) { setToggleState (lit, juce::dontSendNotification); setButtonText (lit ? now : plain); } const juce::String plain; };
 void to (juce::Path& p, double x, double y) { const juce::Point<float> at ((float) x, (float) y); trace (p, at); }
 
 /* - Left, by frequency: the bands over the sound that comes in and goes out. A band's node moves it and sets its own gain, the bar above or below it is how far it

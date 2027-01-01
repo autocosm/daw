@@ -1,6 +1,7 @@
 #pragma once
 /* What the pictures of effects are made of: the effect that one shows and how it is turned, the sound that goes through it, points to drag, and the S that
-   plays one band alone. As src/modulation-view.js of the Chrome version. The pictures themselves are in Pictures.cpp, PictureEq.cpp and PictureBands.cpp. */
+   plays one band alone. As src/modulation-view.js of the Chrome version. The pictures themselves are in Pictures.cpp and the other files
+   whose names begin with Picture. */
 #include "../edit/Fields.h"
 #include "../edit/Routes.h"
 #include "../engine/audio/Fft.h"
@@ -40,6 +41,7 @@ public:
   /* The name of another track, or nothing if it is gone. */
   const daw::edit::Track* track (const std::string& other) const { return other.empty() || other == strip ? nullptr : host.desk().song().strip (other); }
   double rate() const { return host.desk().cardRate(); }
+  double beat() const { return host.desk().song().beat(); } // seconds
 private:
   daw::edit::Shared<Json> had;
   bool lit = true, known = false;
@@ -50,7 +52,7 @@ private:
 class Scope {
 public:
   using Side = daw::Glass::Side;
-  static constexpr int LONG = 1 << 14;
+  static constexpr int LONG = 1 << 15;
   explicit Scope (const daw::Glass& g) : glass (g) {}
   /* Takes in what is new. */
   void pull (double ms, double rate);
@@ -82,6 +84,7 @@ public:
   static constexpr int WIDE = 8192;
   /* Decibels around `f`, as far as the next column at `to`. */
   double level (double f, double to, double rate) const;
+  double bin (int j) const { return 20 * std::log10 (std::max (1e-10, (double) size[(size_t) j])); } // decibels, at j times rate / WIDE
 private:
   Scope::Side side;
   double smooth;
@@ -215,6 +218,12 @@ std::unique_ptr<Picture> pictureOf (Subject&);
 std::unique_ptr<Picture> eqPicture (Subject&);
 std::unique_ptr<Picture> multibandPicture (Subject&);
 std::unique_ptr<Picture> gatePicture (Subject&);
+std::unique_ptr<Picture> motionPicture (Subject&); // phaser, flanger, chorus, ring modulator and rotary speaker
+std::unique_ptr<Picture> delayPicture (Subject&);
+std::unique_ptr<Picture> spacePicture (Subject&);
+std::unique_ptr<Picture> distortionPicture (Subject&);
+std::unique_ptr<Picture> phasePicture (Subject&);
+std::unique_ptr<Picture> widthPicture (Subject&);
 
 /* A row of small keys to choose a band with. */
 class Keys : public juce::Component {
@@ -241,6 +250,30 @@ private:
   const juce::String alone;
   std::function<void (const std::string&)> take;
   std::vector<std::string> ids;
+};
+/* The numbers of the picked point, to type over, in a corner of the picture. `put` takes what somebody typed or chose. */
+class Numbers : public juce::Component {
+public:
+  using Put = std::function<void (const Subject::Changes&, const std::string& key)>;
+  Numbers (Subject& s, Put p) : fx (s), put (std::move (p)) {}
+  /* The settings that it is about now: knobs as numbers, and lists. Names that there are no settings for are left out. */
+  void show (const juce::String& name, Colour, const std::vector<std::string>& ids);
+  void sync();
+  void arrange (int x, int y); // from there, as wide as it needs to be
+  void paint (juce::Graphics&) override;
+  void mouseDown (const juce::MouseEvent&) override {}
+private:
+  Subject& fx; Put put;
+  juce::String title; Colour hue;
+  struct Part { std::string id; std::unique_ptr<Readout> number; std::unique_ptr<Choice> list; std::vector<daw::edit::Option> options; int q = 0; };
+  std::vector<Part> parts;
+  std::vector<std::string> now;
+};
+/* A button that listens for a while, and says how far it is. */
+struct Listener : Press {
+  Listener (const juce::String& words, const juce::String& name_) : Press (words), plain (words) { size = 12.5f; name (name_); }
+  void say (bool lit, const juce::String& now) { setToggleState (lit, juce::dontSendNotification); setButtonText (lit ? now : plain); }
+  const juce::String plain;
 };
 /* A few controls in rows, for what stands above the settings. */
 class Rows : public juce::Component {

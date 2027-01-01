@@ -68,6 +68,8 @@ protected:
   /* What is played instead of what comes out, for somebody who wants to hear only one part of what it works on: see `listening`. It has to be a block
      that is always there. */
   virtual Node* solo() { return nullptr; }
+  /* Whether that takes the place of what comes out. An effect that says no changes what it does itself. */
+  virtual bool instead() const { return ! listening.empty(); }
   virtual void keyed() {}                            // the track listened to has changed
   bool moves (std::initializer_list<std::string_view> ids) const { return moved && std::ranges::any_of (ids, [&] (auto k) { return moved->contains (k); }); }
   void aim (Param& p, double v, double soft = .012) { hand.aim (p, v, soft); }

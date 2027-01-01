@@ -6,14 +6,21 @@
 
    Around the room are parts that act at once: pre-delay, thickness (a little overdrive on the way in), movement, an equalizer for what comes
    out, width, Duck and Freeze. Each is only there while it does something. */
+#include "Curves.h"
 #include "Kinds.h"
 #include "Sweep.h"
 
 namespace daw::fx {
+
+const std::array<double, 13> SPACE_NOTES { 0, 1. / 32, 1. / 16, 1. / 12, .125, 1. / 6, .25, 1. / 3, .375, .5, .75, 1, 2 };
+SpaceTimes spaceTimes (const Settings& p, double beat) {
+  const auto time = [&] (const char* note, const char* seconds) { return p.is ("sync", "tempo") ? SPACE_NOTES[(size_t) whole (p[note])] * beat : p[seconds]; };
+  return { std::min (.99, time ("preNote", "predelay")), std::clamp (time ("holdNote", "hold"), .06, 4.) };
+}
+
 namespace {
 
 constexpr double LONGEST = 16, PI = std::numbers::pi; // seconds
-constexpr std::array<double, 13> QUARTERS { 0, 1. / 32, 1. / 16, 1. / 12, .125, 1. / 6, .25, 1. / 3, .375, .5, .75, 1, 2 };
 enum class Shape { bell, lowshelf, highshelf, lowcut, highcut };
 constexpr std::array<Shape, 6> RINGS { Shape::lowshelf, Shape::bell, Shape::bell, Shape::bell, Shape::bell, Shape::highshelf }; // how long each frequency rings
 struct Post { Shape shape; double hz; };
@@ -40,8 +47,8 @@ struct RoomPlan {
 
   bool cut() const { return shape != "open"; }
   Style style() const { return kind == "vintage" ? Style { 4200, 8500, .55, .6 } : kind == "plate" ? Style { 8500, 17000, 0, .04 } : kind == "spring" ? Style { 3600, 5200, 0, .04 } : Style { 5200, 15000, 1, 1 }; }
-  /* Seconds in which a frequency falls by 60 decibels. */
-  double decayAt (double f) const {
+  /* How much longer a frequency rings by the six points, and the seconds in which it falls by 60 decibels. */
+  double bandsAt (double f) const {
     double x = 0;
     for (size_t i = 0; i < bands.size(); i++) {
       const auto& b = bands[i];
@@ -49,8 +56,11 @@ struct RoomPlan {
       const double r = f / b.hz, away = b.q * (r - 1 / r);
       x += std::log2 (b.times) / (1 + (RINGS[i] == Shape::lowshelf ? std::pow (r, 4) : RINGS[i] == Shape::highshelf ? std::pow (r, -4) : away * away));
     }
+    return std::pow (2., x);
+  }
+  double decayAt (double f) const {
     const double soft = style().soft * std::pow (4., bright), low = kind == "plate" ? 1 - .25 / (1 + (f / 160) * (f / 160)) : 1 + .12 / (1 + (f / 250) * (f / 250));
-    return std::clamp (decay * std::pow (2., x) * low / (1 + std::pow (f / soft, 1.6) * .6), .03, LONGEST);
+    return std::clamp (decay * bandsAt (f) * low / (1 + std::pow (f / soft, 1.6) * .6), .03, LONGEST);
   }
   /* How loud a frequency is at the start. */
   double colorAt (double f) const {
@@ -203,6 +213,8 @@ SamplePtr room (const RoomPlan& p, double rate) {
 
 // ---------- the effect
 
+RoomPlan planOf (const Settings& p, double beat) { RoomPlan x (p); if (x.cut()) x.hold = spaceTimes (p, beat).hold; return x; }
+
 constexpr std::array<double, 4> TANK { .1273, .1627, .2111, .2689 };
 constexpr double HELD = TANK[0] + TANK[1] + TANK[2] + TANK[3];
 
@@ -237,6 +249,7 @@ public:
     join.connect (back).connect (send).connect (wet);
   }
   bool active() const override { return on && p["mix"] > 0; }
+  void show (Glass::Now& to) noexcept override { Effect::ear (to, back); }
   bool widens() const override { return engaged() && (p["width"] > 0 || moves ({ "width" })); }
   double tail() const override {
     if (on && (frozen() || moves ({ "freeze" }))) return 3600; // it holds until somebody lets go
@@ -271,9 +284,8 @@ private:
   struct Tank { Gain *into, *out; std::vector<Line> lines; };
 
   bool frozen() const { return p.is ("freeze", "on"); }
-  double time (const char* note, const char* seconds) const { return p.is ("sync", "tempo") ? QUARTERS[(size_t) whole (p[note])] * clock.beat : p[seconds]; }
-  double delayed() const { return std::min (.99, time ("preNote", "predelay")); } // seconds before the room answers
-  RoomPlan plan() const { RoomPlan x (p); if (x.cut()) x.hold = std::clamp (time ("holdNote", "hold"), .06, 4.); return x; }
+  double delayed() const { return spaceTimes (p, clock.beat).wait; } // seconds before the room answers
+  RoomPlan plan() const { return planOf (p, clock.beat); }
 
   /* Overdrive on the way into the room, for the upper part of Thickness. */
   void heat (double much) {
@@ -391,5 +403,22 @@ private:
 };
 
 } // namespace
+Curve spaceDecay (const Settings& p) { return [x = RoomPlan (p)] (double f) { return x.decayAt (f); }; }
+Curve spaceBands (const Settings& p) { return [x = RoomPlan (p)] (double f) { return x.bandsAt (f); }; }
+Curve spaceEq (const Settings& p, bool side, double rate) {
+  using T = Biquad::Type;
+  struct Part { Stage stage; double times; };
+  std::vector<Part> all;
+  for (size_t i = 0; i < POST.size(); i++) {
+    const auto [shape, off] = POST[i];
+    const auto n = std::to_string (i + 1);
+    const double f = p["eqFreq" + n];
+    if (shape == Shape::lowcut || shape == Shape::highcut) { if (f != off) all.push_back ({ { shape == Shape::lowcut ? T::highpass : T::lowpass, f, 0, HALF }, p.is ("eqSlope" + n, "24") ? 2. : 1. }); }
+    else if (p["eqGain" + n] != 0 && (p.is ("eqPlace" + n, "both") || p.is ("eqPlace" + n, side ? "side" : "mid")))
+      all.push_back ({ { shape == Shape::bell ? T::peaking : shape == Shape::lowshelf ? T::lowshelf : T::highshelf, f, p["eqGain" + n], p.has ("eqQ" + n) ? p["eqQ" + n] : 1 }, 1 });
+  }
+  return [all, rate] (double f) { double dB = 0; for (const auto& x : all) dB += stageDb (x.stage, rate, f) * x.times; return dB; };
+}
+SamplePtr spaceRoom (const Settings& p, double beat, double rate) { return room (planOf (p, beat), rate); }
 std::unique_ptr<Effect> makeSpace (Hand& h, const daw::Effect& e) { return std::make_unique<Space> (h, e); }
 } // namespace daw::fx

@@ -116,7 +116,7 @@ double Spectrum::level (double f, double to, double rate) const {
 }
 
 // ---------- drawing
-juce::String pic::number (double v, int digits) { const auto s = juce::String (std::abs (v), digits); return (v < 0 && s.containsAnyOf ("123456789") ? "−"_u : juce::String()) + s; }
+juce::String pic::number (double v, int digits) { const auto s = digits > 0 ? juce::String (std::abs (v), digits) : juce::String (juce::roundToInt (std::abs (v))); return (v < 0 && s.containsAnyOf ("123456789") ? "−"_u : juce::String()) + s; }
 juce::String pic::hertz (double f) { return f >= 1000 ? juce::String (juce::roundToInt (f / 1000)) + "k" : juce::String (juce::roundToInt (f)); }
 void Pen::line (Colour c, double wide, const juce::Path& p, std::initializer_list<float> dash) const {
   g.setColour (c.withMultipliedAlpha (bright));
@@ -386,6 +386,43 @@ void TrackChoice::sync (const std::string& now) {
   const auto it = std::ranges::find (ids, now);
   setSelectedItemIndex (it == ids.end() ? 0 : (int) (it - ids.begin()), juce::dontSendNotification);
   setVisible (ids.size() > 1);
+}
+
+void Numbers::show (const juce::String& name, Colour c, const std::vector<std::string>& ids) {
+  if (ids == now && name == title) { sync(); return; }
+  now = ids; title = name; hue = c; parts.clear();
+  for (const auto& id : ids) {
+    if (! fx.p.has (id)) continue;
+    Part p { id, {}, {}, daw::edit::optionsOf (fx.type, id) };
+    if (p.options.empty()) {
+      p.number = std::make_unique<Readout> (fx.dial (id), Handle { [this, id] { return fx[id]; }, [this, id] (double v) { put ({ { id, v } }, id); }, {}, {} });
+      p.number->setColour (ui::on, WHITE); addAndMakeVisible (*p.number);
+      if (str (fx.dial (id).label).endsWith ("Q") || id.find ('Q') != std::string::npos || id[0] == 'q') p.q = 13;
+    } else {
+      juce::StringArray names; for (const auto& o : p.options) names.add (str (o.label));
+      p.list = std::make_unique<Choice> (str (fx.dial (id).label), names, [this, id, options = p.options] (int i) { if (i >= 0 && i < (int) options.size()) put ({ { id, options[(size_t) i].value } }, id); });
+      p.list->setColour (ui::on, GREY); p.list->setColour (ui::edge, GREY.withAlpha (.5f)); addAndMakeVisible (*p.list);
+    }
+    parts.push_back (std::move (p));
+  }
+  arrange (getX(), getY()); sync(); repaint();
+}
+void Numbers::sync() { for (auto& p : parts) if (p.number) p.number->sync(); else for (size_t i = 0; i < p.options.size(); i++) if (daw::edit::valueOf (fx.type, fx.data(), p.id) == p.options[i].value) p.list->setSelectedItemIndex ((int) i, juce::dontSendNotification); }
+void Numbers::arrange (int left, int y) {
+  int x = 20 + (title.isEmpty() ? 0 : (int) textWidth (font (11.5f, Weight::bold), title) + 4);
+  for (auto& p : parts) {
+    x += p.q;
+    const int w = p.list ? 84 : p.q ? 30 : 56;
+    if (p.list) p.list->setBounds (x + 2, 0, w, 22); else p.number->setBounds (x, 0, w, 22);
+    x += w + 2;
+  }
+  setBounds (left, y, x + 4, 22);
+}
+void Numbers::paint (juce::Graphics& g) {
+  g.setColour (DARK.withAlpha (.8f)); g.fillRoundedRectangle (getLocalBounds().toFloat(), 6);
+  g.setColour (hue); g.fillEllipse (6, 6, 10, 10);
+  g.setColour (WHITE); g.setFont (font (11.5f, Weight::bold)); g.drawText (title, 20, 0, 200, 22, juce::Justification::centredLeft, false);
+  g.setColour (GREY); for (const auto& p : parts) if (p.q) g.drawText ("Q", p.number->getX() - p.q, 0, p.q, 22, juce::Justification::centredRight, false);
 }
 
 void Rows::row (std::vector<std::pair<juce::Component*, int>> r) { for (auto& [c, w] : r) addAndMakeVisible (*c); rows.push_back (std::move (r)); }

@@ -118,7 +118,7 @@ std::vector<Field> Effects::fields() const {
   for (auto& f : out) if (f.heeds) for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) if (t->id != strip) f.options.push_back ({ t->id, t->name });
   if (view) {
     std::erase_if (out, [&] (const Field& f) { return ! view->shows (f); });
-    if (e->type == "eq" || e->type == "multiband") { // the picked band first
+    if (e->type == "eq" || e->type == "multiband" || e->type == "width") { // the picked band first
       for (auto& f : out) if (f.group.empty()) f.group = "All bands";
       std::ranges::stable_partition (out, [] (const Field& f) { return f.group != "All bands"; });
     }
@@ -180,7 +180,7 @@ void Effects::sync() {
   }
   if (view) view->sync();
   host.desk().player.glass.look (view ? open : std::string(), view ? view->beside() : std::string());
-  settings.knobsFirst = e && view && (e->type == "eq" || e->type == "multiband" || e->type == "gate");
+  settings.knobsFirst = e && view && (e->type == "eq" || e->type == "multiband" || e->type == "gate" || e->type == "width");
   settings.show (fields());
   resized();
   repaint(); kinds->repaint(); presets.repaint();
