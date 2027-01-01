@@ -411,7 +411,7 @@ namespace {
           std::vector<daw::Json> was; for (const auto& k : settings) was.push_back (valueOf (type, *fx()->data, k));
           const bool rail = settings.size() == 1; auto* n = pic()->node (name); if (! n) { want (false, juce::String (name) + " is not there."); return; }
           const auto at = n->getBounds().getCentre().toFloat(); const float w = (float) pic()->getWidth(), h = (float) pic()->getHeight();
-          const float dx = at.x < w * .3f || (at.x > w * .55f && at.x < w * .8f) ? 24.f : -24.f, dy = at.y > h / 2 ? -22.f : 22.f;
+          const float dx = at.x < w * .3f || (at.x > w * .68f && at.x < w * .8f) ? 24.f : -24.f, dy = at.y > h / 2 ? -22.f : 22.f;
           pull (name, dx, dy);
           for (size_t i = 0; i < settings.size(); i++) want (valueOf (type, *fx()->data, settings[i]) != was[i], juce::String (name) + " does not turn " + str (settings[i]) + (rail ? "." : ", but has two to turn."));
         }
@@ -427,7 +427,7 @@ namespace {
     every ("space", "Gated snare", { { "Decay 3", { "bandFreq3", "band3" } }, { "Pre-delay and mix", { "predelay", "mix" } }, { "Decay and distance", { "decay", "distance" } }, { "Length", { "hold" } } });
     every ("distortion", "Classic crunch", { { "Focus", { "focusFreq", "focus" } }, { "Low", { "lowFreq", "low" } }, { "Mid", { "midFreq", "mid" } }, { "High", { "highFreq", "high" } }, { "Tight", { "tight" } }, { "Top", { "top" } }, { "Clean below", { "clean" } }, { "Drive and lean", { "lean", "drive" } } });
     every ("phase", "", { { "Turn 1", { "freq1", "turn1" } }, { "Turn 2", { "freq2", "turn2" } }, { "Turn 3", { "freq3", "turn3" } }, { "Turn 4", { "freq4", "turn4" } }, { "Rotate", { "rotate" } }, { "Mono below", { "mono" } }, { "Time", { "delay" } } });
-    every ("width", "Modern and wide", { { "Band 2", { "width2", "split1" } }, { "Band 2 spread", { "spread2" } }, { "Band 2 pan", { "pan2" } }, { "Border 1", { "split1" } }, { "Mono below", { "under" } } });
+    every ("width", "Pad all around", { { "Band 2", { "width2", "split1" } }, { "Band 2 spread", { "spread2" } }, { "Band 2 pan", { "pan2" } }, { "Border 1", { "split1" } }, { "Mono below", { "under" } } });
     once ("Steps of the Delay", [&] {
       open ("delay", "Three, three, two"); const auto& p = *pic(); const double was = value ("level4");
       juce::Component* step = nullptr; for (auto* c : p.getChildren()) if (c->getTitle() == "Step 4 level") step = c;
@@ -437,7 +437,7 @@ namespace {
       down (a); up (a, a); d.tick(); want (same (value ("level4"), 0), "A click does not turn a step off.");
     }, [&] { return true; }, 3);
     once ("Bands of the Width", [&] {
-      open ("width", "Modern and wide"); const double many = value ("bands"), edge = value ("split1");
+      open ("width", "Pad all around"); const double many = value ("bands"), edge = value ("split1");
       twice (.1f, .1f); want (value ("bands") == many + 1 && value ("split1") < edge && same (value ("split2"), edge), "A double-click does not split a band.");
       pull ("S", 0, 0); want (d.listening() == "2", "S does not play the band alone."); picture ("bands of the Width"); pull ("S", 0, 0);
       key ("Band 2", juce::KeyPress::deleteKey); want (value ("bands") == many, "Delete does not remove a band.");

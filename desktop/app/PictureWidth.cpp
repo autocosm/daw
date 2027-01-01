@@ -240,7 +240,7 @@ private:
     for (int n = 1; n <= all; n++) { // the numbers
       const auto [a, b] = ends (n); const double x = middle (n) * w, wide = b - a; const auto [m, s] = heard[(size_t) n]; const auto hue = n == pick ? WHITE : HUES[n - 1];
       flat = flat && s <= m * 1e-5; opens = opens && band_ (n).width > 0;
-      if (wide > 78) d.words (isOn (n) ? part (v ("width", n)) : juce::String ("Off"), x + (n == pick ? 32 : 17), std::clamp ((line (n) - half (n)) * H + 4, 14., H), hue);
+      if (wide > 78) d.words (isOn (n) ? part (v ("width", n)) : juce::String ("Off"), x + (n == pick ? 37 : 17), std::clamp ((line (n) - half (n)) * H + 4, 14., H), hue);
       if (wide > 78 && isOn (n) && v ("spread", n) > 0) d.words ("+" + part (v ("spread", n)), x + 19, (under (n) + v ("spread", n) * EXTRA) * H + 4, hue);
       if (wide > 62 && m + s > 1e-9) { const double lost = 10 * std::log10 (m / (m + s) + 1e-6); d.words ((wide > 104 ? "In mono " : "") + (std::abs (lost) < .05 ? juce::String ("0") : number (lost)) + " dB", x, base - 5, lost < -3 ? HOT_ : GREY, Pen::middle); }
     }

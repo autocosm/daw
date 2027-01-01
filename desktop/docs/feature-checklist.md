@@ -158,7 +158,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [ ] 5 · The Field view inside the EQ
 - [x] 5 · Pictures with points for the multiband, Noise Gate, maximizer, graphic EQ and gain; pictures of the compressor, the simple reverb and saturation
 - [x] 5 · Set gain, Set threshold, Set thresholds and Match level: listen for a few seconds, then set it
-- [ ] 5 · Pictures with points for the Advanced Reverb, delay, distortion, phaser, flanger, chorus, rotary, ring modulator, phase and width
+- [x] 5 · Pictures with points for the Advanced Reverb, delay, distortion, phaser, flanger, chorus, rotary, ring modulator, phase and width
 - [ ] 5 · The sound modules' panels: sample, shapes, envelopes, harmonics, scope
 - [ ] 5 · Patch bay with cables and modules
 - [ ] 5 · Drums in Play: the Play view, patterns by letter, steps and rolls, a foldable group with a row and a strip for every drum
