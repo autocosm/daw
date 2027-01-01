@@ -1,6 +1,8 @@
 /* Drums: single ones as strips with effects, sends and undo, their patterns and steps, kits, and a drum that gets a track of its own. */
 #include "../edit/Drums.h"
+#include "../edit/Fields.h"
 #include "../edit/Freeze.h"
+#include "../edit/Kits.h"
 #include "../edit/Routes.h"
 #include "../engine/Render.h"
 #include "DeskSet.h"
@@ -35,7 +37,7 @@ namespace {
     static std::string drum (const Song& s, size_t i) { return s.tracks[0]->id + "/" + idOf (s, i); }
     static std::string letters (const Track& t) { std::string out; for (const auto& x : drums::patterns (t)) out += x.letter; return out; }
 
-    void runTest() override { try { strips(); undo(); steps(); patterns(); machines(); split(); } catch (const std::exception& e) { expect (false, e.what()); } }
+    void runTest() override { try { strips(); undo(); steps(); patterns(); machines(); turned(); saved(); split(); } catch (const std::exception& e) { expect (false, e.what()); } }
 
     void strips() {
       beginTest ("A single drum has effects and sends of its own, like any strip");
@@ -180,6 +182,70 @@ namespace {
       drums::remove (s, drum (s, 2)); expect (s.track (t)->kit.size() == 1 && s.track (t)->clips[0].notes->size() == 3);
       while (! drums::add (s, t).empty()) {}
       expectEquals ((int) s.track (t)->drums().size(), drums::MOST);
+    }
+
+    void turned() {
+      beginTest ("A drum is renamed, colored and turned like a track, and undo knows it");
+      const Room room;
+      Set x (room.at.getChildFile ("data"));
+      auto& d = x.desk;
+      d.create ({ "Strips", 120, 4, 4, { { "drums", "Drums" } } }); x.settle();
+      const auto& s = d.song();
+      const auto t = s.tracks[0]->id, kick = drum (s, 0), snare = drum (s, 1);
+      const auto* one = d.at (kick);
+      expect (one && one->id == kick && one->type == "drum" && one->name == "Kick" && one->to.empty() && one->effects.empty());
+      expect (d.at (t + "/nobody") == nullptr && d.at (t) == s.tracks[0].get());
+      d.change ([&] (Song& y) { nameStrip (y, kick, "Boom"); }); expectEquals (d.at (kick)->name, std::string ("Boom"));
+      d.change ([&] (Song& y) { dyeStrip (y, kick, 30); }); expectEquals (d.at (kick)->color, 30);
+      d.undo(); expect (d.at (kick)->color != 30 && d.at (kick)->name == "Boom");
+      d.undo(); expectEquals (d.at (kick)->name, std::string ("Kick"));
+      d.turn ([&] (Song& y) { turnStrip (y, snare, [] (Strip& z) { z.volume = -7; z.pan = .25; z.mute = true; }); });
+      expect (d.at (snare)->strip.volume == -7 && d.at (snare)->strip.pan == .25 && d.at (snare)->strip.mute && ! d.audible (snare) && d.audible (kick));
+      d.turn ([&] (Song& y) { turnStrip (y, t, [] (Strip& z) { z.volume = -2; }); }); expect (s.tracks[0]->strip.volume == -2);
+      std::string bus;
+      d.change ([&] (Song& y) { bus = addBus (y, { kick }); });
+      expect (s.strip (bus)->name == "Kick" && d.at (kick)->to == bus && d.at (snare)->to.empty());
+      const auto second = [&] { std::string id; d.change ([&] (Song& y) { id = addBus (y, { kick }); }); return id; }();
+      expectEquals (s.strip (second)->name, std::string ("Kick 2"));
+      d.undo(); d.undo(); expect (d.at (kick)->to.empty() && s.buses.empty());
+      expect (d.at (snare)->strip.volume == -7, "Undo turns back what was turned since.");
+
+      // the settings of one that the synth plays
+      d.change ([&] (Song& y) { drums::loadKit (y, t, "Analog kit"); });
+      auto pad = s.tracks[0]->drums()[0];
+      const auto fields = drumFields (pad);
+      expect (std::ranges::any_of (fields, [] (const auto& f) { return f.id.starts_with ("synth."); }), "The synth of a drum has no settings.");
+      for (const auto& f : fields) if (f.options.empty() && f.id.starts_with ("synth.")) { const auto had = drumValue (pad, f.id); setDrum (pad, f.id, f.dial.max); expect (drumValue (pad, f.id) != had || had == Json (f.dial.max), f.id); }
+    }
+
+    void saved() {
+      beginTest ("Kits that somebody saves go along with their sounds");
+      const Room room;
+      Set x (room.at.getChildFile ("data"));
+      auto& d = x.desk;
+      d.create ({ "Kits", 120, 4, 4, { { "drums", "Drums" } } }); x.settle();
+      const auto t = d.song().tracks[0]->id;
+      const auto file = room.at.getChildFile ("hit.wav");
+      tone (file, .3, 200);
+      d.pool.put ({ "hit", "Hit", file, {}, {} });
+      d.change ([&] (Song& y) { setSample (*y.edit (t), Place (drum (y, 0)).drum, "hit", "Hit"); addSend (y, drum (y, 1), addEffectsBus (y, "reverb", {})); });
+      const auto folder = room.at.getChildFile ("kits");
+      Kits kits (folder);
+      expect (kits.names().empty() && ! kits.find ("Mine") && kits.save ("Mine", d.song().tracks[0]->drums(), d.pool) && kits.save ("Another", d.song().tracks[0]->drums(), d.pool));
+      expect (kits.names() == std::vector<std::string> { "Another", "Mine" } && kits.find ("mINE") == "Mine");
+      file.deleteFile();
+      const Kits again (folder); // as when the app starts another day, with another song
+      expect (again.names().size() == 2);
+      Set late (room.at.getChildFile ("late"));
+      auto& other = late.desk.pool;
+      const auto pads = again.open ("Mine", other, room.at.getChildFile ("other"));
+      expect (pads.is_array() && pads.size() == d.song().tracks[0]->drums().size());
+      expect (! pads[1].contains ("sends") || pads[1]["sends"].empty(), "A kit has nothing of the project.");
+      const auto id = pads[0]["file"]["fileId"].get<std::string>();
+      expect (other.opener (id) && other.opener (id)(), "The sound of a kit did not come with it.");
+      d.change ([&] (Song& y) { drums::loadKit (y, t, "Mine", &pads); });
+      expect (d.song().tracks[0]->source ("drums")->value ("preset", std::string()) == "Mine" && d.song().tracks[0]->drums()[0]["kind"] == "file");
+      expect (kits.remove ("Mine") && ! kits.find ("Mine") && Kits (folder).names().size() == 1);
     }
 
     void split() {

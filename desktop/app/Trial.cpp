@@ -329,6 +329,9 @@ namespace {
     auto& panel = *shell.details();
     auto& console = *shell.mixer();
     const auto song = d.song();
+    const auto had = d.track();
+    const auto was = panel.shown();
+    const bool mixing = panel.mixing();
     const auto key = [&] (int k, juce::juce_wchar c = 0) { shell.keyPressed ({ k, juce::ModifierKeys(), c }); };
     const auto press = [&] (juce::Component& c, juce::Point<float> p, int mods = 0) { over = &c; down (p, mods); up (p, p, mods); };
     const auto button = [&] (juce::Component& in, const char* text) { bool found = false; std::function<void (juce::Component&)> look = [&] (juce::Component& c) { for (auto* x : c.getChildren()) { if (auto* b = dynamic_cast<juce::Button*> (x); b && ! found && x->isVisible() && b->isEnabled() && (b->getButtonText() == text || b->getTitle() == text)) { found = true; b->onClick(); return; } look (*x); } }; look (in); want (found, "There is no button " + juce::String (text) + "."); };
@@ -396,14 +399,14 @@ namespace {
 
     // the song goes on, and the steps with it
     if (shell.audio.devices.getCurrentAudioDevice()) {
-      const bool had = stage.chase();
+      const bool along = stage.chase();
       stage.chase (true); d.seek (clips()[2].start + .01); d.playPause();
       bool went = false;
       for (int i = 0; i < 200 && ! went; i++) { juce::Thread::sleep (20); d.tick(); shell.follow(); went = d.player.playing() && beat.block()->id == clips()[2].id; }
       picture ("following");
       want (went, "The steps do not follow the song.");
       if (d.player.playing()) d.playPause();
-      stage.chase (had); d.seek (0);
+      stage.chase (along); d.seek (0);
     }
 
     // drums
@@ -443,6 +446,8 @@ namespace {
     for (int i = 0; i < 60 && ! (plain (d.song()) == plain (song)); i++) d.undo();
     d.tick();
     want (plain (d.song()) == plain (song), "The song is not what it was before the drums.");
+    if (mixing) panel.showMixer (true); else panel.show (was);
+    d.mark (had); d.show (had); d.tick();
     over = &view.lanes;
   }
 

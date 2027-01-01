@@ -862,7 +862,8 @@ void Tracks::dragTracks (int y, bool done) {
   if (! done) { if (y < above() + 14) scrollTo (at.left, at.top - 8); else if (y > getHeight() - 26) scrollTo (at.left, at.top + 8); dropAt = yOf (to); repaint(); return; }
   dropAt = -1; repaint();
   auto& d = host.desk();
-  const auto ids = d.marked();
+  auto ids = d.marked();
+  std::erase_if (ids, [] (const auto& x) { return ! Place (x).drum.empty(); }); // single drums have their places in the group
   const auto who = ids.size() == 1 ? str (d.song().stripName (ids[0])) : str (count (ids.size(), "track"));
   if (d.change ([&] (Song& s) { moveTracks (s, ids, to); })) host.say ("Moved " + who + ". Undo puts " + (ids.size() == 1 ? "it" : "them") + " back.");
 }

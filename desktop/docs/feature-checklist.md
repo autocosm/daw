@@ -161,8 +161,8 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [x] 5 · Pictures with points for the Advanced Reverb, delay, distortion, phaser, flanger, chorus, rotary, ring modulator, phase and width
 - [x] 5 · The sound modules' panels: sample, shapes, envelopes, harmonics, scope
 - [x] 5 · Patch bay with cables and modules
-- [ ] 5 · Drums in Play: the Play view, patterns by letter, steps and rolls, a foldable group with a row and a strip for every drum
-- [ ] 5 · Effects and automation on single drums
+- [x] 5 · Drums in Play: the Play view, patterns by letter, steps and rolls, a foldable group with a row and a strip for every drum
+- [x] 5 · Effects on single drums, and effects that listen to one; their automation plays, and is edited with part 4
 - [ ] 5 · Stunts: eight tricks to hold in the Play view, kept as blocks
 - [x] 5 · The Mix view with the Field: the mix by frequency, pan and loudness, with handles for pan and EQ
 - [ ] 5 · Room and Clash in the Mix view
