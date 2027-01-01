@@ -5,6 +5,10 @@
 
 namespace daw {
 
+/* Makes a folder and those around it, and says whether it is there. Several threads may want the same one at the same moment: JUCE then tells all but the
+   first that it failed. */
+bool haveFolder (const juce::File&);
+
 class ProjectFile {
 public:
   /* Opens a folder, the project.json in it, or a zip. Throws std::runtime_error with a sentence to show. A zip is unpacked into `unpackInto`,

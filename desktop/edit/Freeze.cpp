@@ -125,7 +125,7 @@ bool Recording::holds (const Song& s) const {
 
 Recording::Done Recording::run (const std::function<bool (double)>& progress) const {
   if (! problem.empty()) throw std::runtime_error (problem);
-  if (! folder.createDirectory()) throw std::runtime_error ("Nothing can be written to " + folder.getFullPathName().toStdString() + ".");
+  if (! haveFolder (folder)) throw std::runtime_error ("Nothing can be written to " + folder.getFullPathName().toStdString() + ".");
   const auto& clips = song.tracks[0]->clips;
   SoundMap sounds;
   for (const auto& [id, open] : openers) { try { if (auto source = open()) sounds[id] = std::make_shared<Sound> (atRate (std::move (source), rate)); } catch (const std::exception&) {} } // it is left out, as when it plays

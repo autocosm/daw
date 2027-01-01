@@ -202,7 +202,7 @@ private:
 // ---------- Additive: harmonics to draw, and the way from Tone A to Tone B
 class HarmonicPicture : public Drawing {
 public:
-  HarmonicPicture (Voicing& s, const char& t) : Drawing (s, "Harmonics", HEAD, TAIL), sound (s), tone (t) {
+  HarmonicPicture (Voicing& s, const char& t) : Drawing (s, "Harmonics", HEAD, TAIL), tone (t) {
     deaf = true;
     points ({ { "Morph", WHITE, Point::Look::dot, "morph", {}, [this] { return std::pair (FROM + fx["morph"] * (TO - FROM), 1 - 13 / std::max (60., (double) getHeight())); }, [] (double x, double) { return Changes { { "morph", std::clamp ((x - FROM) / (TO - FROM), 0., 1.) } }; } } });
     sync();
@@ -247,7 +247,6 @@ private:
   static constexpr float HEAD = 24, TAIL = 40;
   static constexpr double DEEP = 54, FROM = .12, TO = .88;
   static double tall (double v) { return v > 0 ? std::clamp (1 + 20 * std::log10 (v) / DEEP, 0., 1.) : 0; }
-  Voicing& sound;
   const char& tone;
   daw::inst::Levels a {}, b {}, mix {};
 };
