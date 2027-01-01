@@ -38,11 +38,12 @@
       this.resting = false; // while the mix sleeps, see mastering.js
       this.seam = SEAM / engine.ctx.sampleRate;
       this.working = () => []; // ids of the strips somebody is working on. The app replaces it
-      this.onchange = null;    // a track has begun or stopped playing from its print
+      this.onchange = null;    // a track has begun or stopped playing from its print, or being recorded
       this.code = mark([...Object.values(DAW.effects), ...Object.values(DAW.types), ...Object.entries(DAW).filter(([k, v]) => typeof v === 'function' && !/view/i.test(k)).map(x => x[1]), JSON.stringify(DAW.samplerLibrary)].join()); // an update that changes one of them makes old prints useless
       this.known = new Map();  // channel -> what was last seen of it
       this.reels = new Map();  // key -> reel
       this.jobs = new Map();   // channel -> {part}, how far its recording has come
+      this.begun = new Set();  // channels whose recording has begun and is not in use yet, also between two stretches of it
       this.ready = DAW.files.get(INDEX).then(async saved => { // key -> {bytes, at}, with 0 bytes for silence
         this.have = new Map(saved);
         for (const key of await DAW.files.keys() ?? []) if (key.startsWith('print-') && !this.have.has(key)) DAW.files.remove(key);
@@ -145,6 +146,8 @@
     verify() {
       for (const c of this.engine.channels) if (c.print && this.plan(c).keys.join() !== c.print.keys) this.lift(c);
     }
+    /* Whether a channel is being recorded. */
+    making(c) { return this.begun.has(c); }
     lift(c) { this.transport.cover(c, null); this.onchange?.(c); }
     /* The tracks that should be printed, the dearest first. */
     choose(free) {
@@ -168,13 +171,16 @@
       this.chosen = now;
       this.wanted = this.on ? this.choose(engine.channels.filter(c => !busy.has(c.id) && !c.routes.length)) : []; // drums that go to other buses would be missing there
       this.queue = [];
+      const going = new Set(this.jobs.keys()); // recordings that go on
       for (const c of this.wanted) {
         const {keys, since, whole} = this.plan(c);
         if (now - since < CALM || !whole) continue;
+        going.add(c);
         const todo = keys.flatMap((k, i) => k && !this.have.has(k) ? [i] : []);
         if (!todo.length) { if (!c.print) this.cover(c, keys); }
         else this.queue.push({c, todo, keys});
       }
+      for (const c of this.begun) if (!going.has(c)) { this.begun.delete(c); this.onchange?.(c); }
       const cores = navigator.hardwareConcurrency || 2, most = transport.playing ? 1 : DAW.clamp(cores >> 1, 1, 3);
       if (!this.strained) for (const x of this.queue) if (this.jobs.size < most && !this.jobs.has(x.c)) this.make(x);
     }
@@ -200,6 +206,7 @@
         print.keys = keys.join();
         for (const k of keys) if (k) this.have.get(k).at = Date.now();
         this.transport.cover(c, print);
+        this.begun.delete(c);
         this.onchange?.(c);
       } finally { this.covering = false; }
     }
@@ -221,6 +228,7 @@
       const only = structuredClone({version: DAW.Project.VERSION, bpm: project.bpm, meter: project.meter.list, buses: [], master: {effects: []}, channels: cast.map(x => ({...DAW.DrumWays.without(project.channelJSON(x)), to: '', strip: {...x.strip, mute: x !== c, solo: false}, lanes: x.lanes.filter(l => /^(snd|fx)\./.test(l.id))}))});
       const job = {part: 0};
       this.jobs.set(c, job);
+      if (!this.begun.has(c)) { this.begun.add(c); this.onchange?.(c); }
       const stopped = () => !this.on || this.resting || !this.engine.channels.includes(c) || (this.known.get(c)?.keys.join() ?? was) !== was;
       const busy = async () => { while (this.strained && !stopped()) await new Promise(r => setTimeout(r, 300)); };
       try {

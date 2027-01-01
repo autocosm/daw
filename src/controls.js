@@ -187,7 +187,7 @@
     pointer: 'M6 3.500 18.500 13l-6 .8-3 5.700z', pencil: 'M4.500 19.500l1-4L16 5l3 3L8.500 18.500zM14 7l3 3', eraser: 'M8.500 19.500 4 15 14 4.500l6 6-8.500 9zM9 9.800l6 6M8.500 19.500H20',
     glue: 'M8.500 10.500h7l1.500 10H7zM10 10.500V7.500l2-4 2 4v3', hush: 'M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9.500l5 5M20.500 9.500l-5 5', fade: 'M3.500 19 20.500 5v14z',
     slip: 'M4 5v14M20 5v14M8 12h8M10.500 9 7.500 12l3 3M13.500 9l3 3-3 3', marquee: 'M4 8V5h3M10.500 5h3M17 5h3v3M20 10.500v3M20 16v3h-3M13.500 19h-3M7 19H4v-3M4 13.500v-3',
-    fold: 'M7 10l5 5 5-5',
+    fold: 'M7 10l5 5 5-5', wait: 'M12 4a8 8 0 1 1-8 8',
     lowcut: 'M4 20C4.500 11 7 7 12 7h9', highcut: 'M3 7h9c5 0 7.500 4 8 13', lowshelf: 'M3 7h4c5 0 5 10 10 10h4', highshelf: 'M3 17h4c5 0 5-10 10-10h4',
     lanes: 'M3 17l5-9 5 6 3-4 5-5M3 21h18',
     wide: 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4', high: 'M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4'
@@ -353,14 +353,16 @@
   };
 
   /* The snowflake of a channel. Plain: it plays live. Half frosted: the DAW plays it from a background recording for now (prints.js), and it can still be
-     frozen. Frosted: frozen by hand (freeze.js). An audio track cannot be frozen, so it has a snowflake only while it is half frosted, and that is no button. */
+     frozen. Frosted: frozen by hand (freeze.js). While a background recording is being made, a turning circle takes the snowflake's place.
+     An audio track cannot be frozen, so it has the button only for the two that come by themselves, and then it cannot be pressed. */
   DAW.viewFreeze = (button, c, project) => {
-    const half = !!c.print && !c.frozen, can = !!c.frozen || project.canFreeze(c);
-    button.hidden = c.type === 'audio' && !half;
+    const half = !!c.print && !c.frozen, wait = !half && !c.frozen && DAW.prints.making(c), can = !!c.frozen || project.canFreeze(c);
+    button.hidden = c.type === 'audio' && !half && !wait;
     button.disabled = !can;
     button.classList.toggle('half', half);
+    if (button.classList.toggle('wait', wait) !== (button.dataset.icon === 'wait')) { button.dataset.icon = wait ? 'wait' : 'ice'; button.replaceChildren(DAW.icon(button.dataset.icon)); } // only on a change, or it would never get round
     button.setAttribute('aria-pressed', !!c.frozen);
-    button.setAttribute('aria-label', c.frozen ? `Unfreeze ${c.name}` : !half ? `Freeze ${c.name}` : can ? `Freeze ${c.name}, which plays from a background recording now` : `${c.name} plays from a background recording`);
+    button.setAttribute('aria-label', c.frozen ? `Unfreeze ${c.name}` : !half && !wait ? `Freeze ${c.name}` : `${can ? `Freeze ${c.name}, which` : c.name} ${half ? 'plays from a background recording now' : 'is being recorded in the background'}`);
   };
   /* Shows on a button how a strip is set: mono, stereo or split. Pressing it goes to the next of the three. */
   const MODES = {mono: 'Mono', stereo: 'Stereo', split: 'Stereo split'};

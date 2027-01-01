@@ -42,7 +42,7 @@
   // ---------- timeline
   const timeline = DAW.timeline = new DAW.Timeline(project, transport, {
     select, say, selected: strip, snapping: () => ui.snap, save: () => { mixer.dirty = true; save(); },
-    clip: () => { editButtons(); mixer.dirty = true; if (seen() === 'notes') drawRoll(); else if (seen() === 'sound' && channel()?.type === 'drums') drawEditor(); }, source: setSource, loop: setLoop, effects: () => show('effects'), fold: open => { ui.project = open; save(); }, cues: open => { ui.cues = open; save(); },
+    clip: () => { editButtons(); mixer.dirty = true; if (seen() === 'notes') drawRoll(); else if (seen() === 'sound' && channel()?.type === 'drums') drawEditor(); }, source: setSource, loop: setLoop, fold: open => { ui.project = open; save(); }, cues: open => { ui.cues = open; save(); },
     dye: (c, e) => dyeMenu(c, e), menu: (kind, what, e) => menus[kind](what, e),
     close: c => deleteStrip(c), freeze: c => freeze(c), cold: c => cold(c), open: k => { if (!timeline.chosen.has(k.id)) timeline.choose(k.id); const c = project.find(k.id).channel; if (c.type === 'drums' && k.kind === 'notes') DAW.Play.open('drums', k); else if (k.kind === 'notes') show('notes'); else if (!cold(c)) tools.settings(k.id); },
     place, folded: () => { mixer.dirty = true; if (ui.console) mixer.build(); if (!project.strip(ui.channel)) ui.channel = strip()?.id ?? ''; save(); }, pattern: k => DAW.Play.open('drums', k)
@@ -1058,7 +1058,7 @@
     field: {el: h('div', {className: 'plot sound-field map'}), get can() { return rack() !== engine.main; }, get on() { return !!ui.field; }, set on(v) { ui.field = v; save(); }}
   };
   function lamps() {
-    timeline.lamps(); mixer.dirty = true;
+    mixer.dirty = true;
     for (const el of $('chain').querySelectorAll('[data-effect]')) {
       const e = rack()?.effects.find(e => e.id === el.dataset.effect);
       if (e) { el.classList.toggle('off', !e.on); el.querySelector('.power').setAttribute('aria-pressed', e.on); }

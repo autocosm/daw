@@ -10,10 +10,11 @@ While `channel.frozen` is set its notes cannot be edited. Changing the tempo unf
 the same on both sides is kept as mono, to save memory. Recordings have ids starting `ice-`; at the next start `project.sweep` deletes
 stored ones that the project no longer mentions. `project.trim()` lets go of decoded sounds that nothing uses.
 
-The snowflake of a track shows both this and the background recordings below (`DAW.viewFreeze` in src/controls.js). Plain: it plays
-live. Half frosted: it plays from a background recording for now, and a click freezes it as usual. Frosted: frozen by hand. Audio tracks
-cannot be frozen, so theirs shows only while half frosted and is no button. Rows folded into one line (`.slim`) show only frosted ones,
-since a mark that comes and goes by itself would move the other buttons. The Load window shows the same mark beside its count.
+The snowflake button of a track shows both this and the background recordings below (`DAW.viewFreeze` in src/controls.js). Plain: it plays
+live. A turning circle: it is being recorded in the
+background (`Prints.making`). Half frosted: it plays from a background recording for now, and a click freezes it as usual. Frosted: frozen by hand. Audio tracks
+cannot be frozen, so theirs shows only the two states that come by themselves and cannot be pressed. In rows folded into one line (`.slim`)
+a hidden one keeps its place, so that the other buttons line up. The Load window shows the same mark beside its count.
 
 ## Heavy projects
 

@@ -15,7 +15,7 @@
   const DRUM = 28;  // height of the row of a single drum, with its line
 
   DAW.Timeline = class {
-    /* on: {select(channel), source(channel, type), freeze(channel), selected(), clip(), loop(on), effects(), save(), snapping(),
+    /* on: {select(channel), source(channel, type), freeze(channel), selected(), clip(), loop(on), save(), snapping(),
        close(channel), open(clip), fold(open), dye(channel, event), menu(kind, what, event), folded(channel), place(strip, to) for another place in the list, pattern(clip) to open a drum pattern in Play} */
     constructor(project, transport, on) {
       Object.assign(this, {project, transport, on, pps: 40, row: 66, selected: null, chosen: new Set(), marked: new Set(), dirty: true});
@@ -214,11 +214,10 @@
       const flip = (key, text, label) => h('button', {type: 'button', className: key, 'aria-label': label, onclick: () => set({[key]: !d.strip[key]})}, text);
       r.name = DAW.nameField('name', 'Drum name', () => d.name, v => project.edit(() => { d.name = v; }));
       r.mute = flip('mute', 'M', 'Mute'); r.solo = flip('solo', 'S', 'Solo');
-      r.fx = h('button', {type: 'button', className: 'fx', onclick: () => { on.select(d); on.effects(); }}, 'FX');
       const dial = p => DAW.slimKnob(p, d.name, () => d.strip[p.id], v => { d.setStrip({[p.id]: v}); on.save(); });
       r.pan = dial(PAN); r.volume = dial(VOLUME); r.level = h('i');
       r.dye = h('button', {type: 'button', className: 'dye', onclick: e => on.dye(d, e)});
-      r.head = h('div', {className: 'strip drum-strip'}, r.dye, r.name, h('div', {className: 'keys'}, r.mute, r.solo, r.fx), r.pan, r.volume, h('div', {className: 'level'}, r.level));
+      r.head = h('div', {className: 'strip drum-strip'}, r.dye, r.name, h('div', {className: 'keys'}, r.mute, r.solo), r.pan, r.volume, h('div', {className: 'level'}, r.level));
       r.head.addEventListener('pointerdown', e => {
         if (DAW.forMenu(e)) e.preventDefault();
         on.select(d);
@@ -236,14 +235,13 @@
     }
     syncDrums(now) {
       for (const [d, r] of this.drums) {
-        const {mute, solo} = d.strip, fx = d.effects.some(e => e.active);
+        const {mute, solo} = d.strip;
         DAW.tint(r.el, d);
         r.el.style.setProperty('--group', DAW.paint(d.host));
         r.el.classList.toggle('on', d === now); r.el.classList.toggle('silent', !d.audible); r.el.classList.toggle('picked', this.marked.has(d.id));
         r.name.sync(); r.pan.sync(); r.volume.sync();
         r.lane.setAttribute('aria-label', `Hits of ${d.name}`); r.dye.setAttribute('aria-label', `Color of ${d.name}`);
         r.mute.setAttribute('aria-pressed', mute); r.solo.setAttribute('aria-pressed', solo);
-        r.fx.classList.toggle('lit', fx); r.fx.setAttribute('aria-label', `Effects on ${d.name}${fx ? ', in use' : ''}`);
       }
     }
     makeRow(c) {
@@ -254,7 +252,6 @@
       r.mode = h('button', {type: 'button', className: 'mode', onclick: () => project.edit(() => c.setMode(c.nextMode))});
       r.type = h('select', {className: 'source', 'aria-label': 'Sound source', onchange: () => { r.type.blur(); on.source(c, r.type.value); }},
         Object.entries(DAW.types).map(([t, C]) => h('option', {value: t}, C.label)));
-      r.fx = h('button', {type: 'button', className: 'fx', onclick: () => { on.select(c); on.effects(); }}, 'FX');
       r.ice = h('button', {type: 'button', className: 'ice', onclick: () => on.freeze(c)}, DAW.icon('ice'));
       const dial = p => DAW.knob(p, () => c.strip[p.id], v => { c.setStrip({[p.id]: v}); on.save(); });
       r.pan = dial(PAN); r.sides = DAW.stereoPan(() => c.strip, v => { c.setStrip(v); on.save(); }); r.volume = dial(VOLUME);
@@ -263,7 +260,7 @@
       r.close = h('button', {type: 'button', className: 'close', onclick: () => on.close(c)}, DAW.icon('close'));
       r.fold = h('button', {type: 'button', className: 'unfold', onclick: () => this.fold(c)}, DAW.icon('fold'));
       r.head = h('div', {className: 'strip'}, r.dye, r.close, r.fold, h('div', {className: 'who'}, h('div', {className: 'id'}, r.name, r.type),
-        h('div', {className: 'keys'}, r.mute, r.solo, r.mode, r.fx, r.ice)),
+        h('div', {className: 'keys'}, r.mute, r.solo, r.mode, r.ice)),
         r.pan, r.sides, r.volume, h('div', {className: 'level'}, r.level));
       r.head.addEventListener('pointerdown', e => {
         // pressing the header itself, not one of its controls, marks the channel for the Delete button
@@ -326,19 +323,9 @@
         const n = [...project.engine.strips, ...project.engine.drums].filter(s => s.strip[key]).length, b = document.getElementById(id);
         b.disabled = !n; b.setAttribute('aria-pressed', !!n); b.setAttribute('aria-label', n ? `Turn off every ${key}, ${n} on` : `Turn off every ${key}`);
       }
-      this.lamps();
       this.placeLoop();
       this.globals.place();
       this.layout();
-    }
-    /* Lights FX on channels whose effects change the sound. */
-    lamps() {
-      for (const [d, r] of this.drums) r.fx.classList.toggle('lit', d.effects.some(e => e.active));
-      for (const {fx, channel: c} of this.rows.values()) {
-        const on = c.effects.some(e => e.active);
-        fx.classList.toggle('lit', on);
-        fx.setAttribute('aria-label', `Effects on ${c.name}${on ? ', in use' : ''}`);
-      }
     }
     placeClips(r) {
       for (const k of r.channel.clips) {

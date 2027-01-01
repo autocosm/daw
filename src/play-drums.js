@@ -9,7 +9,7 @@
       Object.assign(this, {on, wide: true, rows: [], left: 0, dirty: true});
       const view = this.view = DAW.drums, button = (text, fn, props) => h('button', {type: 'button', onclick: fn, ...props}, text), can = fn => () => { if (!view.on.busy()) fn(); };
       this.title = h('div', {className: 'beat-title'});
-      this.top = h('div', {className: 'beat-top'}); // the group's own mute, solo, effects and freeze
+      this.top = h('div', {className: 'beat-top'}); // the group's own mute, solo and freeze
       this.add = button('Add a drum', () => view.addDrum(), {className: 'plus'}); this.add.prepend(DAW.icon('add'));
       this.song = h('canvas', {className: 'beat-song', role: 'img', 'aria-label': 'Where the patterns play in the song'});
       this.line = h('i', {className: 'song-line', ariaHidden: 'true'}); // the playhead
@@ -85,16 +85,14 @@
         this.count = h('span');
         this.title.replaceChildren(h('i', {className: 'dab'}), pick, this.count);
         const r = this.head = DAW.Play.row(g, on);
-        this.fx = h('button', {type: 'button', className: 'fx', onclick: () => view.on.fx(this.group)}, 'FX');
         this.ice = h('button', {type: 'button', className: 'ice', onclick: () => view.on.freeze(this.group)}, DAW.icon('ice'));
-        this.top.replaceChildren(r.mute, r.solo, this.fx, this.ice, r.level.parentNode);
+        this.top.replaceChildren(r.mute, r.solo, this.ice, r.level.parentNode);
       }
-      const lit = g.effects.some(e => e.active), n = g.source.pads.length, now = on.selected();
+      const n = g.source.pads.length, now = on.selected();
       this.head.sync(now);
       this.title.firstChild.style.background = DAW.paint(g);
       this.title.classList.toggle('on', g === now);
       this.count.textContent = `${n} ${n === 1 ? 'track' : 'tracks'}`;
-      this.fx.classList.toggle('lit', lit); this.fx.setAttribute('aria-label', `Effects on ${g.name}${lit ? ', in use' : ''}`);
       DAW.viewFreeze(this.ice, g, on.project);
     }
     drawLetters() {

@@ -13,6 +13,8 @@
 #load-box .tick{display:flex;align-items:center;gap:7px;margin:10px 0 4px}#load-box .tick input{accent-color:var(--ink);margin:0}
 /* a snowflake between live and frozen: the track plays from a background recording */
 .ice.half{--frost:light-dark(#bfe3f5,#2c6585);background:linear-gradient(135deg,transparent 50%,var(--frost) 50%)}.ice.half:disabled{opacity:1!important;pointer-events:none}
+/* being recorded */
+.ice.wait .icon{animation:turning 1s linear infinite}.ice.wait:disabled{opacity:1!important;pointer-events:none}@keyframes turning{to{transform:rotate(1turn)}}
 #load-box select{font:inherit;color:inherit;height:26px;padding:0 6px;border:1.5px solid var(--line);border-radius:7px;background:none}
 @media(max-width:1340px){.clock{gap:0 22px}#load .bar{flex-basis:44px}.duo{flex-basis:130px}}
 @media(max-width:1200px){.clock{gap:0 15px}#hud,.gauges{gap:0 13px}.duo{flex-basis:110px}}
