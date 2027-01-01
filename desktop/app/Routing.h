@@ -21,6 +21,7 @@ public:
   void newEffectsBus (const std::string& effect, const Strips&);
   /* Asks first. */
   void removeBus (const std::string& id);
+  void fold (const std::string& track); // shows or hides its drums. No step for undo
   void playInto (const std::string& strip, const std::string& bus);
   /* When the strip is marked along with others, they all send. */
   void send (const std::string& strip, const std::string& bus);

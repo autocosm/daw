@@ -85,6 +85,8 @@ struct Place {
 /* Whether the drums of a track have rows of their own. */
 bool unfolded (const Track&);
 void unfold (Track&, bool);
+/* The drums of a track, as strips. */
+std::vector<std::string> drumStrips (const Track&);
 
 /* The color of the nth new track, as a project keeps it: 18 times the lightness plus the hue. See src/colors.js. */
 int nthColor (int n);

@@ -196,7 +196,9 @@ void Shell::blockMenu (const std::string& id) {
   if (n > 1) item (m, "Join " + str (count (n)), keysOf ('J'), can && same, [&b] { b.join(); });
   item (m, n > 1 ? "Mute " + str (count (n)) : juce::String ("Mute"), {}, can, [&b] { b.hush(); }, std::ranges::all_of (all, [] (const Song::Found& x) { return x.clip->mute; }));
   m.addSeparator();
-  if (! at_->clip->sound && n == 1) { item (m, "Open in the piano roll", {}, can, [this, id] { openBlock (id); }); m.addSeparator(); }
+  if (! at_->clip->sound && n == 1) {
+    if (at_->track->type == "drums") item (m, "Open in Play", {}, true, [this, id] { openPattern (id); });
+    item (m, "Open in the piano roll", {}, can, [this, id] { desk_.show (desk_.song().find (id)->track->id); desk_.pick ({ id }); panel->show (Panel::View::notes); heard(); }); m.addSeparator(); }
   if (sound) {
     item (m, "Gain and fades\u2026"_u, {}, can, [this, id] { rows->tools.settings (id); });
     if (n > 1) item (m, "Crossfade", {}, ! b.pairs().empty(), [&b] { b.cross(); });
@@ -255,8 +257,16 @@ void Shell::openBlock (const std::string& id) {
   const auto f = desk_.song().find (id);
   if (! f) return;
   if (f->clip->sound) { rows->tools.settings (id); return; }
+  if (f->track->type == "drums") { openPattern (id); return; }
   desk_.show (f->track->id); desk_.pick ({ id });
   panel->show (Panel::View::notes);
+  heard();
+}
+/* Goes to Play, and to this block there if one is given. */
+void Shell::openPattern (const std::string& id) {
+  const auto f = id.empty() ? std::nullopt : desk_.song().find (id);
+  main (Main::play);
+  if (f) { rhythm.go (f->track->id, id); rhythm.rest (4000); play->drums.reveal(); }
   heard();
 }
 /* Four bars at the playhead, named after the track. */
@@ -355,22 +365,25 @@ void Shell::chooseSample (const std::string& id, const std::string& pad) {
     const auto f = c.getResult();
     if (f == juce::File()) return;
     settings_.setValue ("imports", f.getParentDirectory().getFullPathName());
-    if (desk_.working()) { say ("Wait until it is done with the last thing."); return; }
-    say ("Reading " + f.getFileName() + "\u2026"_u);
-    auto in = std::make_shared<Incoming>();
-    in->song = desk_.song().id;
-    desk_.inBackground ([this, in, f, id, pad, cache = desk_.pool.unpacked(), safe = SafePointer<Shell> (this)] {
-      in->read = readFiles ({ f }, cache);
-      return [this, in, id, pad, safe] {
-        if (! safe || desk_.song().id != in->song || ! desk_.song().track (id)) return;
-        if (in->read.list.empty() || in->read.list[0].midi) { say (in->read.problems.empty() ? juce::String ("That is no sound file.") : str (in->read.problems[0])); return; }
-        const auto& a = in->read.list[0];
-        for (const auto& e : in->read.sounds) desk_.pool.put (e);
-        if (const auto* i = desk_.pool.get (a.sound); i && i->seconds <= 0) desk_.pool.put (*i, a.seconds);
-        desk_.change ([&] (Step& s) { s.sounds.push_back (id); }, [&] (Song& s) { setSample (*s.edit (id), pad, a.sound, a.name); });
-        say ("Playing " + str (a.name) + " from the keys.");
-      };
-    });
+    loadSample (f, id, pad);
+  });
+}
+void Shell::loadSample (const juce::File& f, const std::string& id, const std::string& pad) {
+  if (desk_.working()) { say ("Wait until it is done with the last thing."); return; }
+  say ("Reading " + f.getFileName() + "\u2026"_u);
+  auto in = std::make_shared<Incoming>();
+  in->song = desk_.song().id;
+  desk_.inBackground ([this, in, f, id, pad, cache = desk_.pool.unpacked(), safe = SafePointer<Shell> (this)] {
+    in->read = readFiles ({ f }, cache);
+    return [this, in, id, pad, safe] {
+      if (! safe || desk_.song().id != in->song || ! desk_.song().track (id)) return;
+      if (in->read.list.empty() || in->read.list[0].midi) { say (in->read.problems.empty() ? juce::String ("That is no sound file.") : str (in->read.problems[0])); return; }
+      const auto& a = in->read.list[0];
+      for (const auto& e : in->read.sounds) desk_.pool.put (e);
+      if (const auto* i = desk_.pool.get (a.sound); i && i->seconds <= 0) desk_.pool.put (*i, a.seconds);
+      desk_.change ([&] (Step& s) { s.sounds.push_back (id); }, [&] (Song& s) { setSample (*s.edit (id), pad, a.sound, a.name); });
+      say (pad.empty() ? "Playing " + str (a.name) + " from the keys." : str (desk_.song().stripName (id + "/" + pad)) + " now plays " + str (a.name) + ".");
+    };
   });
 }
 void Shell::importFiles (const std::vector<juce::File>& files, const std::string& row, double time) {

@@ -21,6 +21,12 @@ std::vector<std::string> peersOf (const Song&, std::string_view strip);
 /* Puts a strip at a place among them, counted without it. Nothing sounds different. */
 void placeStrip (Song&, const std::string& strip, int to);
 const Send* sendOf (const Track&, std::string_view bus);
+/* A single drum as if it were a track: its name, color, strip, sends and effects, where it plays, and the lanes that move those. */
+Track drumStrip (const Track& host, const std::string& drum);
+/* Changes the fader, the pan, mute and solo of a strip. A drum in solo is heard alone in the song, and not only among the drums. */
+void turnStrip (Song&, const std::string& strip, const std::function<void (Strip&)>&);
+void nameStrip (Song&, const std::string& strip, const std::string& name);
+void dyeStrip (Song&, const std::string& strip, int color);
 /* Where a strip plays: a bus, or nothing for the master. A single drum plays in its track then. */
 std::string outOf (const Song&, std::string_view strip);
 std::vector<Send> sendsOf (const Song&, std::string_view strip);

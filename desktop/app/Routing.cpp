@@ -33,21 +33,21 @@ double heard (const Desk& d, const Track& t, const char* lane, double set) {
 Handle handleOf (Host& h, const std::string& id, const char* lane) {
   const std::string_view what (lane);
   const auto member = what == "volume" ? &daw::Strip::volume : what == "left" ? &daw::Strip::left : what == "right" ? &daw::Strip::right : &daw::Strip::pan;
-  return { [&h, id, lane, member] { const auto* t = h.desk().song().strip (id); return t ? heard (h.desk(), *t, lane, t->strip.*member) : 0; },
-           [&h, id, member] (double v) { h.desk().turn ([&] (Song& s) { if (auto* t = s.edit (id)) t->strip.*member = v; }); },
-           [&h, id, lane] { const auto* t = h.desk().song().strip (id); return t && follows (*t, lane); },
+  return { [&h, id, lane, member] { const auto* t = h.desk().at (id); return t ? heard (h.desk(), *t, lane, t->strip.*member) : 0; },
+           [&h, id, member] (double v) { h.desk().turn ([&] (Song& s) { turnStrip (s, id, [&] (daw::Strip& x) { x.*member = v; }); }); },
+           [&h, id, lane] { const auto* t = h.desk().at (id); return t && follows (*t, lane); },
            [&h, id, volume = what == "volume"] { h.say ((volume ? "The volume of " : "The pan of ") + str (h.desk().song().stripName (id)) + " follows its automation."); } };
 }
 Handle sideOf (Host& h, const std::string& id, bool right) {
   return { [&h, id, right] {
-             const auto* t = h.desk().song().strip (id);
+             const auto* t = h.desk().at (id);
              if (! t) return 0.;
              auto s = t->strip;
              s.volume = heard (h.desk(), *t, "volume", s.volume); s.trimL = heard (h.desk(), *t, "trimL", s.trimL); s.trimR = heard (h.desk(), *t, "trimR", s.trimR);
              return std::max (Dial::volume.min, sideLevel (s, right));
            },
            [&h, id, right] (double v) { h.desk().turn ([&] (Song& s) { if (auto* t = s.edit (id)) setSideLevel (t->strip, right, v); }); },
-           [&h, id] { const auto* t = h.desk().song().strip (id); return t && (follows (*t, "volume") || follows (*t, "trimL") || follows (*t, "trimR")); },
+           [&h, id] { const auto* t = h.desk().at (id); return t && (follows (*t, "volume") || follows (*t, "trimL") || follows (*t, "trimR")); },
            [&h, id] { h.say ("The volume of " + str (h.desk().song().stripName (id)) + " follows its automation."); } };
 }
 Handle masterOf (Host& h) {
@@ -60,7 +60,10 @@ juce::String Routing::names (const Strips& ids) const { juce::StringArray all; f
 Routing::Strips Routing::several() const {
   Strips out;
   const auto& d = host.desk();
-  for (const auto* list : { &d.song().tracks, &d.song().buses }) for (const auto& t : *list) if (d.isMarked (t->id)) out.push_back (t->id);
+  for (const auto* list : { &d.song().tracks, &d.song().buses }) for (const auto& t : *list) {
+    if (unfolded (*t)) for (const auto& id : drumStrips (*t)) if (d.isMarked (id)) out.push_back (id);
+    if (d.isMarked (t->id)) out.push_back (t->id);
+  }
   return out.size() > 1 ? out : Strips();
 }
 void Routing::newBus (const Strips& strips) {
@@ -79,18 +82,29 @@ void Routing::newEffectsBus (const std::string& type, const Strips& strips) {
 }
 void Routing::removeBus (const std::string& id) {
   const auto& s = host.desk().song();
-  const auto* bus = s.strip (id);
+  const auto* bus = host.desk().at (id);
   if (! bus || ! bus->bus) return;
   juce::StringArray fed, sent;
-  for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) { if (t->to == id) fed.add (str (t->name)); if (sendOf (*t, id)) sent.add (str (t->name)); }
+  for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) {
+    if (t->to == id) fed.add (str (t->name));
+    if (sendOf (*t, id)) sent.add (str (t->name));
+    for (const auto& x : drumStrips (*t)) { const auto& d = *host.desk().at (x); if (d.to == id) fed.add (str (d.name)); if (sendOf (d, id)) sent.add (str (d.name)); }
+  }
   const auto on_ = bus->to.empty() ? juce::String ("the master") : name (bus->to);
   const auto who = str (bus->name);
   auto lost = juce::String ("Its effects go too.");
-  if (fed.size()) lost << " " << (fed.size() == 1 ? fed[0] + " stays and plays" : "Its " + juce::String (fed.size()) + " tracks stay and play") << " straight into " << on_ << ".";
+  if (fed.size()) lost << " " << (fed.size() == 1 ? fed[0] + " stays and plays" : "The " + juce::String (fed.size()) + " that play into it stay and play") << " straight into " << on_ << ".";
   if (sent.size()) lost << " " << listed (sent) << " no longer " << (sent.size() == 1 ? "sends" : "send") << " to it.";
   host.sure ("Are you sure you want to delete " + who + "?", lost + " Undo can bring it back until you close the app.", "Delete", [this, id, who] {
     if (host.desk().change ([&] (Song& x) { daw::edit::removeBus (x, id); })) host.say ("Deleted " + who + ". Undo brings it back.");
   });
+}
+void Routing::fold (const std::string& track) {
+  const auto* t = host.desk().song().track (track);
+  if (! t || t->type != "drums") return;
+  const bool open_ = ! unfolded (*t);
+  if (! open_ && Place (host.desk().strip()).track == track) host.desk().show (track);
+  host.desk().turn ([&] (Song& s) { unfold (*s.edit (track), open_); });
 }
 void Routing::playInto (const std::string& strip, const std::string& bus) { host.desk().change ([&] (Song& s) { daw::edit::playInto (s, { strip }, bus); }); }
 void Routing::send (const std::string& strip, const std::string& bus) {
@@ -108,10 +122,11 @@ void Routing::unsend (const std::string& strip, const std::string& bus) {
 // ---------- their menus
 void Routing::outputs (const std::string& strip, juce::Component& under) {
   const auto& s = host.desk().song();
-  const auto* t = s.strip (strip);
+  const auto* t = host.desk().at (strip);
   if (! t) return;
   juce::PopupMenu m;
-  item (m, "Master", {}, true, [this, strip] { playInto (strip, {}); }, t->to.empty());
+  const Place drum (strip);
+  item (m, drum.drum.empty() ? juce::String ("Master") : name (drum.track), {}, true, [this, strip] { playInto (strip, {}); }, t->to.empty());
   for (const auto& b : s.buses) if (canSend (s, strip, b->id)) item (m, str (b->name), {}, true, [this, strip, id = b->id] { playInto (strip, id); }, t->to == b->id);
   m.addSeparator();
   item (m, "New bus\u2026"_u, {}, true, [this, strip] { newBus ({ strip }); });
@@ -119,7 +134,7 @@ void Routing::outputs (const std::string& strip, juce::Component& under) {
 }
 void Routing::sends (const std::string& strip, juce::Component& under) {
   const auto& s = host.desk().song();
-  const auto* t = s.strip (strip);
+  const auto* t = host.desk().at (strip);
   if (! t) return;
   juce::PopupMenu m;
   for (const bool fx : { true, false }) {
@@ -139,7 +154,7 @@ void Routing::sends (const std::string& strip, juce::Component& under) {
 void Routing::sendItems (juce::PopupMenu& m, const Strips& list) {
   const auto& s = host.desk().song();
   for (const auto& b : s.buses) if (b->fx && std::ranges::all_of (list, [&] (const auto& id) { return canSend (s, id, b->id); })) {
-    const bool on_ = std::ranges::all_of (list, [&] (const auto& id) { return sendOf (*s.strip (id), b->id) != nullptr; });
+    const bool on_ = std::ranges::all_of (list, [&] (const auto& id) { return sendOf (*host.desk().at (id), b->id) != nullptr; });
     item (m, "Send to " + str (b->name), {}, true, [this, list, bus = b->id, on_] {
       host.desk().change ([&] (Song& x) { for (const auto& id : list) if (on_) removeSend (x, id, bus); else addSend (x, id, bus); });
       host.say (names (list) + (on_ ? " no longer " : " now ") + (list.size() == 1 ? "sends" : "send") + " to " + name (bus) + "." + (on_ ? " Undo brings it back." : ""));
@@ -147,9 +162,9 @@ void Routing::sendItems (juce::PopupMenu& m, const Strips& list) {
   }
 }
 void Routing::sendMenu (const std::string& strip, const std::string& bus) {
-  const auto* t = host.desk().song().strip (strip);
+  const auto* t = host.desk().at (strip);
   const auto* x = t ? sendOf (*t, bus) : nullptr;
-  const auto* b = host.desk().song().strip (bus);
+  const auto* b = host.desk().at (bus);
   if (! x || ! b) return;
   juce::PopupMenu m;
   m.addSectionHeader ("Send to " + str (b->name));

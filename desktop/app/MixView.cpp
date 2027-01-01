@@ -6,7 +6,7 @@ struct DarkTabs::One : juce::Button {
   explicit One (const juce::String& n) : juce::Button (n) { setMouseClickGrabsKeyboardFocus (false); setTriggeredOnMouseDown (true); }
   void paintButton (juce::Graphics& g, bool over, bool) override {
     const auto r = getLocalBounds().toFloat();
-    if (getToggleState()) { juce::Path p; p.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), 7, 7, true, true, false, false); g.setColour (Colour (0xffdcdde1)); g.fillPath (p); }
+    if (getToggleState()) { juce::Path p; p.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), 7, 7, true, true, false, false); g.setColour (static_cast<DarkTabs*> (getParentComponent())->color); g.fillPath (p); }
     g.setColour (getToggleState() ? INK : over ? WHITE : Colour (0xffc9c7d4)); g.setFont (font()); g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centred, false);
     if (hasKeyboardFocus (false)) { g.setColour (getToggleState() ? INK : WHITE); g.drawRoundedRectangle (r.reduced (2), 5, 1.2f); }
   }

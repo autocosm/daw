@@ -1,5 +1,6 @@
 #include "Routes.h"
 #include "../engine/Catalog.h"
+#include "Drums.h"
 #include "Import.h"
 #include "Steering.h"
 
@@ -88,6 +89,11 @@ namespace {
 }
 std::string addBus (Song& s, const std::vector<std::string>& strips, const std::string& wanted) {
   auto name = wanted;
+  if (name.empty() && strips.size() == 1) if (const auto* d = Place (strips[0]).drum.empty() ? nullptr : s.track (Place (strips[0]).track)->drum (Place (strips[0]).drum)) { // a drum gives its bus its name
+    const auto own = text (*d, "name");
+    name = own;
+    for (int n = 2; called (s, name); n++) name = own + " " + std::to_string (n);
+  }
   for (int n = 1; name.empty(); n++) if (const auto free = "Bus " + std::to_string (n); ! called (s, free)) name = free;
   auto& b = newBus (s, name, false);
   b.effects.push_back (freshEffect ("eq"));
@@ -170,6 +176,40 @@ void removeSend (Song& s, const std::string& strip, const std::string& bus) {
 }
 void setSend (Song& s, const std::string& strip, const std::string& bus, double level) { sends (s, strip, [&] (auto& list) { for (auto& x : list) if (x.to == bus) x.level = std::clamp (level, -60., 6.); }); }
 void setSendPre (Song& s, const std::string& strip, const std::string& bus, bool pre) { sends (s, strip, [&] (auto& list) { for (auto& x : list) if (x.to == bus) x.pre = pre; }); }
+Track drumStrip (const Track& host, const std::string& id) {
+  Track t;
+  t.id = host.id + "/" + id; t.type = "drum"; t.frozen = host.frozen;
+  const auto* pad = host.drum (id);
+  if (! pad) return t;
+  const auto number = [&] (const char* key) { const auto it = pad->find (key); return it != pad->end() && it->is_number() ? it->get<double>() : 0.; };
+  const auto flag = [&] (const char* key) { const auto it = pad->find (key); return it != pad->end() && it->is_boolean() && it->get<bool>(); };
+  t.name = text (*pad, "name"); t.to = text (*pad, "out"); t.color = drums::colorOf (host, id);
+  t.strip.stereo = t.strip.split = false; t.strip.volume = number ("volume"); t.strip.pan = number ("pan"); t.strip.mute = flag ("mute"); t.strip.solo = flag ("solo");
+  if (const auto it = host.kit.find (id); it != host.kit.end()) t.effects = it->second;
+  Song s; s.tracks.emplace_back (host);
+  t.sends = sendsOf (s, t.id);
+  const auto before = "snd.drums." + id + ".";
+  auto lanes = Json::array();
+  if (host.lanes->is_array()) for (auto l : *host.lanes) if (const auto x = text (l, "id"); x.starts_with (before)) { l["id"] = x.substr (before.size()); lanes.push_back (std::move (l)); }
+  if (! lanes.empty()) t.lanes = std::move (lanes);
+  return t;
+}
+void turnStrip (Song& s, const std::string& strip, const std::function<void (Strip&)>& f) {
+  const Place at (strip);
+  if (at.drum.empty()) { if (auto* t = s.edit (strip)) f (t->strip); return; }
+  const auto* host = s.track (at.track);
+  if (! s.has (strip)) return;
+  const auto was = drumStrip (*host, at.drum).strip;
+  auto now = was;
+  f (now);
+  auto& pad = *s.editDrum (strip);
+  if (now.volume != was.volume) pad["volume"] = now.volume;
+  if (now.pan != was.pan) pad["pan"] = now.pan;
+  if (now.mute != was.mute) pad["mute"] = now.mute;
+  if (now.solo != was.solo) drums::solo (s, strip, now.solo);
+}
+void nameStrip (Song& s, const std::string& strip, const std::string& name) { if (name.empty()) return; if (auto* p = s.editDrum (strip)) (*p)["name"] = name; else if (auto* t = s.edit (strip)) t->name = name; }
+void dyeStrip (Song& s, const std::string& strip, int color) { if (auto* p = s.editDrum (strip)) (*p)["color"] = color; else if (auto* t = s.edit (strip)) t->color = color; }
 std::string outOf (const Song& s, std::string_view strip) {
   const Place at (strip);
   const auto* t = s.strip (at.track);

@@ -9,7 +9,7 @@ using daw::Json;
 namespace { constexpr int SIDE = 216, HEAD = 26, LINE = 27, COLUMN = 148, BETWEEN = 20; }
 
 std::optional<double> moving (const Desk& d, const std::string& strip, const std::string& id, const Dial& dial) {
-  const auto* t = strip.empty() ? nullptr : d.song().strip (strip);
+  const auto* t = strip.empty() ? nullptr : d.at (strip);
   if (! strip.empty() && ! t) return {};
   const auto& lanes = t ? t->lanes : d.song().lanes;
   if (! lanes->is_array()) return {};
@@ -104,7 +104,7 @@ Effects::Effects (Host& h) : settings ({
   addAndMakeVisible (*power); addAndMakeVisible (remove);
   power->onClick = [this] { host.routing().flip (strip, open); };
   presets.pick = [this] (const Preset& p) {
-    host.desk().change ([&] (Song& s) { const auto* t = strip.empty() ? nullptr : s.strip (strip); const bool wet = t && t->fx; if (auto* x = effectOf (s, strip, open)) usePreset (*x, p, wet); });
+    host.desk().change ([&] (Song& s) { const auto* t = strip.empty() ? nullptr : host.desk().at (strip); const bool wet = t && t->fx; if (auto* x = effectOf (s, strip, open)) usePreset (*x, p, wet); });
   };
   remove.size = 12.5f; remove.onClick = [this] { host.routing().remove (strip, open); };
 }
@@ -154,7 +154,7 @@ void Effects::sync() {
   if (! isVisible()) return;
   look();
   const auto& s = host.desk().song();
-  const auto* t = strip.empty() ? nullptr : s.strip (strip);
+  const auto* t = strip.empty() ? nullptr : host.desk().at (strip);
   if (! strip.empty() && ! t) return;
   paper = t ? paperOf (*t) : MASTER;
   if (t) tint (*this, *t); else tint (*this, MASTER);
@@ -188,7 +188,7 @@ void Effects::sync() {
 void Effects::follow() {
   if (! isVisible()) return;
   if (view && now()) view->follow();
-  const auto* t = strip.empty() ? nullptr : host.desk().song().strip (strip);
+  const auto* t = strip.empty() ? nullptr : host.desk().at (strip);
   if (const auto& lanes = t ? t->lanes : host.desk().song().lanes; lanes->is_array() && ! lanes->empty()) settings.sync();
 }
 void Effects::arrange() {

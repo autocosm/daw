@@ -60,9 +60,9 @@ struct Mixer::Slot : juce::Component {
 // ---------- a send: how much, on a small knob, and to which bus. While the knob turns, its level stands in place of the name
 struct Mixer::Tap : juce::Component, private juce::Timer {
   Tap (Mixer& m, const std::string& s, const daw::Send& x, const juce::String& to) : mixer (m), strip (s), bus (x.to), lane ("send." + x.to), name (to), knob (Dial::send, {
-      [this] { const auto& d = mixer.host.desk(); const auto* t = d.song().strip (strip); const auto* x_ = t ? sendOf (*t, bus) : nullptr; return x_ ? heard (d, *t, lane.c_str(), x_->level) : 0; },
+      [this] { const auto& d = mixer.host.desk(); const auto* t = d.at (strip); const auto* x_ = t ? sendOf (*t, bus) : nullptr; return x_ ? heard (d, *t, lane.c_str(), x_->level) : 0; },
       [this] (double v) { mixer.host.desk().turn ([&] (Song& all) { setSend (all, strip, bus, v); }); level = str (Dial::send.say (v)).upToLastOccurrenceOf (" dB", false, false); startTimer (1200); repaint(); },
-      [this] { const auto* t = mixer.host.desk().song().strip (strip); return t && t->lane (lane); },
+      [this] { const auto* t = mixer.host.desk().at (strip); return t && t->lane (lane); },
       [this] { mixer.host.say ("The send to " + name + " follows its automation."); } }) {
     knob.plain = true; knob.dial = SLOT; knob.title = false;
     if (x.pre) knob.letter = "P";
@@ -134,20 +134,21 @@ struct Mixer::Highest : juce::Button {
 
 // ---------- a strip
 struct Mixer::Channel : juce::Component {
-  Channel (Mixer& m, std::string i) : id (std::move (i)), mixer (m), host (m.host), main (id.empty()),
+  Channel (Mixer& m, std::string i) : id (std::move (i)), mixer (m), host (m.host), main (id.empty()), drum (! Place (id).drum.empty()),
     pan (Dial::pan, handleOf (host, id, "pan")), panL (Dial::pan, handleOf (host, id, "left")), panR (Dial::pan, handleOf (host, id, "right")),
     fader (Dial::volume, main ? masterOf (host) : handleOf (host, id, "volume")), faderL (Dial::volume, sideOf (host, id, false)), faderR (Dial::volume, sideOf (host, id, true)),
     level (figure(), main ? masterOf (host) : handleOf (host, id, "volume")), levelL (figure(), sideOf (host, id, false)), levelR (figure(), sideOf (host, id, true)),
     sides ([this] { const auto* t = track(); return t ? std::pair { heard (host.desk(), *t, "left", t->strip.left), heard (host.desk(), *t, "right", t->strip.right) } : std::pair { -1., 1. }; },
            [this] (double l, double r) { host.desk().turn ([&] (Song& s) { if (auto* t = s.edit (id)) { t->strip.left = l; t->strip.right = r; } }); }),
-    name (main ? "Name" : "Track name", [this] { return str (host.desk().song().stripName (id)); }, [this] (juce::String s) { if (! main) host.desk().change ([&] (Song& x) { if (auto* t = x.edit (id)) t->name = s.toStdString(); }); }) {
+    name (main ? "Name" : drum ? "Drum name" : "Track name", [this] { return str (host.desk().song().stripName (id)); }, [this] (juce::String s) { if (! main) host.desk().change ([&] (Song& x) { nameStrip (x, id, s.toStdString()); }); }) {
     for (auto* v : { &slots, &sends }) { v->setScrollBarsShown (false, false, true, false); v->setViewedComponent (v == &slots ? &slotList : &sendList, false); }
     for (juce::Component* c : std::initializer_list<juce::Component*> { &slots, &fader, &level, &lamps, &highest, &name }) addAndMakeVisible (c);
     addEffect.setButtonText ("+ Effect"); slotList.addAndMakeVisible (addEffect); addEffect.onClick = [this] { host.routing().effects (id, addEffect); };
     name.tape = true; name.size = 12; name.setInterceptsMouseClicks (! main, ! main);
     if (main) return;
     for (juce::Component* c : std::initializer_list<juce::Component*> { &sends, &out, &pan, &sides, &panL, &panR, &faderL, &faderR, &levelL, &levelR, &mute, &solo, &mode }) addAndMakeVisible (c);
-    addChildComponent (close);
+    addChildComponent (close); addChildComponent (fold);
+    fold.framed = false; fold.iconSize = 14; fold.onClick = [this] { host.routing().fold (id); };
     addSend.setButtonText ("+ Send"); sendList.addAndMakeVisible (addSend); addSend.onClick = [this] { host.routing().sends (id, addSend); };
     out.strong = out.arrow = true; out.onClick = [this] { host.routing().outputs (id, out); };
     for (auto* k : { &pan, &panL, &panR }) { k->title = false; k->dial = 36; }
@@ -158,14 +159,14 @@ struct Mixer::Channel : juce::Component {
     for (auto* b : { &mute, &solo }) { b->weight = Weight::bold; }
     for (auto* b : { &mute, &solo, &mode }) b->round = 5;
     solo.fill = SOLO; solo.fillInk = INK; mute.name ("Mute"); solo.name ("Solo"); mode.iconSize = 17;
-    const auto turn = [this] (bool daw::Strip::* what) { host.desk().turn ([&] (Song& s) { if (auto* t = s.edit (id)) t->strip.*what = ! (t->strip.*what); }); };
+    const auto turn = [this] (bool daw::Strip::* what) { host.desk().turn ([&] (Song& s) { turnStrip (s, id, [&] (daw::Strip& x) { x.*what = ! (x.*what); }); }); };
     mute.onClick = [turn] { turn (&daw::Strip::mute); }; solo.onClick = [turn] { turn (&daw::Strip::solo); };
     mode.onClick = [this] { host.desk().change ([&] (Song& s) { if (auto* t = s.edit (id)) setMode (*t, modeOf (t->strip) == Mode::mono ? Mode::stereo : modeOf (t->strip) == Mode::stereo ? Mode::split : Mode::mono); }); };
     addMouseListener (this, true); setWantsKeyboardFocus (true); setMouseClickGrabsKeyboardFocus (false);
   }
   static Dial figure() { auto d = Dial::volume; d.unit = "level"; return d; }
-  const Track* track() const { return host.desk().song().strip (id); }
-  int wide() const { return main ? 80 : split ? 111 : 72; }
+  const Track* track() const { return host.desk().at (id); }
+  int wide() const { return main || group ? 80 : split ? 111 : 72; }
 
   void sync (const Plan& p, bool other) {
     const auto& d = host.desk();
@@ -181,7 +182,8 @@ struct Mixer::Channel : juce::Component {
     paper = main ? MASTER : paperOf (*t);
     if (main) tint (*this, MASTER); else { tint (*this, *t); seen = *t; }
     setTitle (str (song.stripName (id)) + " strip");
-    kind = main ? "Output" : t->bus ? t->fx ? "Effects" : "Bus" : str (kindName (t->type));
+    group = ! main && unfolded (*t);
+    kind = main ? "Output" : group ? "All drums" : t->bus ? t->fx ? "Effects" : "Bus" : str (kindName (t->type));
     cold = t && t->isFrozen();
 
     // its effects
@@ -204,7 +206,10 @@ struct Mixer::Channel : juce::Component {
       for (const auto& x : taps) x->set (x->bus == d.track(), ! d.audible (x->bus));
       out.say (str (song.stripName (t->to))); out.setTitle (str (t->name) + " plays into " + out.getButtonText());
       const auto m = modeOf (t->strip);
-      moved = moved || split != (m == Mode::split) || close.isVisible() != t->bus;
+      const bool folds = t->type == "drums" && ! t->bus;
+      moved = moved || split != (m == Mode::split) || close.isVisible() != t->bus || fold.isVisible() != folds || mode.isVisible() == drum;
+      fold.setVisible (folds); mode.setVisible (! drum);
+      if (folds) { const auto icon = group ? Icon::fold : Icon::closed; if (fold.icon != icon) { fold.icon = icon; fold.repaint(); } fold.name ((group ? "Hide the drums of " : "Show the drums of ") + str (t->name)); }
       split = m == Mode::split;
       close.setVisible (t->bus); close.name ("Delete " + str (t->name));
       for (juce::Component* c : std::initializer_list<juce::Component*> { &panL, &panR, &faderL, &faderR, &levelL, &levelR }) c->setVisible (split);
@@ -231,6 +236,7 @@ struct Mixer::Channel : juce::Component {
     const int gap = plan.low ? 3 : 5;
     const auto part = [&] (int high) { const auto x = r.removeFromTop (high); r.removeFromTop (gap); return x; };
     cap = part (16);
+    if (fold.isVisible()) { fold.setBounds (cap.removeFromLeft (14).withSizeKeepingCentre (16, 16)); cap.removeFromLeft (1); }
     if (close.isVisible()) { close.setBounds (cap.removeFromLeft (16).withSizeKeepingCentre (16, 16)); cap.removeFromLeft (2); }
     int a = plan.slots * 22 - 2, b = plan.sends * 22 - 2;
     const int left = r.getHeight() - 20 - 51 - 19 - 22 - 23 - 7 * gap, least = plan.low ? 78 : 84;
@@ -257,7 +263,7 @@ struct Mixer::Channel : juce::Component {
     }
     name.setBounds (r.removeFromBottom (23).expanded (1, 0)); r.removeFromBottom (gap);
     auto row_ = r.removeFromBottom (22); r.removeFromBottom (gap);
-    if (! main) { mode.setBounds (row_.removeFromRight (25)); row_.removeFromRight (2); mute.setBounds (row_.removeFromLeft ((row_.getWidth() - 2) / 2)); row_.removeFromLeft (2); solo.setBounds (row_); }
+    if (! main) { if (! drum) { mode.setBounds (row_.removeFromRight (25)); row_.removeFromRight (2); } mute.setBounds (row_.removeFromLeft ((row_.getWidth() - 2) / 2)); row_.removeFromLeft (2); solo.setBounds (row_); }
     auto figures = r.removeFromBottom (19).withSizeKeepingCentre (r.getWidth(), 18); r.removeFromBottom (gap);
     highest.setBounds (figures.removeFromRight (32)); figures.removeFromRight (2);
     level.setBounds (figures); levelL.setBounds (figures.removeFromLeft (figures.getWidth() / 2)); levelR.setBounds (figures);
@@ -334,7 +340,7 @@ struct Mixer::Channel : juce::Component {
   const std::string id;
   Mixer& mixer;
   Host& host;
-  const bool main;
+  const bool main, drum;
   juce::Component slotList, sendList;
   std::vector<std::unique_ptr<Slot>> lights;
   std::vector<std::unique_ptr<Tap>> taps;
@@ -346,7 +352,7 @@ struct Mixer::Channel : juce::Component {
   SidesKnob sides;
   Lamps lamps;
   Highest highest { lamps };
-  Press mute { "M" }, solo { "S" }, mode { Icon::mono, "Mono" }, close { Icon::close, "Delete" };
+  Press mute { "M" }, solo { "S" }, mode { Icon::mono, "Mono" }, close { Icon::close, "Delete" }, fold { Icon::fold, "Show the drums" };
   NameField name;
   Track seen;
   std::vector<Fx> effects;
@@ -355,9 +361,23 @@ struct Mixer::Channel : juce::Component {
   juce::Rectangle<int> cap, deck, marks;
   juce::String kind;
   Colour paper;
-  bool first = true, shown = false, picked = false, silent = false, split = false, cold = false;
+  bool first = true, shown = false, picked = false, silent = false, split = false, cold = false, group = false; // `group`: its drums stand beside it
 };
 
+/* Around an open group of drums: a strip for each, and at the end that of all together. */
+struct Mixer::Frame : juce::Component {
+  static constexpr int EDGE = 3;
+  explicit Frame (std::string i) : id (std::move (i)) { setInterceptsMouseClicks (false, true); }
+  int arrange (int high) { // gives back how wide it is
+    int x = EDGE;
+    for (auto* c : strips) { c->setBounds (x, EDGE, c->wide(), high - 2 * EDGE); x += c->wide() + GAP; }
+    return x - GAP + EDGE;
+  }
+  void paint (juce::Graphics& g) override { g.setColour (paper); g.fillRoundedRectangle (getLocalBounds().toFloat(), 6); }
+  const std::string id;
+  std::vector<Channel*> strips;
+  Colour paper;
+};
 /* The place where the next bus will stand. */
 struct Mixer::Ghost : juce::Button {
   Ghost() : juce::Button ("New bus") { setMouseClickGrabsKeyboardFocus (false); }
@@ -394,19 +414,36 @@ void Mixer::sync() {
   if (! isVisible()) return;
   const auto& song = host.desk().song();
   bool moved = first;
-  for (auto [list, want, in] : { std::tuple { &tracks, &song.tracks, &row }, { &buses, &song.buses, &sums } }) {
-    if (std::ranges::equal (*list, *want, {}, [] (const auto& c) { return std::string_view (c->id); }, [] (const auto& t) { return std::string_view (t->id); })) continue;
+  std::vector<std::string> ids[2];
+  for (const auto& t : song.tracks) { if (unfolded (*t)) for (auto& d : drumStrips (*t)) ids[0].push_back (std::move (d)); ids[0].push_back (t->id); }
+  for (const auto& t : song.buses) ids[1].push_back (t->id);
+  for (auto [list, want, in] : { std::tuple { &tracks, &ids[0], &row }, { &buses, &ids[1], &sums } }) {
+    if (std::ranges::equal (*list, *want, {}, [] (const auto& c) { return std::string_view (c->id); }, [] (const auto& t) { return std::string_view (t); })) continue;
     std::vector<std::unique_ptr<Channel>> next;
-    for (const auto& t : *want) {
-      const auto had = std::ranges::find_if (*list, [&] (const auto& c) { return c && c->id == t->id; });
-      if (had != list->end()) next.push_back (std::move (*had)); else { next.push_back (std::make_unique<Channel> (*this, t->id)); in->inside.addAndMakeVisible (*next.back()); }
+    for (const auto& id : *want) {
+      const auto had = std::ranges::find_if (*list, [&] (const auto& c) { return c && c->id == id; });
+      if (had != list->end()) next.push_back (std::move (*had)); else { next.push_back (std::make_unique<Channel> (*this, id)); in->inside.addAndMakeVisible (*next.back()); }
     }
     *list = std::move (next);
     moved = true;
   }
+  { // the frames
+    std::vector<std::unique_ptr<Frame>> next;
+    for (const auto& t : song.tracks) if (unfolded (*t)) {
+      const auto had = std::ranges::find_if (frames, [&] (const auto& f) { return f && f->id == t->id; });
+      if (had != frames.end()) next.push_back (std::move (*had)); else { next.push_back (std::make_unique<Frame> (t->id)); row.inside.addAndMakeVisible (*next.back()); moved = true; }
+      auto& f = *next.back();
+      f.strips.clear();
+      for (const auto& c : tracks) if (Place (c->id).track == t->id) { f.strips.push_back (c.get()); if (c->getParentComponent() != &f) { f.addAndMakeVisible (*c); moved = true; } }
+      if (const auto p = paperOf (*t); p != f.paper) { f.paper = p; f.repaint(); }
+    }
+    for (const auto& c : tracks) if (! frameOf (next, *c) && c->getParentComponent() != &row.inside) { row.inside.addAndMakeVisible (*c); moved = true; }
+    moved = moved || next.size() != frames.size();
+    frames = std::move (next);
+  }
   size_t slots = song.effects.size(), sends = 0;
   std::vector<std::pair<std::string, std::string>> names;
-  for (const auto* list : { &song.tracks, &song.buses }) for (const auto& t : *list) { slots = std::max (slots, t->effects.size()); sends = std::max (sends, t->sends.size()); if (t->bus) names.emplace_back (t->id, t->name); }
+  for (const auto* list : { &song.tracks, &song.buses }) for (const auto& t : *list) { slots = std::max (slots, t->effects.size()); sends = std::max (sends, t->sends.size()); if (unfolded (*t)) for (const auto& id : drumStrips (*t)) { const auto& d = *host.desk().at (id); slots = std::max (slots, d.effects.size()); sends = std::max (sends, d.sends.size()); } if (t->bus) names.emplace_back (t->id, t->name); }
   const Plan now { std::clamp ((int) slots + 1, 2, 4), std::clamp ((int) sends + 1, 1, 3), getHeight() < 372 };
   const bool other = first || names != named;
   named = std::move (names); plan = now; first = false;
@@ -418,11 +455,11 @@ void Mixer::sync() {
   bus->setTitle ("New bus" + (many ? more + " strips" : juce::String())); fx->setTitle ("New effects bus" + (many ? more + " strips" : juce::String()));
   if (moved || before != after) { if (carry.on()) { carry.end(); given = true; } place(); }
   if (! focus.empty()) { for (auto* c : all()) for (const auto& l : c->lights) if (l->id == focus) l->grabKeyboardFocus(); focus.clear(); }
-  if (const auto selected = host.desk().track(); selected != chosen) { chosen = selected; if (shows.empty() && ! isMouseButtonDown (true)) shows = chosen; } // not under the mouse that chooses it
+  if (const auto selected = host.desk().strip(); selected != chosen) { chosen = selected; if (shows.empty() && ! isMouseButtonDown (true)) shows = chosen; } // not under the mouse that chooses it
   if (! shows.empty()) {
     for (auto [list, in] : { std::pair { &tracks, &row }, { &buses, &sums } }) for (const auto& c : *list) if (c->id == shows) {
-      const auto v = in->getViewArea();
-      if (c->getX() < v.getX()) in->setViewPosition (c->getX(), 0); else if (c->getRight() > v.getRight()) in->setViewPosition (c->getRight() - v.getWidth(), 0);
+      const auto v = in->getViewArea(), at = in->inside.getLocalArea (c.get(), c->getLocalBounds());
+      if (at.getX() < v.getX()) in->setViewPosition (at.getX(), 0); else if (at.getRight() > v.getRight()) in->setViewPosition (at.getRight() - v.getWidth(), 0);
     }
     shows.clear();
   }
@@ -436,11 +473,14 @@ void Mixer::follow() {
 }
 void Mixer::rename (const std::string& id) { for (auto* c : all()) if (c->id == id && ! id.empty()) c->name.rename(); }
 void Mixer::resized() { if (const bool low = getHeight() < 372; low != plan.low) { plan.low = low; for (auto* c : all()) c->sync (plan, false); } place(); }
+Mixer::Frame* Mixer::frameOf (const std::vector<std::unique_ptr<Frame>>& list, const Channel& c) { for (const auto& f : list) if (f->id == Place (c.id).track) return f.get(); return nullptr; }
 void Mixer::place() {
   auto r = getLocalBounds().withTrimmedTop (1);
   const auto one = r.removeFromRight (master->wide() + GAP).withTrimmedRight (GAP);
   const auto widthOf = [] (const auto& list, int before) { for (const auto& c : list) before += c->wide() + GAP; return before; };
-  const int need[] { widthOf (tracks, GAP), widthOf (buses, 72 + 2 * GAP) };
+  int all_ = GAP;
+  for (const auto& c : tracks) if (auto* f = frameOf (frames, *c); ! f) all_ += c->wide() + GAP; else if (f->strips.back() == c.get()) all_ += f->arrange (100) + GAP;
+  const int need[] { all_, widthOf (buses, 72 + 2 * GAP) };
   sums.setBounds (r.removeFromRight (std::min (need[1], std::max (150, getWidth() * 46 / 100))));
   row.setBounds (r);
   // a scroll bar under some makes all of them shorter, so that their faders still line up
@@ -448,7 +488,16 @@ void Mixer::place() {
   row.inside.setSize (need[0], high); sums.inside.setSize (need[1], high);
   master->setBounds (one.withHeight (high));
   bus->setBounds (GAP, 0, 72, (high - 3) / 2); fx->setBounds (GAP, (high - 3) / 2 + 3, 72, high - (high - 3) / 2 - 3);
-  for (auto [list, x] : { std::pair { &tracks, GAP }, { &buses, 72 + 2 * GAP } }) for (const auto& c : *list) { c->setBounds (x, 0, c->wide(), high); x += c->wide() + GAP; }
+  int x = GAP;
+  for (const auto& c : tracks) {
+    auto* f = frameOf (frames, *c);
+    if (f && f->strips.back() != c.get()) continue;
+    const int wide = f ? f->arrange (high) : c->wide();
+    (f ? static_cast<juce::Component*> (f) : c.get())->setBounds (x, 0, wide, high);
+    x += wide + GAP;
+  }
+  x = 72 + 2 * GAP;
+  for (const auto& c : buses) { c->setBounds (x, 0, c->wide(), high); x += c->wide() + GAP; }
 }
 void Mixer::paint (juce::Graphics& g) { g.fillAll (TROUGH[theme().dark]); g.setColour (theme().line); g.fillRect (0, 0, getWidth(), 1); }
 void Mixer::paintOverChildren (juce::Graphics& g) {
@@ -467,11 +516,12 @@ void Mixer::carried (Channel& c, const juce::MouseEvent& e) {
   if (given) return;
   const bool bus_ = std::ranges::find (buses, &c, [] (const auto& x) { return x.get(); }) != buses.end();
   auto& in = bus_ ? sums : row;
-  const auto at = e.getEventRelativeTo (&in.inside);
+  auto* frame = Place (c.id).drum.empty() ? nullptr : frameOf (frames, c); // a drum goes to another place in its frame, and an open group goes with its drums
+  const auto at = e.getEventRelativeTo (frame ? static_cast<juce::Component*> (frame) : &in.inside);
   if (! carry.on()) {
     std::vector<juce::Component*> list;
     size_t which = 0;
-    for (const auto& id : peersOf (host.desk().song(), c.id)) for (const auto& x : bus_ ? buses : tracks) if (x->id == id) { if (x.get() == &c) which = list.size(); list.push_back (x.get()); }
+    for (const auto& id : peersOf (host.desk().song(), c.id)) for (const auto& x : bus_ ? buses : tracks) if (x->id == id) { if (x.get() == &c) which = list.size(); auto* f = frame ? nullptr : frameOf (frames, *x); list.push_back (f ? static_cast<juce::Component*> (f) : x.get()); }
     if (list.size() < 2) return;
     carry.take (list, which, GAP, at.getMouseDownX());
     c.beginDragAutoRepeat (40); // the desk scrolls while the mouse stays at its end

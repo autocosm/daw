@@ -27,7 +27,7 @@ namespace {
 
   private:
     struct Spot { double time; int row; double down = .5; }; // how far down in the row, or in pixels from the top above 1
-    juce::Point<float> at (Spot s) const { return { (float) view.at.x (s.time), (float) (s.row * view.at.row - view.at.top) + (float) (std::abs (s.down) > 1 ? s.down : s.down * view.at.row) }; }
+    juce::Point<float> at (Spot s) const { return { (float) view.at.x (s.time), (float) (view.yOf (s.row) - view.at.top) + (float) (std::abs (s.down) > 1 ? s.down : s.down * view.at.row) }; }
     void event (juce::Point<float> p, juce::Point<float> from, int mods, int clicks, bool dragged, void (juce::Component::*f) (const juce::MouseEvent&)) {
       auto source = juce::Desktop::getInstance().getMainMouseSource();
       const auto now = juce::Time::getCurrentTime();

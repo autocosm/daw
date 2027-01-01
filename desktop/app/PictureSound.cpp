@@ -20,7 +20,7 @@ double Voicing::value (const std::string& f) const {
   return v.is_number() ? v.get<double>() : dial (f).standard;
 }
 bool Voicing::refresh() {
-  const auto* t = host.desk().song().strip (strip);
+  const auto* t = host.desk().at (strip);
   if (! t || t->type != type) return false;
   const Shared<Json>* mine = nullptr;
   for (const auto& [kind, d] : t->sources) if (kind == type) mine = &d;

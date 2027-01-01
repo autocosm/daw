@@ -44,6 +44,7 @@ public:
 private:
   struct Line : juce::Component { Line() { setInterceptsMouseClicks (false, false); } void paint (juce::Graphics& g) override { g.fillAll (theme().playhead); } };
   std::string wanted() const; // the block to show
+  int own() const;            // the note of the drum that is chosen, or -1. The others are pale then
   double x (double t) const;  // of a time inside the block
   double y (double note) const { return TOP + (127 - note) * key - top; }
   double wide() const { return std::max (40, getWidth() - KEYS - 12); }

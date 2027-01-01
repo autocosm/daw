@@ -22,7 +22,7 @@ bool Subject::refresh() {
   const auto& song = host.desk().song();
   const auto* e = effectOf (song, strip, id);
   if (! e) return false;
-  const auto* t = strip.empty() ? nullptr : song.strip (strip);
+  const auto* t = strip.empty() ? nullptr : host.desk().at (strip);
   const auto& lanes = t ? t->lanes : song.lanes;
   const auto mine = "fx." + id + ".";
   bool led = false;

@@ -25,7 +25,8 @@ struct PianoRoll::Grid : juce::Component {
     const auto& track = *r.track();
     const int W = getWidth(), H = getHeight();
     const float key = (float) view.key;
-    const auto ground = palette (track.color);
+    const auto ground = palette (view.color >= 0 ? view.color : track.color);
+    const int mine = view.own();
     g.fillAll (ground.overlaidWith (WHITE.withAlpha (.25f)));
     const auto row = [&] (int n) { return (float) view.y (n); };
     const int highest = std::clamp (127 - (int) std::floor (view.top / view.key), 0, 127), lowest = std::clamp (127 - (int) std::ceil ((view.top + H) / view.key), 0, 127);
@@ -49,7 +50,8 @@ struct PianoRoll::Grid : juce::Component {
       const auto ink = view.parts.empty() ? INK : partInk (it == view.parts.end() ? 0 : (int) (it - view.parts.begin()), 0);
       const juce::Rectangle<float> body (b.getX() + .5f, b.getY() + .5f, std::max (3.f, b.getWidth() - 1), b.getHeight() - 1);
       const float round = std::min (3.f, b.getHeight() / 3);
-      g.setColour (chosen ? WHITE : ink.withAlpha ((float) (.42 + .58 * n.vel / 127))); // softer notes are paler
+      const float pale = mine >= 0 && n.note != mine ? .22f : 1;
+      g.setColour (chosen ? WHITE : ink.withAlpha (pale * (float) (.42 + .58 * n.vel / 127))); // softer notes are paler
       g.fillRoundedRectangle (body, round);
       if (chosen) { g.setColour (ink); g.drawRoundedRectangle (body, round, 2); }
       if (key >= 11 && b.getWidth() > 26) { g.setColour (chosen ? ink : WHITE); g.setFont (text); const float x = std::max (b.getX(), (float) KEYS) + 5; g.drawText (str (noteName (n.note)), juce::Rectangle<float> (x, b.getY(), std::max (0.f, b.getRight() - x), b.getHeight()), juce::Justification::centredLeft, false); }
@@ -161,7 +163,7 @@ struct PianoRoll::Grid : juce::Component {
     auto& r = view.roll;
     if (e.mods.isPopupMenu() || ! r.clip() || e.position.x < KEYS || e.position.y < TOP || hit (e.position)) return;
     const auto s = at (e.position);
-    r.add (snapped (s.t, e.mods, true), s.note);
+    r.add (snapped (s.t, e.mods, true), view.own() >= 0 ? view.own() : s.note);
     if (r.picked().size() != 1) return;
     const auto n = r.note (r.picked()[0]);
     view.sound (n.note, n.vel, n.part);
@@ -227,6 +229,7 @@ std::string PianoRoll::wanted() const {
   if (const auto* k = find ([&] (const Clip* c) { return at >= c->start && at < c->end(); })) return k->id;
   return own[0]->id;
 }
+int PianoRoll::own() const { const auto& d = host.desk(); const auto* p = d.drum().empty() || ! d.current() ? nullptr : d.current()->drum (d.drum()); return p ? p->value ("note", -1) : -1; }
 void PianoRoll::sync() {
   const auto id = wanted();
   const bool fresh = id != roll.block();
@@ -249,9 +252,10 @@ void PianoRoll::sync() {
   create.setVisible (false); none.clear();
   const auto had = parts;
   parts = partsOf (*t);
-  if (color != t->color || first) { color = t->color; tint (*this, color); first = true; }
+  const auto* strip_ = host.desk().at (host.desk().strip());
+  if (const int c = strip_ ? strip_->color : t->color; color != c || first) { color = c; tint (*this, color); first = true; }
   const auto was = title + owner + velocity;
-  title = str (k->name); owner = str (t->name); velocity = juce::String (juce::roundToInt (roll.velocityShown()));
+  title = str (k->name); owner = str (t->name) + (own() < 0 ? juce::String() : ": " + str (strip_->name)); velocity = juce::String (juce::roundToInt (roll.velocityShown()));
   std::set<std::string> used;
   for (const auto i : roll.picked()) { const auto it = std::ranges::find (parts, roll.note (i).part, &Part::id); if (! parts.empty()) used.insert (it == parts.end() ? parts[0].id : it->id); }
   juce::StringArray list;

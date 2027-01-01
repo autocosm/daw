@@ -237,6 +237,7 @@ std::string Song::stripName (std::string_view x) const {
   return d ? text (*d, "name") : t ? t->name : "Master";
 }
 
+std::vector<std::string> drumStrips (const Track& t) { std::vector<std::string> out; for (const auto& p : t.drums()) out.push_back (t.id + "/" + text (p, "id")); return out; }
 bool unfolded (const Track& t) { return ! t.bus && t.type == "drums" && flag (*t.more, "unfolded"); }
 void unfold (Track& t, bool open) { if (open == flag (*t.more, "unfolded")) return; auto& x = t.more.edit(); if (! x.is_object()) x = Json::object(); if (open) x["unfolded"] = true; else x.erase ("unfolded"); }
 

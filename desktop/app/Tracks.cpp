@@ -28,6 +28,7 @@ Head::Head (Tracks& v, Host& h, std::string track_) : id (std::move (track_)), v
   sides ([this] { const auto* t = track(); return t ? std::pair { heard (host.desk(), *t, "left", t->strip.left), heard (host.desk(), *t, "right", t->strip.right) } : std::pair { -1., 1. }; },
          [this] (double l, double r) { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.left = l; x.right = r; }); }) {
   for (juce::Component* c : std::initializer_list<juce::Component*> { &close, &name, &kind, &mute, &solo, &mode, &ice, &pan, &volume, &sides }) addAndMakeVisible (c);
+  addChildComponent (fold); fold.framed = false; fold.iconSize = 16; fold.onClick = [this] { host.routing().fold (id); };
   close.framed = false; close.iconSize = 12;
   for (auto* b : { &mute, &solo }) { b->weight = Weight::bold; b->round = 5; }
   mode.round = ice.round = 5; mode.iconSize = 16; ice.iconSize = 14;
@@ -47,7 +48,7 @@ void Head::sync() {
   const auto p = d.song().place (id);
   if (p < 0) return;
   const auto& now = d.song().tracks[(size_t) p];
-  const bool show = d.track() == id, mark = d.isMarked (id), wait = host.freezer().making (id).has_value();
+  const bool show = d.strip() == id, mark = d.isMarked (id), wait = host.freezer().making (id).has_value();
   if (! first && now.same (seen) && show == shown && mark == marked && wait == icing) return;
   const auto& t = *now;
   const bool look = first || show != shown || mark != marked || t.color != seen->color || t.isFrozen() != seen->isFrozen();
@@ -64,6 +65,8 @@ void Head::sync() {
   mode.name (m == Mode::mono ? "Mono" : m == Mode::stereo ? "Stereo" : "Stereo split");
   showFreeze (ice, host, t);
   if (const bool can = t.type != "audio" || t.isFrozen(); can != ice.isVisible()) { ice.setVisible (can); resized(); }
+  if (const bool folds = t.type == "drums"; folds != fold.isVisible()) { fold.setVisible (folds); resized(); }
+  if (fold.isVisible()) { const bool open = unfolded (t); const auto i = open ? Icon::fold : Icon::closed; if (fold.icon != i) { fold.icon = i; fold.repaint(); } fold.name ((open ? "Hide the drums of " : "Show the drums of ") + str (t.name)); }
   close.name ("Delete " + str (t.name));
   pan.setVisible (! t.strip.stereo); sides.setVisible (t.strip.stereo);
   pan.sync(); sides.sync(); volume.sync();
@@ -85,11 +88,13 @@ void Head::resized() {
     int x = 254;
     for (auto [b, w] : { std::pair { &mode, 24 }, { &solo, 24 }, { &mute, 24 }, { &ice, 24 } }) { if (b == &ice && ! ice.isVisible()) continue; b->setBounds (x - w, (h - 22) / 2, w, 22); x -= w + 3; }
     kind.setBounds (0, 0, 0, 0);
-    name.setBounds (32, (h - 24) / 2, x - 32, 24);
+    const int from = fold.isVisible() ? 50 : 32;
+    fold.setBounds (30, (h - 20) / 2, 20, 20);
+    name.setBounds (from, (h - 24) / 2, x - from, 24);
     return;
   }
   const int tall = std::min (h, 86), y = (h - tall) / 2; // it stays together on a high row
-  close.setBounds (11, 3, 18, 18);
+  close.setBounds (11, 3, 18, 18); fold.setBounds (11, h - 23, 20, 20);
   const int line = std::max (0, (tall - 50) / 2) + y;
   name.setBounds (28, line, 90, 24); kind.setBounds (122, line + 1, 101, 22);
   int x = 33;
@@ -132,6 +137,84 @@ void Head::mouseUp (const juce::MouseEvent& e) {
   const bool own = e.eventComponent == this || e.eventComponent == &name;
   if (dragging) { dragging = false; view.dragTracks (e.getEventRelativeTo (&view).y, true); return; }
   if (own && ! e.mods.isAnyModifierKeyDown() && ! e.mouseWasDraggedSinceMouseDown() && host.desk().marked().size() > 1) host.desk().mark (id); // one of several was pressed, and not dragged
+}
+
+// ---------- the controls of a single drum
+DrumHead::DrumHead (Tracks& v, Host& h, std::string strip) : id (std::move (strip)), view (v), host (h),
+  name ("Drum name", [this] { const auto* t = drum(); return t ? str (t->name) : juce::String(); }, [this] (juce::String s) { host.desk().change ([&] (Song& x) { nameStrip (x, id, s.toStdString()); }); }),
+  pan (Dial::pan, handleOf (h, id, "pan")), volume (Dial::volume, handleOf (h, id, "volume")) {
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &name, &mute, &solo, &pan, &volume }) addAndMakeVisible (c);
+  for (auto* b : { &mute, &solo }) { b->weight = Weight::bold; b->round = 5; b->size = 12; }
+  for (auto* k : { &pan, &volume }) { k->dial = 21; k->title = false; }
+  solo.fill = SOLO; solo.fillInk = INK; name.size = 12.5f;
+  mute.name ("Mute"); solo.name ("Solo");
+  const auto turn = [this] (bool daw::Strip::* what) { host.desk().turn ([&] (Song& s) { turnStrip (s, id, [&] (daw::Strip& x) { x.*what = ! (x.*what); }); }); };
+  mute.onClick = [turn] { turn (&daw::Strip::mute); }; solo.onClick = [turn] { turn (&daw::Strip::solo); };
+  setWantsKeyboardFocus (true); setMouseClickGrabsKeyboardFocus (false);
+  for (auto* c : getChildren()) c->addMouseListener (this, true);
+}
+void DrumHead::sync() {
+  const auto* t = drum();
+  if (! t) return;
+  const auto& d = host.desk();
+  setTitle (str (t->name)); name.sync(); pan.sync(); volume.sync();
+  mute.setToggleState (t->strip.mute, juce::dontSendNotification); solo.setToggleState (t->strip.solo, juce::dontSendNotification);
+  const auto paint_ = paperOf (*d.song().track (Place (id).track));
+  const bool show = d.strip() == id, mark = d.isMarked (id), quiet = ! d.audible (id);
+  if (quiet != silent) name.setAlpha (quiet ? .5f : 1.f);
+  if (show != shown || mark != marked || quiet != silent || paint_ != group) repaint();
+  shown = show; marked = mark; silent = quiet; group = paint_;
+}
+void DrumHead::follow() {
+  if (const auto* t = drum(); t && t->lanes->is_array() && ! t->lanes->empty()) { pan.sync(); volume.sync(); }
+  const auto [l, r] = host.peak (id);
+  if (fall.tick (std::max (l, r))) repaint (meterArea());
+}
+void DrumHead::resized() {
+  const int h = getHeight() - 1;
+  volume.setBounds (289, (h - 23) / 2, 26, 23); pan.setBounds (260, (h - 23) / 2, 26, 23);
+  solo.setBounds (230, (h - 20) / 2, 24, 20); mute.setBounds (203, (h - 20) / 2, 24, 20);
+  name.setBounds (28, (h - 22) / 2, 171, 22);
+}
+void DrumHead::paint (juce::Graphics& g) {
+  const auto& t = theme();
+  const auto* d = drum();
+  if (! d) return;
+  g.fillAll (shown ? t.key : t.ground);
+  g.setColour (t.line); g.fillRect (0, getHeight() - 1, getWidth(), 1); g.fillRect (getWidth() - 1, 0, 1, getHeight());
+  g.setColour (group); g.fillRect (0, 0, 8, getHeight());
+  g.setColour (palette (d->color)); g.fillRect (8, 0, shown ? 10 : 8, getHeight() - 1);
+  const auto m = meterArea().toFloat();
+  g.setColour (t.level); g.fillRoundedRectangle (m, 3);
+  if (fall.now > 0) { g.setColour (t.ink); g.fillRoundedRectangle (m.withTop (m.getBottom() - m.getHeight() * fall.now), std::min (3.f, m.getHeight() * fall.now / 2)); }
+}
+void DrumHead::paintOverChildren (juce::Graphics& g) { if (marked) { g.setColour (theme().ink); g.drawRect (getLocalBounds().withTrimmedLeft (8).withTrimmedBottom (1).withTrimmedRight (1), 3); } else if (hasKeyboardFocus (false)) { g.setColour (theme().ink); g.drawRect (getLocalBounds().withTrimmedBottom (1), 1); } }
+void DrumHead::mouseDown (const juce::MouseEvent& e) {
+  dragging = false;
+  auto& d = host.desk();
+  const bool own = e.eventComponent == this || e.eventComponent == &name;
+  if (e.mods.isPopupMenu()) { d.show (id); if (! d.isMarked (id)) d.mark (id); host.trackMenu (id); return; }
+  if (e.eventComponent == this && e.x < 18) { d.show (id); host.colors (id, *this); return; }
+  if (own && (e.mods.isCommandDown() || e.mods.isShiftDown())) { d.mark (id, true, e.mods.isShiftDown()); return; }
+  d.show (id);
+  if (own && ! d.isMarked (id)) d.mark (id);
+  if (view.pressed) view.pressed (id);
+}
+void DrumHead::mouseDrag (const juce::MouseEvent& e) {
+  if (e.mods.isPopupMenu() || (e.eventComponent != this && e.eventComponent != &name) || (! dragging && std::abs (e.getDistanceFromDragStartY()) < 5)) return;
+  dragging = true;
+  view.dragDrum (id, e.getEventRelativeTo (&view).y, false);
+}
+void DrumHead::mouseUp (const juce::MouseEvent& e) {
+  if (std::exchange (dragging, false)) { view.dragDrum (id, e.getEventRelativeTo (&view).y, true); return; }
+  const bool own = e.eventComponent == this || e.eventComponent == &name;
+  if (own && ! e.mods.isAnyModifierKeyDown() && host.desk().marked().size() > 1) host.desk().mark (id);
+}
+bool DrumHead::keyPressed (const juce::KeyPress& k) { // the same by keyboard: Alt and an arrow moves it
+  const int by = k.isKeyCode (juce::KeyPress::upKey) ? -1 : k.isKeyCode (juce::KeyPress::downKey) ? 1 : 0;
+  if (! by || ! k.getModifiers().isAltDown()) return false;
+  host.routing().shift (id, by);
+  return true;
 }
 
 // ---------- the ruler
@@ -317,7 +400,8 @@ void Signs::remove (const std::string& id) {
 }
 
 // ---------- the blocks
-const Track* Lanes::trackAt (int y) const { const auto& all = host.desk().song().tracks; const int i = (y + view.at.top) / view.at.row; return y >= 0 && i >= 0 && i < (int) all.size() ? all[(size_t) i].get() : nullptr; }
+const Track* Lanes::trackAt (int y) const { const auto r = y >= 0 ? view.rowAt (y + view.at.top) : std::nullopt; return r && r->strip.empty() ? host.desk().song().tracks[(size_t) r->track].get() : nullptr; }
+std::string Lanes::drumAt (int y) const { const auto r = y >= 0 ? view.rowAt (y + view.at.top) : std::nullopt; return r ? r->strip : std::string(); }
 const Clip* Lanes::clipAt (juce::Point<int> p) const {
   const auto* t = trackAt (p.y);
   if (! t) return nullptr;
@@ -325,21 +409,66 @@ const Clip* Lanes::clipAt (juce::Point<int> p) const {
   for (const auto& k : t->clips) { const double a = view.at.x (k.start), b = std::max (a + 4, view.at.x (k.end())); if (p.x >= a && p.x < b && (! out || k.start >= out->start)) out = &k; } // the later one lies on top
   return out;
 }
-void Lanes::mouseDown (const juce::MouseEvent& e) { view.tools.press (e); }
-void Lanes::mouseDrag (const juce::MouseEvent& e) { view.tools.drag (e); }
-void Lanes::mouseUp (const juce::MouseEvent& e) { view.tools.release (e); view.tools.hover (e); }
+void Lanes::mouseDown (const juce::MouseEvent& e) {
+  const auto drum = drumAt (e.y);
+  onDrum = ! drum.empty();
+  if (! onDrum) { view.tools.press (e); return; }
+  auto& d = host.desk();
+  d.show (drum);
+  if (e.mods.isPopupMenu()) { host.trackMenu (drum); return; }
+  d.pick ({}); d.setArea ({}); d.show (drum);
+  d.seek (view.at.time (e.position.x));
+}
+void Lanes::mouseDrag (const juce::MouseEvent& e) { if (! onDrum) view.tools.drag (e); }
+void Lanes::mouseUp (const juce::MouseEvent& e) { if (! std::exchange (onDrum, false)) view.tools.release (e); view.tools.hover (e); }
 void Lanes::mouseMove (const juce::MouseEvent& e) { view.tools.hover (e); }
 void Lanes::mouseExit (const juce::MouseEvent&) { view.tools.leave(); }
-void Lanes::mouseDoubleClick (const juce::MouseEvent& e) { view.tools.again (e); }
+void Lanes::mouseDoubleClick (const juce::MouseEvent& e) {
+  const Place at (drumAt (e.y));
+  if (at.drum.empty()) { view.tools.again (e); return; }
+  const double t = view.at.time (e.position.x);
+  const Clip* k = nullptr;
+  for (const auto& x : host.desk().song().track (at.track)->clips) if (! x.sound && t >= x.start && t < x.end() && (! k || x.start >= k->start)) k = &x;
+  if (k) host.openPattern (k->id);
+}
 void Lanes::paint (juce::Graphics& g) {
   g.fillAll (theme().lane);
   const auto clip = g.getClipBounds();
   const auto& all = host.desk().song().tracks;
-  for (int i = std::max (0, (clip.getY() + view.at.top) / view.at.row); i < (int) all.size(); i++) {
-    const juce::Rectangle<int> r (0, i * view.at.row - view.at.top, getWidth(), view.at.row);
+  for (const auto& row : view.plan()) {
+    const juce::Rectangle<int> r (0, row.y - view.at.top, getWidth(), row.high);
+    if (r.getBottom() <= clip.getY()) continue;
     if (r.getY() > clip.getBottom()) break;
-    drawRow (g, *all[(size_t) i], r);
+    if (row.strip.empty()) drawRow (g, *all[(size_t) row.track], r); else drawDrum (g, *all[(size_t) row.track], row.strip, r);
   }
+}
+/* A tick for each hit, as tall as it is loud. Blocks in which the drum does not play are pale. */
+void Lanes::drawDrum (juce::Graphics& g, const Track& track, const std::string& strip, juce::Rectangle<int> r) {
+  const auto& t = theme();
+  const auto& d = host.desk();
+  const auto* drum = d.at (strip);
+  const auto* pad = track.drum (Place (strip).drum);
+  if (! drum || ! pad) return;
+  const int note = pad->value ("note", 0);
+  const auto area = r.withTrimmedBottom (1);
+  g.saveState(); g.reduceClipRegion (area);
+  for (const auto& l : d.song().bars().lines (view.at.left / view.at.pps, (view.at.left + r.getWidth()) / view.at.pps, 14 / view.at.pps)) { g.setColour (l.level == 2 ? t.bar : t.beat); g.fillRect (juce::roundToInt (view.at.x (l.t)), r.getY(), 1, r.getHeight()); }
+  const auto paint = paperOf (*drum), ink = drum->isFrozen() ? INK : inkOn (drum->color);
+  const float top = (float) area.getY() + 2, high = (float) area.getHeight() - 4, full = d.audible (strip) ? 1.f : .45f;
+  for (const auto& k : track.clips) if (! k.sound && view.at.x (k.end()) > 0 && view.at.x (k.start) < r.getWidth()) {
+    const float x = (float) view.at.x (k.start), w = std::max (3.f, (float) (k.length * view.at.pps) - 1);
+    juce::RectangleList<float> hits;
+    for (const auto& n : *k.notes) if (n.note == note && n.t >= k.offset - 1e-6 && n.t < k.offset + k.length - 1e-6) {
+      const float tall = 3 + (high - 7) * (float) n.vel / 127, wide = std::min (2.5f, std::max (1.f, (float) (n.d * view.at.pps) - 1)), at = x + (float) ((n.t - k.offset) * view.at.pps) + 1;
+      if (at + wide > 0 && at < (float) r.getWidth()) hits.addWithoutMerging ({ at, top + high - 2 - tall, wide, tall }); else if (hits.isEmpty()) hits.addWithoutMerging ({ -10, top, 1, 1 });
+    }
+    const float alpha = full * (k.mute ? .35f : 1) * (hits.isEmpty() ? .22f : 1);
+    const float a = std::max (x, -20.f), b = std::min (x + w, (float) r.getWidth() + 20);
+    g.setColour (paint.withMultipliedAlpha (alpha)); g.fillRoundedRectangle (a, top, b - a, high, std::min (4.f, w / 3));
+    g.setColour (ink.withMultipliedAlpha (alpha)); g.fillRectList (hits);
+  }
+  g.restoreState();
+  g.setColour (t.line); g.fillRect (0, r.getBottom() - 1, r.getWidth(), 1);
 }
 void Lanes::drawRow (juce::Graphics& g, const Track& track, juce::Rectangle<int> r) {
   const auto& t = theme();
@@ -546,7 +675,10 @@ Tracks::Tracks (Host& h) : ruler (*this, h), signs (*this, h), lanes (*this, h),
   const auto off_ = [this] (bool solo) {
     auto& d = host.desk();
     int n = 0;
-    d.change ([&] (Step& x) { x.flag = solo ? Step::Flag::solo : Step::Flag::mute; }, [&] (Song& x) { for (auto* list : { &x.tracks, &x.buses }) for (auto& t : *list) if (solo ? t->strip.solo : t->strip.mute) { (solo ? t.edit().strip.solo : t.edit().strip.mute) = false; n++; } });
+    d.change ([&] (Step& x) { x.flag = solo ? Step::Flag::solo : Step::Flag::mute; }, [&] (Song& x) { for (auto* list : { &x.tracks, &x.buses }) for (auto& t : *list) {
+      if (solo ? t->strip.solo : t->strip.mute) { (solo ? t.edit().strip.solo : t.edit().strip.mute) = false; n++; }
+      for (const auto& id : drumStrips (*t)) if (auto* p = x.editDrum (id); p && p->value (solo ? "solo" : "mute", false)) { (*p)[solo ? "solo" : "mute"] = false; n++; }
+    } });
     if (n) host.say (juce::String (n) + (solo ? n == 1 ? " solo is" : " solos are" : n == 1 ? " mute is" : " mutes are") + " off. Undo brings " + (n == 1 ? "it" : "them") + " back.");
   };
   noMute.onClick = [off_] { off_ (false); }; noSolo.onClick = [off_] { off_ (true); };
@@ -556,7 +688,26 @@ Tracks::Tracks (Host& h) : ruler (*this, h), signs (*this, h), lanes (*this, h),
 Tracks::~Tracks() { auto& s = host.settings(); s.setValue ("pps", at.pps); s.setValue ("row", at.row); s.setValue ("signs", open); }
 
 juce::Rectangle<int> Tracks::rows() const { return getLocalBounds().withTrimmedLeft (View::GUTTER).withTrimmedTop (above()).withTrimmedRight (12).withTrimmedBottom (12); }
-int Tracks::rowsTall() const { return (int) host.desk().song().tracks.size() * at.row; }
+std::vector<Tracks::Row> Tracks::plan() const {
+  std::vector<Row> out;
+  int y = 0, i = 0;
+  for (const auto& t : host.desk().song().tracks) {
+    out.push_back ({ i, {}, y, at.row }); y += at.row;
+    if (unfolded (*t)) for (auto& d : drumStrips (*t)) { out.push_back ({ i, std::move (d), y, View::SLIM }); y += View::SLIM; }
+    i++;
+  }
+  return out;
+}
+int Tracks::rowsTall() const { const auto all = plan(); return all.empty() ? 0 : all.back().y + all.back().high; }
+int Tracks::yOf (int track) const { const auto all = plan(); for (const auto& r : all) if (r.track == track) return r.y; return all.empty() ? 0 : all.back().y + all.back().high; }
+std::optional<Tracks::Row> Tracks::rowAt (int y) const { for (auto& r : plan()) if (y >= r.y && y < r.y + r.high) return r; return {}; }
+void Tracks::placeHeads() {
+  size_t t = 0, d = 0;
+  for (const auto& r : plan()) {
+    const juce::Rectangle<int> b (0, r.y - at.top, View::GUTTER, r.high);
+    if (r.strip.empty()) { if (t < heads.size()) heads[t++]->setBounds (b); } else if (d < drums.size()) drums[d++]->setBounds (b);
+  }
+}
 double Tracks::position() const { return host.desk().player.position(); }
 double Tracks::span() const { const auto& s = host.desk().song(); return std::max ({ s.end() + 30, s.loop.end + 5, 60., position() + 10, rows().getWidth() / at.pps }); }
 double Tracks::snap (double t, const juce::ModifierKeys& m) const { return host.desk().snap && ! m.isCommandDown() && ! m.isCtrlDown() ? std::max (0., host.desk().song().bars().snap (t, 10 / at.pps)) : std::max (0., t); }
@@ -564,7 +715,7 @@ double Tracks::snap (double t, const juce::ModifierKeys& m) const { return host.
 void Tracks::sync() {
   const auto& song = host.desk().song();
   const bool other = first || ! (seen == song) || seen.id != song.id || picks != host.desk().blocks();
-  if (seen.id != song.id) { heads.clear(); scrollTo (0, 0); }
+  if (seen.id != song.id) { heads.clear(); drums.clear(); scrollTo (0, 0); }
   // a head for each track, in their order
   std::vector<std::unique_ptr<Head>> now;
   for (const auto& t : song.tracks) {
@@ -572,10 +723,17 @@ void Tracks::sync() {
     if (it != heads.end()) now.push_back (std::move (*it)); else { now.push_back (std::make_unique<Head> (*this, host, t->id)); left.addAndMakeVisible (*now.back()); }
   }
   heads = std::move (now);
-  limits();
-  for (size_t i = 0; i < heads.size(); i++) { heads[i]->setBounds (0, (int) i * at.row - at.top, View::GUTTER, at.row); heads[i]->sync(); }
+  std::vector<std::unique_ptr<DrumHead>> slim;
+  for (const auto& t : song.tracks) if (unfolded (*t)) for (const auto& id : drumStrips (*t)) {
+    const auto it = std::ranges::find_if (drums, [&] (const auto& h) { return h && h->id == id; });
+    if (it != drums.end()) slim.push_back (std::move (*it)); else { slim.push_back (std::make_unique<DrumHead> (*this, host, id)); left.addAndMakeVisible (*slim.back()); }
+  }
+  drums = std::move (slim);
+  limits(); placeHeads();
+  for (auto& h : heads) h->sync();
+  for (auto& h : drums) h->sync();
   int mutes = 0, solos = 0;
-  for (const auto* list : { &song.tracks, &song.buses }) for (const auto& t : *list) { mutes += t->strip.mute; solos += t->strip.solo; }
+  for (const auto* list : { &song.tracks, &song.buses }) for (const auto& t : *list) { mutes += t->strip.mute; solos += t->strip.solo; for (const auto& p : t->drums()) { mutes += p.value ("mute", false); solos += p.value ("solo", false); } }
   for (auto [b, n, name] : { std::tuple { &noMute, mutes, "mute" }, { &noSolo, solos, "solo" } }) { b->setEnabled (n > 0); b->setToggleState (n > 0, juce::dontSendNotification); b->name ("Turn off every " + juce::String (name) + (n ? ", " + juce::String (n) + " on" : juce::String())); }
   const auto many = host.routing().several();
   const bool marking = ! many.empty() && std::ranges::all_of (many, [&] (const auto& id) { return song.track (id) != nullptr; });
@@ -594,9 +752,10 @@ void Tracks::sync() {
 }
 void Tracks::follow() {
   for (auto& h : heads) if (h->getBottom() > 0 && h->getY() < left.getHeight()) h->follow();
+  for (auto& h : drums) if (h->getBottom() > 0 && h->getY() < left.getHeight()) h->follow();
   const auto& d = host.desk();
   if (const auto& on_ = host.take().track(); ! on_.empty() || ! taking.empty()) {
-    if (const int i = d.song().place (on_.empty() ? taking : on_); i >= 0) lanes.repaint (0, i * at.row - at.top, lanes.getWidth(), at.row);
+    if (const int i = d.song().place (on_.empty() ? taking : on_); i >= 0) lanes.repaint (0, yOf (i) - at.top, lanes.getWidth(), at.row);
     taking = on_;
   }
   const double x = at.x (position());
@@ -639,7 +798,7 @@ void Tracks::scrollTo (double l, int t) {
   const auto was = at;
   at.left = l; at.top = t;
   limits();
-  if (at.top != was.top) for (size_t i = 0; i < heads.size(); i++) heads[i]->setTopLeftPosition (0, (int) i * at.row - at.top);
+  if (at.top != was.top) placeHeads();
   if (at.left != was.left) { ruler.repaint(); signs.repaint(); }
   if (at.left != was.left || at.top != was.top) { lanes.repaint(); tools.repaint(); }
   placeLine();
@@ -655,22 +814,27 @@ void Tracks::zoom (double pps, std::optional<double> x) {
 }
 void Tracks::zoomRows (double row, std::optional<int> y) {
   const int from = y.value_or (rows().getHeight() / 2);
-  const double place = (double) (at.top + from) / at.row;
+  const auto under = rowAt (at.top + from);
+  const double into = under ? (double) (at.top + from - under->y) / under->high : 0;
   at.row = juce::roundToInt (std::clamp (row, 34., 260.));
-  at.top = juce::roundToInt (place * at.row) - from;
-  limits();
-  for (size_t i = 0; i < heads.size(); i++) heads[i]->setBounds (0, (int) i * at.row - at.top, View::GUTTER, at.row);
+  if (under) for (const auto& r : plan()) if (r.track == under->track && r.strip == under->strip) at.top = r.y + juce::roundToInt (into * r.high) - from;
+  limits(); placeHeads();
   high.sync(); lanes.repaint(); tools.repaint(); left.repaint();
 }
 void Tracks::fitAll() {
   const auto& s = host.desk().song();
-  zoomRows ((double) rows().getHeight() / std::max (1, (int) s.tracks.size()));
+  const int n = std::max (1, (int) s.tracks.size());
+  zoomRows ((double) (rows().getHeight() - (rowsTall() - n * at.row)) / n);
   at.left = 0; at.top = 0;
   zoom (rows().getWidth() / std::max (s.end() * 1.04, 8.), 0.);
   scrollTo (0, 0);
 }
-void Tracks::reveal (const std::string& id) { const int i = host.desk().song().place (id); if (i < 0) return; const int y = i * at.row, h = rows().getHeight(); if (y < at.top) scrollTo (at.left, y); else if (y + at.row > at.top + h) scrollTo (at.left, y + at.row - h); }
-void Tracks::rename (const std::string& id) { reveal (id); for (auto& h : heads) if (h->id == id) h->rename(); }
+void Tracks::reveal (const std::string& id) {
+  const Place p (id);
+  const int i = host.desk().song().place (p.track), h = rows().getHeight();
+  for (const auto& r : plan()) if (r.track == i && r.strip == (p.drum.empty() ? std::string() : id)) { if (r.y < at.top) scrollTo (at.left, r.y); else if (r.y + r.high > at.top + h) scrollTo (at.left, r.y + r.high - h); return; }
+}
+void Tracks::rename (const std::string& id) { reveal (id); for (auto& h : heads) if (h->id == id) h->rename(); for (auto& h : drums) if (h->id == id) h->rename(); }
 void Tracks::cover (juce::Component* c) { over_ = c; if (c) addChildComponent (*c); resized(); }
 void Tracks::covered (bool b) {
   if (! over_ || over_->isVisible() == b) return;
@@ -692,13 +856,32 @@ void Tracks::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDe
 void Tracks::mouseMagnify (const juce::MouseEvent& e, float k) { zoom (at.pps * k, std::max (0., (double) e.getEventRelativeTo (this).position.x - View::GUTTER)); }
 
 void Tracks::dragTracks (int y, bool done) {
-  const int n = (int) heads.size(), to = std::clamp (juce::roundToInt ((double) (y - above() + at.top) / at.row), 0, n);
-  if (! done) { if (y < above() + 14) scrollTo (at.left, at.top - 8); else if (y > getHeight() - 26) scrollTo (at.left, at.top + 8); dropAt = to; repaint(); return; }
+  const int n = (int) heads.size(), in = y - above() + at.top;
+  int to = 0;
+  for (int i = 0; i < n; i++) to += in > (yOf (i) + yOf (i + 1)) / 2; // an open group goes with its drums
+  if (! done) { if (y < above() + 14) scrollTo (at.left, at.top - 8); else if (y > getHeight() - 26) scrollTo (at.left, at.top + 8); dropAt = yOf (to); repaint(); return; }
   dropAt = -1; repaint();
   auto& d = host.desk();
   const auto ids = d.marked();
   const auto who = ids.size() == 1 ? str (d.song().stripName (ids[0])) : str (count (ids.size(), "track"));
   if (d.change ([&] (Song& s) { moveTracks (s, ids, to); })) host.say ("Moved " + who + ". Undo puts " + (ids.size() == 1 ? "it" : "them") + " back.");
+}
+void Tracks::dragDrum (const std::string& strip, int y, bool done) {
+  const auto peers = peersOf (host.desk().song(), strip);
+  const int in = y - above() + at.top;
+  int to = 0, was = 0, n = 0;
+  dropAt = -1;
+  for (const auto& r : plan()) if (const auto it = std::ranges::find (peers, r.strip); ! r.strip.empty() && it != peers.end()) {
+    const bool past = in > r.y + r.high / 2;
+    if (r.strip == strip) was = n;
+    if (! n) dropAt = r.y;
+    if (past) { to = n + 1; dropAt = r.y + r.high; }
+    n++;
+  }
+  if (! done) { if (y < above() + 14) scrollTo (at.left, at.top - 8); else if (y > getHeight() - 26) scrollTo (at.left, at.top + 8); repaint(); return; }
+  dropAt = -1; repaint();
+  if (to > was) to--;
+  if (to != was) host.routing().place (strip, to);
 }
 void Tracks::filesDropped (const juce::StringArray& f, int x, int y) {
   over = false; repaint();
@@ -752,9 +935,9 @@ void Tracks::paint (juce::Graphics& g) {
 
 void Tracks::paintOverChildren (juce::Graphics& g) {
   g.setColour (theme().ink);
-  if (dropAt >= 0) g.fillRect (0, above() + dropAt * at.row - at.top - 2, View::GUTTER, 3);
+  if (dropAt >= 0) g.fillRect (0, above() + dropAt - at.top - 2, View::GUTTER, 3);
   if (over) g.drawRect (getLocalBounds().reduced (4), 3);
 }
-void Tracks::lookAndFeelChanged() { example.ground = theme().ink; example.ink = theme().ground; first = true; for (auto& h : heads) h->lookAndFeelChanged(); redraw(); }
+void Tracks::lookAndFeelChanged() { example.ground = theme().ink; example.ink = theme().ground; first = true; for (auto& h : heads) h->lookAndFeelChanged(); for (auto& h : drums) h->repaint(); redraw(); }
 
 } // namespace ui

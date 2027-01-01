@@ -51,6 +51,7 @@ public:
   virtual void areaMenu() = 0;
   virtual void laneMenu (const std::string& track, double time) = 0;
   virtual void openBlock (const std::string& id) = 0;
+  virtual void openPattern (const std::string& id) = 0; // a block of a drum machine, in Play
   /* An empty block for notes at the playhead, on the selected track. */
   virtual void newBlock() = 0;
   /* What can be done to the chosen notes, `time` being the place in the block that was clicked. */
@@ -60,6 +61,8 @@ public:
   virtual void switchMode() = 0;
   /* The size of everything, in percent. It opens a small box under what was pressed. */
   virtual void sizes (juce::Component& under) = 0;
+  /* The drums that somebody works on. */
+  virtual class Beat& beat() = 0;
   /* What can be done to buses, sends and effects. */
   virtual class Routing& routing() = 0;
   /* Asks before something is lost. `yes` is what the button for it says. */

@@ -71,6 +71,7 @@ namespace {
       case Icon::hush: return { "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9.5l5 5M20.5 9.5l-5 5", 1.9f, false };
       case Icon::fade: return { "M3.5 19 20.5 5v14z", 1.9f, false };
       case Icon::slip: return { "M4 5v14M20 5v14M8 12h8M10.5 9 7.5 12l3 3M13.5 9l3 3-3 3", 1.9f, false };
+      case Icon::closed: return { "M10 7l5 5-5 5", 1.9f, false };
       case Icon::unfold: return { "M7 14l5-5 5 5", 1.9f, false };
       case Icon::none: break;
     }

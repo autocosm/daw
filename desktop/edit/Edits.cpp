@@ -80,6 +80,7 @@ namespace {
 
 // ---------- tracks
 std::string kindName (std::string_view type) {
+  if (type == "drum") return "Drum";
   const auto& all = Schema::catalog().at ("sources");
   const auto it = all.find (std::string (type));
   return it == all.end() ? std::string (type) : it->at ("label").get<std::string>();

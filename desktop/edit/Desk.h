@@ -68,6 +68,8 @@ public:
   const std::optional<Area>& area() const { return part; }
   void setArea (std::optional<Area>);
   const Track* current() const { return now.strip (shown); }
+  /* Any strip, a single drum as if it were a track, see drumStrip. Nothing for the master. */
+  const Track* at (const std::string& strip) const;
   /* Whether a strip can be heard in the mix, after everybody's mute and solo. */
   bool audible (const std::string& stripId) const;
 
@@ -142,6 +144,7 @@ private:
   std::string shown, pad, anchor;
   std::vector<std::string> marks, picks;
   std::optional<Area> part;
+  mutable std::map<std::string, std::pair<Shared<Track>, Track>> single; // drums as strips, and the track that each was made from
   mutable std::optional<std::set<std::string>> silent; // the strips that are not
   void take (Opened, std::optional<Song> saved);
   void bring (std::function<Opened()>);

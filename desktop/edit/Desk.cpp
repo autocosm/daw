@@ -208,6 +208,16 @@ void Desk::setArea (std::optional<Area> a) {
   part = std::move (a);
   notify();
 }
+const Track* Desk::at (const std::string& id) const {
+  const Place place (id);
+  if (place.drum.empty()) return now.strip (id);
+  const auto host = std::ranges::find (now.tracks, place.track, [] (const auto& t) -> const std::string& { return t->id; });
+  if (host == now.tracks.end() || ! (*host)->drum (place.drum)) return nullptr;
+  const auto it = single.find (id);
+  if (it == single.end()) return &single.emplace (id, std::pair { *host, drumStrip (**host, place.drum) }).first->second.second;
+  if (! it->second.first.same (*host)) it->second = { *host, drumStrip (**host, place.drum) };
+  return &it->second.second;
+}
 bool Desk::audible (const std::string& strip) const {
   const Place at (strip);
   if (! at.drum.empty()) if (const auto* t = now.track (at.track)) if (const auto* mine = t->drum (at.drum)) {
@@ -232,6 +242,7 @@ bool Desk::audible (const std::string& strip) const {
 /* What is chosen may be gone after an edit. */
 void Desk::tidy() {
   silent.reset();
+  std::erase_if (single, [&] (const auto& x) { return ! now.has (x.first); });
   std::erase_if (marks, [&] (const auto& id) { return ! now.has (id); });
   if (! picks.empty()) { std::set<std::string_view> all; for (const auto& t : now.tracks) for (const auto& k : t->clips) all.insert (k.id); std::erase_if (picks, [&] (const auto& id) { return ! all.contains (id); }); }
   if (part) { std::erase_if (part->ids, [&] (const auto& id) { return ! now.track (id); }); if (part->ids.empty()) part.reset(); }

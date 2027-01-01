@@ -11,6 +11,7 @@ struct View {
   static constexpr double WIDEST = 3000;
   double pps = 40, left = 0; // pixels in a second, and to the left of the view
   int row = 66, top = 0;     // the height of a track, and pixels above the view
+  static constexpr int SLIM = 28; // the row of a single drum
   double x (double t) const { return t * pps - left; }
   double time (double x_) const { return std::max (0., (x_ + left) / pps); }
 };
@@ -40,12 +41,40 @@ private:
   Press close { Icon::close, "Delete" };
   NameField name;
   Choice kind;
-  Press mute { "M" }, solo { "S" }, mode { Icon::mono, "Mono" }, ice { Icon::ice, "Freeze" };
+  Press mute { "M" }, solo { "S" }, mode { Icon::mono, "Mono" }, ice { Icon::ice, "Freeze" }, fold { Icon::closed, "Show the drums" };
   Knob pan, volume;
   SidesKnob sides;
   Fall fall;
   daw::edit::Shared<daw::edit::Track> seen; // as it was at the last `sync`
   bool shown = false, marked = false, dragging = false, first = true, icing = false;
+};
+
+/* The controls of a single drum, all in one line. */
+class DrumHead : public juce::Component {
+public:
+  DrumHead (Tracks&, Host&, std::string strip);
+  void sync();
+  void follow();
+  void resized() override;
+  void paint (juce::Graphics&) override;
+  void paintOverChildren (juce::Graphics&) override;
+  void mouseDown (const juce::MouseEvent&) override;
+  void mouseDrag (const juce::MouseEvent&) override;
+  void mouseUp (const juce::MouseEvent&) override;
+  bool keyPressed (const juce::KeyPress&) override;
+  const std::string id;
+  void rename() { name.rename(); }
+private:
+  const daw::edit::Track* drum() const { return host.desk().at (id); }
+  juce::Rectangle<int> meterArea() const { return { getWidth() - 15, 3, 7, getHeight() - 7 }; }
+  Tracks& view;
+  Host& host;
+  NameField name;
+  Press mute { "M" }, solo { "S" };
+  Knob pan, volume;
+  Fall fall;
+  Colour group; // of its track
+  bool shown = false, marked = false, silent = false, dragging = false;
 };
 
 /* The strip for the loop, minutes and seconds, and bars. */
@@ -100,11 +129,13 @@ public:
   void mouseMove (const juce::MouseEvent&) override;
   void mouseExit (const juce::MouseEvent&) override;
   void mouseDoubleClick (const juce::MouseEvent&) override;
-  /* The row and the block that lie at a place. */
+  /* The row and the block that lie at a place. Nothing where a single drum has its row, which `drumAt` gives as a strip. */
   const daw::edit::Track* trackAt (int y) const;
+  std::string drumAt (int y) const;
   const daw::edit::Clip* clipAt (juce::Point<int>) const;
 private:
   void drawRow (juce::Graphics&, const daw::edit::Track&, juce::Rectangle<int>);
+  void drawDrum (juce::Graphics&, const daw::edit::Track& host, const std::string& strip, juce::Rectangle<int>);
   void drawClip (juce::Graphics&, const daw::edit::Track&, const daw::edit::Clip&, juce::Rectangle<int> row, Colour paint, bool picked);
   void drawWave (juce::Graphics&, const daw::edit::Clip&, float x0, float a, float b, float top, float high, bool stereo);
   void drawNotes (juce::Graphics&, const daw::edit::Track&, const daw::edit::Clip&, float x0, float a, float b, float top, float high);
@@ -114,6 +145,7 @@ private:
   void drawFades (juce::Graphics&, const daw::edit::Clip&, float x0, float top, float high, bool shade);
   Tracks& view;
   Host& host;
+  bool onDrum = false; // the mouse went down on the row of a single drum
 };
 
 class Tracks : public juce::Component, public juce::FileDragAndDropTarget, private juce::ScrollBar::Listener {
@@ -142,6 +174,13 @@ public:
   double snap (double t, const juce::ModifierKeys&) const;
   double position() const;
   int rowsTall() const;
+  /* One after the other from the top down: each track, and below it its drums if they are shown. `y` is from the top of the song, and `strip` a drum. */
+  struct Row { int track; std::string strip; int y, high; };
+  std::vector<Row> plan() const;
+  int yOf (int track) const;      // where its row begins, or the end
+  std::optional<Row> rowAt (int y) const;
+  /* A drum is dragged by its head, among its own. */
+  void dragDrum (const std::string& strip, int y, bool done);
   /* A track is dragged by its head: where it would go, or -1. */
   void dragTracks (int y, bool done);
   void redraw() { lanes.repaint(); tools.repaint(); ruler.repaint(); signs.repaint(); repaint(); }
@@ -183,7 +222,7 @@ private:
   juce::Component* over_ = nullptr;
   std::string taking; // the track that is recorded on
   bool open = true, over = false, wasIn = true, moving = false, reading = false;
-  int dropAt = -1;
+  int dropAt = -1; // pixels from the top of the song
   bool sides = false;          // the two that are marked could be left and right
   juce::Rectangle<int> marks;
   Press add { Icon::add, "Add track" }, noMute { "M" }, noSolo { "S" }, fit { Icon::fit, "Fit the whole song" }, merge { "Consolidate" }, gather { "Bus" }; // the last two while several tracks are marked
@@ -191,6 +230,8 @@ private:
   Press fold { Icon::fold, "Project" }, more { Icon::add, "Change the time signature at the playhead" };
   juce::Component left; // clips the heads
   std::vector<std::unique_ptr<Head>> heads;
+  std::vector<std::unique_ptr<DrumHead>> drums;
+  void placeHeads();
   juce::ScrollBar down { true }, along { false };
   Line line { *this };
   Press example { "Open a demo song\u2026"_u };
