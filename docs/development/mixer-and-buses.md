@@ -30,12 +30,12 @@ A channel and a bus are both a `Strip`: effects, pan, volume, mute, solo, and `t
 - One reverb on an effects bus with 24 tracks sending to it renders almost five times as fast as a reverb on each track.
 - In src/app.js `strip()` is what is selected, and `channel()` is null when that is a bus.
 
-**Order of effects.** Any effect, the EQ too, can stand anywhere in its chain, on channels, buses and the master. It is dragged by its name, in
-the left column of the Effects view or in the slots of a Mixer strip; Option and an arrow, or Move up and Move down in its right-click menu, do the
-same. `DAW.reorder(items, grips, scroller, move)` in src/controls.js is the dragging, for any list: it scrolls a long one and Escape puts things
+**Order of effects.** Any effect, the EQ too, can stand anywhere in its chain, on channels, buses and the master. It is dragged by its name, as
+a tab or in the slots of a Mixer strip; Option and an arrow, or the two Move commands in its right-click menu, do the
+same. `DAW.reorder(items, grips, scroller, move, across)` in src/controls.js is the dragging, for any list, down or across, with items of any size: it scrolls a long one and Escape puts things
 back. Both places call `moveEffect(chain, from, to)` in src/app.js, one undo step. A move while the song plays joins the nodes anew at once, which can tick.
 
-Picking an effect in a strip, or adding one, opens it below in Details. The master's effects have a tab only while they are open from its strip.
+Picking an effect in a strip, or adding one, opens it below in Details. The master's effects are opened from its strip, and their tabs then take the place of the track's until a track is selected.
 `ui.console` is whether the Mixer shows (the switch above the bottom panel, or X). Fader, scale and meter share one scale, `DAW.toPos(DAW.VOLUME, dB)`.
 
 Strips are a fixed width (`mixer.css`). Channels scroll on the left; buses and the master stay at the right end, after the dashed strips that add a bus or an effects bus. Effects buses

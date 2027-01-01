@@ -59,9 +59,10 @@
   /* A strip was dragged to another place among its kind. Tracks and the Mixer show the same order. */
   function place(s, to) { project.edit(() => engine.place(s, to)); say(`Moved ${s.name}. Undo puts it back.`); }
   function select(c) {
-    if (ui.view === 'master') { ui.view = 'effects'; if (c.id === ui.channel) render(); }
+    if (ui.view === 'master') { ui.view = 'effects'; adding = false; if (c.id === ui.channel) render(); }
     if (c.id === ui.channel) return;
     releaseAll();
+    adding = false;
     ui.channel = c.id;
     if (c.type === 'drum') c.source.now = c.pad.id;
     if (c.type === 'bus' && ui.view === 'notes' || ui.view === 'effects' && c.mix && c.effects.length === 1) ui.view = 'sound'; // a bus has no notes, and that of a Room no effects of its own
@@ -744,13 +745,46 @@
     const b = list[(list.indexOf(document.activeElement) + d + list.length) % list.length];
     b.focus(); b.click();
   };
-  const VIEWS = {sound: 'Sound', notes: 'Piano roll', effects: 'Effects', master: 'Master effects', play: 'Play'}; // the last two have a tab only while they are open: from the master's strip in the Mixer, and for a module of Play or Mix
-  const tabs = Object.entries(VIEWS).map(([v, label]) => h('button', {type: 'button', role: 'tab', id: 'tab-' + v, 'aria-controls': {sound: 'panel', notes: 'roll', play: 'play-panel'}[v] ?? 'effects', onclick: () => show(v)}, label));
-  $('modules').append(...tabs);
-  $('modules').addEventListener('keydown', e => arrows(e, tabs));
-  function show(view) { ui.view = view; ui.console = ui.stage = false; render(); save(); }
+  const VIEWS = {sound: 'Sound', notes: 'Piano roll', effects: 'Effects', master: 'Master effects', play: 'Play'};
+  /* The tabs read like the way of the sound: where it comes from, its notes, then a tab for each effect in order, and + for one more. The
+     effects are drawn anew by drawTabs. Play has a tab only while a module of Play or Mix is open, and the master has nothing before its effects. */
+  let adding = false; // the + tab is open
+  const tab = (id, label, panel, onclick) => h('button', {type: 'button', role: 'tab', id, 'aria-controls': panel, onclick}, label);
+  const tabs = {sound: tab('tab-sound', VIEWS.sound, 'panel', () => show('sound')), notes: tab('tab-notes', VIEWS.notes, 'roll', () => show('notes')), play: tab('tab-play', VIEWS.play, 'play-panel', () => show('play'))};
+  const fxTabs = h('div', {id: 'fx-tabs', role: 'presentation'});
+  const allTabs = h('button', {type: 'button', id: 'all-tabs', 'aria-haspopup': 'menu', onclick: e => {
+    const c = rack(), names = effectNames(c);
+    DAW.menu(e, c.effects.map((x, i) => ({text: `${i + 1}. ${names[i]}${x.on ? '' : ' (off)'}`, on: !adding && onEffects() && x === current(c), run: () => openTab(c, x)})), 'All effects');
+  }});
+  const addTab = tab('tab-add', '', 'effects', () => show(ui.view === 'master' ? 'master' : 'effects', true));
+  addTab.setAttribute('aria-label', 'Add an effect'); addTab.append(DAW.icon('add'));
+  $('modules').append(h('span', {id: 'of-master', hidden: true}, 'Master'), tabs.sound, tabs.notes, fxTabs, allTabs, addTab, tabs.play);
+  $('modules').addEventListener('keydown', e => { if (!e.altKey && !e.metaKey && !e.ctrlKey && e.target.role === 'tab') arrows(e, [...$('modules').querySelectorAll('[role=tab]')].filter(b => b.offsetWidth)); });
+  fxTabs.addEventListener('wheel', e => { if (!e.deltaX && !e.shiftKey && tight()) { e.preventDefault(); fxTabs.scrollLeft += e.deltaY; } }, {passive: false});
+  fxTabs.addEventListener('scroll', () => fade(), {passive: true});
+  new ResizeObserver(() => { edges(); reveal(); }).observe($('modules'));
+  const tight = () => fxTabs.scrollWidth > fxTabs.clientWidth + 1;
+  /* A chain too long for the window scrolls sideways. It fades at an end where there is more, and a button lists all of it. */
+  function edges() {
+    const n = fxTabs.children.length, at = fxTabs.scrollLeft;
+    allTabs.hidden = true; // without the button there may be room for all
+    allTabs.hidden = !tight();
+    fxTabs.scrollLeft = at;
+    allTabs.textContent = `All ${n}`; allTabs.setAttribute('aria-label', `All ${n} effects`);
+    fade();
+  }
+  function fade() { const {scrollLeft: at, clientWidth: w, scrollWidth: all} = fxTabs; fxTabs.classList.toggle('before', at > 2); fxTabs.classList.toggle('after', at + w < all - 2); }
+  /* Brings the open tab into view, clear of the faded ends. */
+  function reveal() {
+    const el = fxTabs.querySelector('.now');
+    if (!el || !tight()) return;
+    const a = el.offsetLeft - fxTabs.offsetLeft, b = a + el.offsetWidth, {scrollLeft: at, clientWidth: w} = fxTabs;
+    if (a - 30 < at) fxTabs.scrollLeft = a - 30; else if (b + 30 > at + w) fxTabs.scrollLeft = b + 30 - w;
+    fade();
+  }
+  function show(view, add = false) { adding = add; ui.view = view; ui.console = ui.stage = false; render(); save(); }
   /* Shows an effect of a strip, or of the master. */
-  function openEffect(s, e) { if (e?.constructor.mix) { if (s.fx) select(s); DAW.Mix.open(e.constructor.mix, e); return; } if (e) chosen.set(s.id, e.id); if (s !== engine.main) select(s); show(s === engine.main ? 'master' : 'effects'); }
+  function openEffect(s, e) { if (e?.constructor.mix) { if (s.fx) select(s); DAW.Mix.open(e.constructor.mix, e); return; } if (e) chosen.set(s.id, e.id); adding = false; if (s !== engine.main) select(s); show(s === engine.main ? 'master' : 'effects'); }
 
   // ---------- the Mixer, in place of the bottom panel
   /* What the bottom of the window shows: 'mixer' or one of VIEWS. */
@@ -886,18 +920,17 @@
     document.body.classList.toggle('console-on', mixing || staging);
     $('view-details').setAttribute('aria-pressed', !mixing && !staging); $('view-stage').setAttribute('aria-pressed', staging); $('view-mixer').setAttribute('aria-pressed', mixing);
     $('modules').hidden = mixing || staging; $('mixer').hidden = !mixing; $('stage').hidden = !staging;
-    $('tab-sound').textContent = bus ? 'Bus' : VIEWS.sound; $('tab-notes').hidden = bus; $('tab-effects').hidden = !!c?.mix && c.effects.length === 1;
+    $('tab-sound').textContent = bus ? 'Bus' : VIEWS.sound; $('tab-notes').hidden = bus;
     $('sizer').setAttribute('aria-label', mixing ? 'Resize the mixer' : staging ? 'Resize the stage' : 'Resize the sound panel');
     if (mixing) mixer.build();
     if (staging) stage.build();
-    tabs.forEach(b => { const on = b.id === 'tab-' + ui.view; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
-    $('tab-master').hidden = ui.view !== 'master';
+    for (const v in tabs) mark(tabs[v], v === ui.view);
+    drawTabs();
     const view = front();
     $('tab-play').hidden = !view.module?.panel || !view.on; $('tab-play').textContent = view.label; $('play-panel').hidden = at !== 'play';
     for (const id of ['tab-play', 'play-panel']) { $(id).style.setProperty('--paint', view.color); $(id).style.setProperty('--play-on', view.ink ?? '#17161c'); }
     document.body.classList.toggle('fx', effects);
     $('panel').hidden = at !== 'sound'; $('effects').hidden = !effects; $('roll').hidden = at !== 'notes';
-    $('effects').setAttribute('aria-labelledby', 'tab-' + ui.view);
     if (rack() && effects) drawChain(); else { closeEffect(); lamps(); }
     front().sync();
     if (!c) return;
@@ -1054,17 +1087,18 @@
     tracks: () => { const me = rack(); return [...engine.strips.filter(c => c !== me && c !== me.host), ...engine.drums.filter(d => d !== me && !d.host.frozen)]; },
     track: id => host.tracks().find(c => c.id === id),
     say,
+    presets: null, // an editor puts its list of presets here, for the left of the panel, see DAW.presetChoice
     /* The Field of one track, which its EQ can show in place of the curve. */
     field: {el: h('div', {className: 'plot sound-field map'}), get can() { return rack() !== engine.main; }, get on() { return !!ui.field; }, set on(v) { ui.field = v; save(); }}
   };
   function lamps() {
     mixer.dirty = true;
-    for (const el of $('chain').querySelectorAll('[data-effect]')) {
+    for (const el of document.querySelectorAll('#modules [data-effect], #fx-side [data-effect]')) {
       const e = rack()?.effects.find(e => e.id === el.dataset.effect);
       if (e) { el.classList.toggle('off', !e.on); el.querySelector('.power').setAttribute('aria-pressed', e.on); }
     }
   }
-  /* What can be done to the effects of a strip, the same in the Effects view and in the Mixer. */
+  /* What can be done to the effects of a strip, the same on its tab and in the Mixer, where the chain runs down. */
   const structural = fn => { touched.key = ''; project.edit(fn); };
   const effectNames = c => c.effects.map(e => { const l = e.constructor.label, same = c.effects.filter(x => x.constructor === e.constructor); return same.length > 1 ? `${l} ${same.indexOf(e) + 1}` : l; });
   const switchEffect = e => { host.touch(); e.setOn(!e.on); host.changed(); if (open?.effect === e) open.view.sync(); };
@@ -1077,45 +1111,100 @@
     structural(() => c.setEffects(l));
     say(`${e.constructor.label} is now ${to ? to === l.length - 1 ? 'last' : `after ${l[to - 1].constructor.label}` : 'first'} on ${c.name}.`);
   }
-  const effectMenu = (ev, c, e) => {
+  /* Takes one out of its chain. If its tab was open, that of the next one opens, or of the one before. */
+  function removeEffect(c, e) {
+    const l = c.effects, i = l.indexOf(e);
+    if (current(c) === e) chosen.set(c.id, (l[i + 1] ?? l[i - 1])?.id);
+    structural(() => c.setEffects(l.filter(x => x !== e)));
+  }
+  const effectMenu = (ev, c, e, across) => {
     const i = c.effects.indexOf(e), name = effectNames(c)[i];
-    if (e.constructor.mix) { DAW.menu(ev, [{text: `Open ${name} in Mix`, run: () => openEffect(c, e)}, !c.fx && {text: `Delete ${name}`, run: () => structural(() => c.setEffects(c.effects.filter(x => x !== e)))}].filter(Boolean), name); return; }
-    DAW.menu(ev, [{text: 'On', on: e.on, run: () => switchEffect(e)}, '-', {text: 'Move up', off: !i, run: () => moveEffect(c, i, i - 1)}, {text: 'Move down', off: i === c.effects.length - 1, run: () => moveEffect(c, i, i + 1)}, '-',
-      {text: `Delete ${name}`, run: () => structural(() => c.setEffects(c.effects.filter(x => x !== e)))}], name);
+    if (e.constructor.mix) { DAW.menu(ev, [{text: `Open ${name} in Mix`, run: () => openEffect(c, e)}, !c.fx && {text: `Delete ${name}`, run: () => removeEffect(c, e)}].filter(Boolean), name); return; }
+    DAW.menu(ev, [{text: 'On', on: e.on, run: () => switchEffect(e)}, '-', {text: across ? 'Move left' : 'Move up', off: !i, run: () => moveEffect(c, i, i - 1)}, {text: across ? 'Move right' : 'Move down', off: i === c.effects.length - 1, run: () => moveEffect(c, i, i + 1)}, '-',
+      {text: `Delete ${name}`, run: () => removeEffect(c, e)}], name);
   };
-  function closeEffect() { open?.view.close(); open = null; $('fx-view').replaceChildren(); }
-  let drawn = null; // the strip whose chain is on screen
+  const onEffects = () => ui.view === 'effects' || ui.view === 'master';
+  const current = c => c.effects.find(e => e.id === chosen.get(c.id)) ?? c.effects[0]; // the effect whose tab is open, or would be
+  const mark = (b, on) => { b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; };
+  const openTab = (c, e) => { chosen.set(c.id, e.id); show(c === engine.main ? 'master' : 'effects'); };
+  const focusTab = (c = rack()) => $('tab-fx-' + current(c)?.id)?.focus({preventScroll: true});
+  let lined = ''; // the tab that was last brought into view
+  function drawTabs() {
+    const c = rack(), master = c === engine.main, list = !c || c.mix && c.effects.length === 1 ? [] : c.effects; // a Room's bus has no effects of its own
+    const now = c && onEffects() && !adding ? current(c) : null, names = c ? effectNames(c) : [], had = $('modules').contains(document.activeElement) && document.activeElement.id;
+    $('modules').classList.toggle('master', master);
+    $('of-master').hidden = !master; tabs.sound.hidden = master; if (master) tabs.notes.hidden = true;
+    addTab.hidden = !c || !list.length && !!c.mix;
+    mark(addTab, !!c && onEffects() && !now);
+    $('effects').setAttribute('aria-labelledby', now ? 'tab-fx-' + now.id : 'tab-add');
+    fxTabs.replaceChildren(...list.map((e, i) => {
+      const b = tab('tab-fx-' + e.id, names[i], 'effects', () => openTab(c, e));
+      b.classList.add('which'); mark(b, e === now);
+      b.addEventListener('keydown', ev => { // the same as dragging, by keyboard: Option and an arrow
+        const by = ev.altKey && {ArrowLeft: -1, ArrowRight: 1}[ev.key];
+        if (by) { ev.preventDefault(); ev.stopPropagation(); moveEffect(c, i, i + by); focusTab(c); }
+      });
+      return h('div', {className: 'fx-tab' + (e === now ? ' now' : ''), role: 'presentation', 'data-effect': e.id, oncontextmenu: ev => effectMenu(ev, c, e, true)}, b,
+        h('button', {type: 'button', className: 'power', id: 'lamp-fx-' + e.id, 'aria-label': `${names[i]} on`, onclick: () => switchEffect(e)}));
+    }));
+    const items = [...fxTabs.children];
+    DAW.reorder(items, items.map(x => x.firstChild), fxTabs, (from, to) => moveEffect(c, from, to), true);
+    edges();
+    const at = now ? c.id + now.id + list.indexOf(now) : '';
+    if (at !== lined) { lined = at; reveal(); }
+    if (had) $(had)?.focus({preventScroll: true});
+  }
+  function closeEffect() { open?.view.close(); open = null; $('fx-view').replaceChildren(); $('fx-side').replaceChildren(); }
+  /* The effects to choose from, by what they are for. One that is not here comes last. */
+  const KINDS = {Tone: ['eq', 'graphic'], Level: ['gain', 'compressor', 'multiband', 'gate', 'maximizer'], 'Stereo and phase': ['width', 'phase', 'debleed'], Color: ['saturation', 'distortion'], Space: ['reverb', 'space', 'delay'], Movement: ['envelope', 'phaser', 'flanger', 'chorus', 'rotary', 'ring']};
+  function drawAdd(c) {
+    const all = DAW.offered(), known = Object.values(KINDS).flat(), rest = all.filter(E => !known.includes(E.type)), none = !c.effects.length;
+    const kinds = Object.entries(KINDS).map(([kind, types]) => [kind, types.map(t => all.find(E => E.type === t)).filter(Boolean)]);
+    if (rest.length) kinds.push(['Other', rest]);
+    $('fx-view').replaceChildren(h('div', {className: 'fx-add'}, h('div', {className: 'title'}, h('h2', {}, 'Add an effect'), h('p', {}, !none ? '' : c.fx ? 'This effects bus has no effects, so nothing comes out of it.' : `${c === engine.main ? 'The master' : c.name} has no effects yet.`)),
+      h('div', {className: 'fx-kinds'}, kinds.map(([kind, list]) => h('div', {role: 'group', 'aria-label': kind}, h('h3', {}, kind), list.map(E => h('div', {className: 'item'},
+        h('button', {type: 'button', onclick: () => { adding = false; structural(() => { chosen.set(c.id, c.addEffect(E.type).id); }); focusTab(c); }}, E.label))))))));
+  }
+  /* The left of an effect's panel: its name, and its presets in a list like that of a sound. `presets` is the list that the effect's editor made, see
+     DAW.presetChoice. It stays out of sight here, and both follow each other. */
+  function drawSide(c, effect, presets) {
+    const now = h('p', {className: 'now-set'}), list = h('div', {className: 'fx-presets', role: 'group', 'aria-label': 'Presets'}), groups = [];
+    for (const p of effect.constructor.presets ?? []) { if (!groups.length || groups.at(-1)[0] !== p[2]) groups.push([p[2], []]); groups.at(-1)[1].push(p); }
+    if (presets) list.append(...groups.map(([name, items]) => h('div', {role: 'group', 'aria-label': name ?? 'Presets'}, name ? h('h3', {}, name) : null, items.map(p => h('div', {className: 'item'}, h('button', {type: 'button', 'data-name': p[0], onclick: () => presets.use(p)}, p[0]))))));
+    $('fx-side').replaceChildren(
+      h('div', {className: 'fx-name', 'data-effect': effect.id}, h('button', {type: 'button', className: 'power', onclick: () => switchEffect(effect)}), h('h2', {})),
+      ...presets ? [now, list] : [],
+      ...effect.constructor.mix ? [] : [h('button', {type: 'button', className: 'drop', onclick: () => removeEffect(c, effect)}, 'Delete')]);
+    const follow = () => {
+      const on = (effect.constructor.presets ?? []).some(p => p[0] === effect.preset);
+      now.textContent = on ? effect.preset : 'Your own setting';
+      for (const b of list.querySelectorAll('button')) b.setAttribute('aria-pressed', on && b.dataset.name === effect.preset);
+    };
+    if (presets) presets.follow = follow;
+    follow();
+    const on = list.querySelector('[aria-pressed=true]');
+    if (on) list.scrollTop = on.offsetTop - list.clientHeight / 2;
+  }
   function drawChain() {
-    const c = rack(), list = c.effects, master = c === engine.main;
+    const c = rack(), master = c === engine.main, effect = adding ? null : current(c);
     $('effects').dataset.type = master ? 'master' : c.host?.type ?? c.type;
     DAW.tint($('effects'), master ? null : c);
-    const effect = list.find(e => e.id === chosen.get(c.id)) ?? list[0];
-    const named = effectNames(c), at = list.indexOf(effect), move = (from, to) => moveEffect(c, from, to), kept = drawn === c ? $('chain').scrollTop : 0;
-    drawn = c;
-    const hold = () => $('chain').querySelector('.now .which')?.focus({preventScroll: true}); // the list is new: the keyboard goes on from the same effect
-    $('chain').replaceChildren(
-      h('h2', {}, c.name),
-      h('ol', {}, h('li', {className: 'end'}, master ? 'All tracks' : c.type === 'bus' ? (n => `${n} ${n === 1 ? 'track' : 'tracks'}`)(c.comers.length) : c.type === 'drum' ? 'The drum’s sound' : DAW.types[c.type].label),
-        list.map((e, i) => h('li', {'data-effect': e.id, className: e === effect ? 'now' : '', oncontextmenu: ev => effectMenu(ev, c, e)},
-          h('button', {type: 'button', className: 'power', 'aria-label': `${named[i]} on`, onclick: () => switchEffect(e)}),
-          h('button', {type: 'button', className: 'which', 'aria-pressed': e === effect, onkeydown: ev => { // the same by keyboard: Option and an arrow
-            const by = ev.altKey && {ArrowUp: -1, ArrowDown: 1}[ev.key];
-            if (by) { ev.preventDefault(); move(i, i + by); hold(); }
-          }, onclick: () => { if (chosen.get(c.id) !== e.id || open?.effect !== e) { chosen.set(c.id, e.id); drawChain(); hold(); } }}, named[i]))),
-        h('li', {className: 'end'}, master ? 'Master volume' : 'Pan and volume')),
-      h('div', {className: 'row'},
-        h('select', {id: 'add-effect', 'aria-label': 'Add an effect', onchange: e => structural(() => { chosen.set(c.id, c.addEffect(e.target.value).id); })},
-          h('option', {value: ''}, 'Add an effect'), DAW.offered().map(E => h('option', {value: E.type}, E.label))),
-        effect ? h('button', {type: 'button', onclick: () => structural(() => c.setEffects(list.filter(e => e !== effect)))}, `Delete ${named[at]}`) : null));
-    const items = [...$('chain').querySelectorAll('[data-effect]')];
-    DAW.reorder(items, items.map(li => li.querySelector('.which')), $('chain'), (from, to) => { move(from, to); hold(); });
-    $('chain').scrollTop = kept;
+    $('effects').classList.toggle('adding', !effect); $('fx-side').hidden = !effect;
+    if (!effect) { closeEffect(); drawAdd(c); lamps(); return; }
+    if (open?.effect === effect) open.view.sync();
+    else {
+      closeEffect();
+      host.presets = null;
+      open = {effect, view: DAW.effectViews[effect.constructor.type](effect, host)};
+      $('fx-view').append(open.view.el);
+      drawSide(c, effect, host.presets);
+    }
+    const name = effectNames(c)[c.effects.indexOf(effect)], side = $('fx-side');
+    side.querySelector('h2').textContent = name;
+    side.querySelector('.power').setAttribute('aria-label', `${name} on`);
+    const drop = side.querySelector('.drop');
+    if (drop) drop.setAttribute('aria-label', `Delete ${name}`);
     lamps();
-    if (open?.effect === effect && effect) { open.view.sync(); return; }
-    closeEffect();
-    if (!effect) { $('fx-view').append(h('p', {className: 'none'}, master ? 'The master has no effects. Add one to shape the whole mix.' : c.fx ? 'This effects bus has no effects, so nothing comes out of it. Add one.' : `This ${c.type === 'bus' ? 'bus' : c.type === 'drum' ? 'drum' : 'channel'} has no effects. Its sound goes straight to pan and volume.`)); return; }
-    open = {effect, view: DAW.effectViews[effect.constructor.type](effect, host)};
-    $('fx-view').append(open.view.el);
   }
 
   // ---------- the Field: the whole mix in place of the blocks, and one sound in its EQ

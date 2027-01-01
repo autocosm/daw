@@ -8,9 +8,12 @@ A channel's sound goes source, effects in order, pan, volume. To add an effect s
 
 1. Extend `DAW.ParamEffect` (src/effects.js) with a static `type`, `label`, `schema` and `presets`. Connect
    nodes from `this.body` to `this.wet`, and send `this.params` to them in `apply()`. src/saturation.js is a short example.
-2. Call `DAW.registerEffect(YourEffect)`. It then appears in the Add an effect list. It is added at the end of a chain, or in front with `static first = true`.
+2. Call `DAW.registerEffect(YourEffect)`. It then appears under +, under Other until `KINDS` in src/app.js says what it is for. It is added at the end of a chain, or in front with `static first = true`.
 3. Draw its picture in `PICTURES` in src/fx-views.js, or pass one to `DAW.knobView`; the knobs come from the schema. Something as custom as the EQ
    extends `DAW.Effect` and supplies its own `DAW.effectViews[type]`, as src/eq-view.js does.
+
+Its presets come from `DAW.presetChoice(effect, host, done)`, which an editor puts among its tools. In Mastering that is a dropdown. In the bottom panel `host` has `presets`,
+so the dropdown is hidden and `drawSide` in src/app.js lists the presets on the left, under the effect's name.
 
 If it makes the two sides differ from each other, as a stereo chorus does, return true from `widens` while it does, so that a
 mono track keeps that width.

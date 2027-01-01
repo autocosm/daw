@@ -31,15 +31,18 @@
     for (const p of presets) { if (!p[2]) out.push(option(p)); else if (out.at(-1)?.label === p[2]) out.at(-1).append(option(p)); else out.push(h('optgroup', {label: p[2]}, option(p))); }
     return out;
   };
+  /* The list of presets. Where `host` has a place for it, `presets`, the list is hidden and the host shows them its own way: `use(preset)` takes one, and
+     the host's `follow()` is called when another is on. */
   DAW.presetChoice = (effect, host, done) => {
     const {presets, label} = effect.constructor;
     const pick = h('select', {'aria-label': `${label} preset`, onchange: () => {
       const p = presets.find(p => p[0] === pick.value);
       pick.blur(); // so Space plays again
-      if (!p) return;
-      host.touch(); effect.usePreset(p); host.changed(); done();
+      if (p) pick.use(p);
     }}, h('option', {value: '', disabled: true}, 'Your own setting'), ...sorted(presets));
-    pick.sync = () => { pick.value = presets.some(p => p[0] === effect.preset) ? effect.preset : ''; };
+    pick.use = p => { host.touch(); effect.usePreset(p); host.changed(); done(); };
+    pick.sync = () => { pick.value = presets.some(p => p[0] === effect.preset) ? effect.preset : ''; pick.follow?.(); };
+    if ('presets' in host) { host.presets = pick; pick.hidden = true; }
     return pick;
   };
 

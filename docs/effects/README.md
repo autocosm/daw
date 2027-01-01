@@ -1,6 +1,6 @@
 # Effects
 
-Tracks, buses and the master can hold any number of effects, in any order. The sound goes through them from top to bottom. To give several tracks the same reverb or delay, put it on an effects bus and send some of each track there.
+Tracks, buses and the master can hold any number of effects, in any order. Each has a tab of its own below the tracks, after Sound and Piano roll, and the sound goes through them from left to right. **+** adds one, dragging a tab moves it, the dot on a tab switches it off and on, and the presets are listed on the left. In the Mixer the same chain runs from top to bottom. To give several tracks the same reverb or delay, put it on an effects bus and send some of each track there.
 
 | | Effect | What it is for | Presets |
 | --- | --- | --- | --- |
