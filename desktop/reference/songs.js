@@ -1,9 +1,15 @@
 'use strict';
 /* Made-up songs that use most of the DAW at once: instruments, effects, buses, sends, automation. Each is a function that fills the open project. */
 const Songs = {
-  /* The first demo song of the Chrome version. */
+  /* The beginning of the first demo song of the Chrome version, up to its first stunt, without its strings, the reverb on its snare,
+     and effects that listen to the kick alone, which the engine does not have yet. They listen to all of the drums. */
   async example(project) {
     await DAW.openDemo(project, DAW.demos[0]);
+    const end = project.beat * 4 * 20;
+    for (const c of [...project.channels]) if (c.type === 'strings') project.engine.removeChannel(c); else c.clips = c.clips.filter(k => k.start + k.length <= end + .01);
+    for (const c of project.channels) if (c.kit) { project.replace(c.kit.map(({id}) => ({id})), c); for (const d of c.kit) d.setEffects([]); }
+    for (const x of project.engine.chains) for (const e of x.effects) e.bands?.forEach((b, i) => { if (b.key.includes('/')) e.setBand(i, {key: b.key.split('/')[0]}); });
+    project.stunts.load();
     await Promise.all(project.clips.filter(k => k.fileId).map(k => project.pool.load(k.fileId)));
   },
 
