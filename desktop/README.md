@@ -9,8 +9,8 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
 | 4 | The first version to work in | done: the window, the Tracks view, playing, opening and saving; editing blocks; the piano roll; the Mixer and knobs for everything; export |
-| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, drum grid, freeze, Stage, Ask Claude | next, not started |
-| 6 | Recording from inputs, MIDI keyboards, gear on stage | |
+| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, drum grid, freeze, Ask Claude | next, not started |
+| 6 | Recording from inputs, MIDI keyboards and controllers | |
 | 7 | Installers | |
 
 The Chrome version has all the screens of phase 5 already, see the [comparison](../README.md). What each [sound module](../docs/sounds/README.md) and [effect](../docs/effects/README.md) does is the same in both.
