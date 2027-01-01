@@ -101,7 +101,7 @@ namespace {
       }
       if (card && ! d.player.playing()) { d.seek (26); d.playPause(); }
       if (i == 0) { shell.main (ui::Host::Main::mix); d.show (id); d.mark (id); }
-      else { shell.settings().setValue ("eq field", true); d.change ([&] (daw::edit::Song& s) { usePreset (*effectOf (s, id, daw::edit::addEffect (s, id, "eq")), daw::edit::presetsOf ("eq")[3], false); }); shell.routing().open (id); }
+      else { shell.settings().setValue ("eq field", true); std::string e; d.change ([&] (daw::edit::Song& s) { e = daw::edit::addEffect (s, id, "eq"); usePreset (*effectOf (s, id, e), daw::edit::presetsOf ("eq")[3], false); }); shell.routing().open (id, e); }
       d.tick();
       const auto since = juce::Time::getMillisecondCounter();
       until ("The Field hears nothing", 20, [this, since, i, id] { return ! card || ((i || shell.mix()->field.shown() > 4) && shell.hearing().place.heard (id) && juce::Time::getMillisecondCounter() - since > 1500); }, [this, i, id] {

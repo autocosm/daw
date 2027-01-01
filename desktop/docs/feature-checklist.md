@@ -155,7 +155,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 ## Pictures to edit in
 
 - [x] 5 · EQ curve with bands to drag, spectrum, and the curve of another track
-- [ ] 5 · The Field view inside the EQ
+- [x] 5 · The Field view inside the EQ
 - [x] 5 · Pictures with points for the multiband, Noise Gate, maximizer, graphic EQ and gain; pictures of the compressor, the simple reverb and saturation
 - [x] 5 · Set gain, Set threshold, Set thresholds and Match level: listen for a few seconds, then set it
 - [x] 5 · Pictures with points for the Advanced Reverb, delay, distortion, phaser, flanger, chorus, rotary, ring modulator, phase and width
@@ -164,7 +164,8 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [ ] 5 · Drums in Play: the Play view, patterns by letter, steps and rolls, a foldable group with a row and a strip for every drum
 - [ ] 5 · Effects and automation on single drums
 - [ ] 5 · Stunts: eight tricks to hold in the Play view, kept as blocks
-- [ ] 5 · The Mix view: the Field, with the mix by frequency, pan and loudness and handles for pan and EQ; Room and Clash
+- [x] 5 · The Mix view with the Field: the mix by frequency, pan and loudness, with handles for pan and EQ
+- [ ] 5 · Room and Clash in the Mix view
 - [x] 5 · S beside a picked band, to hear it alone
 
 ## Freeze and load

@@ -197,7 +197,7 @@ std::vector<const Track*> SoundField::strips() const {
 }
 
 // ---------- the picture
-SoundField::SoundField (Host& h, bool one) : host (h), single (one) { setOpaque (true); setWantsKeyboardFocus (true); setTitle ("Field"); }
+SoundField::SoundField (Host& h, bool one) : host (h), single (one) { setOpaque (! one); setWantsKeyboardFocus (true); setTitle ("Field"); } // the picture of an EQ has round corners
 SoundField::~SoundField() { if (held) host.hearing().place.frozen = false; }
 void SoundField::drop() { held.reset(); over.reset(); plan.reset(); host.hearing().place.frozen = false; }
 
@@ -269,7 +269,7 @@ void SoundField::sides (juce::Graphics& g, const Edges& e, int a, int b, Colour 
 }
 
 void SoundField::paint (juce::Graphics& g) {
-  g.fillAll (BACK);
+  if (! single) g.fillAll (BACK);
   if (getWidth() <= 120 || getHeight() <= 60) return;
   grid (g);
   drawBodies (g);
