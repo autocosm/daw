@@ -118,8 +118,7 @@ void Display::paint (juce::Graphics& g) {
 Controls::Controls (Host& h) : host (h), tempo ("Tempo", 20, 300, [this] { return host.desk().song().bpm; }, [this] (double v) { host.desk().setBpm (v); }) {
   for (juce::Component* c : std::initializer_list<juce::Component*> { &tool, &too, &undo, &redo, &split, &copy, &paste, &remove, &bring, &out, &sign, &tempo, &play, &stop, &record, &loop, &click, &count, &snap, &size, &mode, &views[0], &views[1], &views[2] }) addAndMakeVisible (c);
   for (auto* b : { &undo, &redo, &split, &copy, &paste, &remove }) b->faint = true;
-  views[1].setToggleState (true, juce::dontSendNotification);
-  for (auto& v : views) { v.weight = Weight::bold; if (&v != &views[1]) v.onClick = [this, n = v.getButtonText()] { host.say ("The " + n + " view comes with a later version of this app."); }; }
+  for (int i = 0; i < 3; i++) { views[i].weight = Weight::bold; views[i].onClick = [this, i] { host.main ((Host::Main) i); }; }
   size.weight = Weight::bold; size.name ("Interface size"); size.onClick = [this] { host.sizes (size); };
  #if JUCE_MAC
   too.prefix = "\u2318"_u;
@@ -144,7 +143,8 @@ void Controls::sync() {
   const auto& t = theme();
   undo.setEnabled (d.canUndo()); redo.setEnabled (d.canRedo());
   for (auto [b, on_] : { std::pair { &loop, d.song().loop.on }, { &click, d.metronome }, { &count, d.countIn }, { &snap, d.snap } }) b->setToggleState (on_, juce::dontSendNotification);
-  for (auto* v : { &views[0], &views[2] }) v->ink = t.faint;
+  for (int i = 0; i < 3; i++) views[i].setToggleState ((int) host.main() == i, juce::dontSendNotification);
+  views[0].ink = t.faint;
   loop.fill = t.loop; loop.fillInk = t.loopInk;
   sign.ground = play.ground = stop.ground = record.ground = t.key;
   record.ink = t.record; record.fill = Colour (0xffd3222a); record.fillInk = WHITE;

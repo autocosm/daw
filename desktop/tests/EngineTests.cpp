@@ -389,6 +389,24 @@ namespace {
           player.glass.leave (Glass::instrument ("lead")); card.run (.1); expect (player.glass.count() == there, "it ends");
         }
       }
+      beginTest ("Hears every strip at once, and how far others turn them down");
+      {
+        const auto p = of (made ("compressor", { { "threshold", -40 }, { "ratio", 20 }, { "key", "b" } }));
+        Player player; player.prepare (RATE, 256); player.open (p, { { "x", sound (30, sine (700, .25f)) }, { "y", sound (30, sine (700, .25f)) } }); player.play();
+        player.glass.ears.listen ({ Glass::of ("a"), Glass::of ("b") }, { Glass::of ("fx1") });
+        Card card (player); card.begin(); card.run (1.2);
+        const auto *a = player.glass.ears.ear (Glass::of ("a")), *b = player.glass.ears.ear (Glass::of ("b")); const auto* tale = player.glass.ears.tale (Glass::of ("fx1"));
+        expect (a && b && tale && ! player.glass.ears.ear (Glass::of ("c")), "Who is heard");
+        if (a && b && tale) {
+          const auto loudest = [] (const Ears::Ear& e) { float m = 0; const auto n = e.written.load(); for (int64_t i = n - 4000; i < n; i++) m = std::max (m, std::abs (e.l[(size_t) (i & (Ears::LONG - 1))].load())); return m; };
+          const float down = tale->values[0].load();
+          expect (a->written.load() > (int64_t) RATE && a->written.load() == b->written.load(), "both for as long");
+          expectWithinAbsoluteError (loudest (*b), .25f, .01f, "the one without effects"); expectLessThan (down, -10.f, "it is turned down");
+          expectWithinAbsoluteError (loudest (*a), (float) (.25 * std::pow (10, down / 20)), .03f, "and sounds like it");
+          const auto was = a->written.load(); player.glass.ears.listen ({ Glass::of ("b") }, {}); card.run (.2);
+          expect (a->written.load() == was && b->written.load() > was, "one may be left out");
+        }
+      }
       beginTest ("Shows where an effect that moves is");
       struct Move { Json effect; int turn; double hz; };
       for (const auto& t : std::vector<Move> { { made ("phaser", { { "rate", .8 } }), 0, .8 }, { made ("flanger", { { "rate", 1.5 } }), 0, 1.5 }, { made ("chorus", { { "rate", 2 } }), 0, 2 }, { made ("ring", { { "rate", 1.2 }, { "depth", .5 }, { "mix", 1 } }), 0, 1.2 },

@@ -5,6 +5,7 @@
 #include "Exporting.h"
 #include "Keybed.h"
 #include "Load.h"
+#include "MixView.h"
 #include "Mixer.h"
 #include "Panel.h"
 #include "PianoRoll.h"
@@ -40,6 +41,9 @@ public:
   daw::edit::Touch& touch() override { return touch_; }
   daw::edit::Take& take() override { return take_; }
   void record() override;
+  Hearing& hearing() override { return ears; }
+  Main main() const override { return above; }
+  void main (Main) override;
   daw::edit::Freezer& freezer() override { return ice; }
   void freeze (const std::string& track) override;
   void acceptFreeze (const std::string& track) override;
@@ -116,6 +120,7 @@ public:
   Sound* sound() { return voice.get(); }
   Effects* effects() { return effects_.get(); }
   Mixer* mixer() { return console.get(); }
+  MixView* mix() { return mixing.get(); }
   Panel* details() { return panel.get(); }
   Keybed* keybed() { return bed.get(); }
 
@@ -148,6 +153,9 @@ private:
   daw::edit::Touch touch_ { desk_, take_ };
   daw::edit::Freezer ice { desk_ };
   daw::edit::Workload work;
+  Hearing ears { *this };
+  Main above = Main::arrange;
+  std::unique_ptr<MixView> mixing;
   void measure();
   double measuredAt = 0; // when the work of the strips was asked for last, or 0 while nothing plays
   std::string measured;  // the song that it was

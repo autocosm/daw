@@ -71,8 +71,7 @@ namespace {
       if (i == 3) {
         shell.sound()->look (Look::graph);
         if (d.player.playing()) d.playPause();
-        shell.details()->showMixer (true); d.tick();
-        if (onlyEffects) finish ({}); else edit();
+        field (0);
         return;
       }
       if (d.player.playing()) d.seek (26);
@@ -88,6 +87,34 @@ namespace {
           picture ("Instrument " + String (i + 1));
           if (i == 1) shell.desk().turn ([&] (daw::edit::Song& s) { for (auto& [type, x] : s.edit (id)->sources) if (type == "synth") daw::edit::patch::remove (x.edit()["params"], "m1"); });
           instruments (i + 1); });
+    }
+    /* The Mix view with everything in it, and then one track in the picture of its EQ. */
+    void field (int i) {
+      auto& d = shell.desk();
+      std::string id; for (const auto& t : d.song().tracks) if (t->name == "Pluck") id = t->id;
+      if (i == 2) {
+        shell.settings().setValue ("eq field", false); shell.main (ui::Host::Main::arrange);
+        if (d.player.playing()) d.playPause();
+        shell.details()->showMixer (true); d.tick();
+        if (onlyEffects) finish ({}); else edit();
+        return;
+      }
+      if (card && ! d.player.playing()) { d.seek (26); d.playPause(); }
+      if (i == 0) { shell.main (ui::Host::Main::mix); d.show (id); d.mark (id); }
+      else { shell.settings().setValue ("eq field", true); std::string e; d.change ([&] (daw::edit::Song& s) { e = daw::edit::addEffect (s, id, "eq"); usePreset (*effectOf (s, id, e), daw::edit::presetsOf ("eq")[3], false); }); shell.routing().open (id, e); }
+      d.tick();
+      const auto since = juce::Time::getMillisecondCounter();
+      until ("The Field hears nothing", 20, [this, since, i, id] { return ! card || ((i || shell.mix()->field.shown() > 4) && shell.hearing().place.heard (id) && juce::Time::getMillisecondCounter() - since > 1500); }, [this, i, id] {
+        if (i == 0) {
+          auto& f = shell.mix()->field;
+          const double from = juce::Time::getMillisecondCounterHiRes(); for (int k = 0; k < 10; k++) f.follow();
+          const double mid = juce::Time::getMillisecondCounterHiRes(); for (int k = 0; k < 10; k++) f.createComponentSnapshot (f.getLocalBounds());
+          told.add ("The Field shows " + String (f.shown()) + " sounds. It takes " + String ((mid - from) / 10, 1) + " ms to work out and " + String ((juce::Time::getMillisecondCounterHiRes() - mid) / 10, 1) + " ms to draw.");
+        }
+        picture (i ? "Field of one track" : "Field");
+        if (i) shell.desk().undo();
+        else if (card) { if (const auto wrong = tryField (shell, id, [this] (const String& n) { picture (n); }); wrong.isNotEmpty()) { finish (wrong); return; } told.add ("Every handle of the Field was dragged, and undone."); }
+        field (i + 1); });
     }
     String progress() const {
       const auto& p = shell.desk().player;

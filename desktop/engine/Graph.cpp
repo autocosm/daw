@@ -381,6 +381,7 @@ void Graph::render (Node& x) noexcept {
     const float *const l = x.in.silent ? nullptr : x.in.l.data(), *const r = x.in.silent ? nullptr : x.in.r.data();
     for (const auto e : x.passed) if (glass->sees (e)) for (int at = 0; at < size; at += Glass::STEP) glass->add (l ? l + at : l, r ? r + at : r, l ? l + at : l, r ? r + at : r, {});
     if (x.name && glass->seesBeside (x.name)) glass->addBeside (l, r, size);
+    glass->ears.add (x.name, l, r, size);
   }
   if (x.heeded) { x.tap.silent = true; x.tap.add (x.in, size); }
 

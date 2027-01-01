@@ -1,3 +1,4 @@
+#include "Field.h"
 #include "Picture.h"
 #include "Effects.h"
 
@@ -31,18 +32,11 @@ bool Subject::refresh() {
   const bool eq = type == "eq";
   if (eq) { bands = daw::fx::readBands (*had); gain = had->value ("gain", 0.); }
   else { p = daw::Settings (daw::Schema::effect (type)); if (had->is_object() && had->contains ("params")) p.read ((*had)["params"]); }
+  if (led && eq) { moveBands (host.desk(), strip, id, bands, gain); return true; }
   if (led) for (const auto& l : *lanes) if (l.is_object()) if (const auto lane = l.value ("id", std::string()); lane.starts_with (mine)) {
     const auto f = lane.substr (mine.size());
     if (f == "on") continue;
-    const auto v = moving (host.desk(), strip, lane, dial (f));
-    if (! v) continue;
-    if (! eq) { if (p.has (f) && p.at (f).text.empty()) p.set (f, *v); continue; }
-    if (f == "gain") { gain = *v; continue; }
-    const auto dot = f.find ('.');
-    const int i = f.size() > 1 ? std::atoi (f.c_str() + 1) : -1;
-    if (dot == std::string::npos || i < 0 || i >= daw::fx::BANDS) continue;
-    auto& b = bands[(size_t) i]; const auto what = f.substr (dot + 1);
-    for (const auto& [name, to] : std::initializer_list<std::pair<const char*, double*>> { { "freq", &b.freq }, { "gain", &b.gain }, { "q", &b.q }, { "duck", &b.duck }, { "threshold", &b.threshold } }) if (what == name) *to = *v;
+    if (const auto v = moving (host.desk(), strip, lane, dial (f)); v && p.has (f) && p.at (f).text.empty()) p.set (f, *v);
   }
   return true;
 }

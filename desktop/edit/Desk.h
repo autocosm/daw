@@ -36,6 +36,8 @@ public:
   void turn (const Edit&);
   /* Turns a setting of an effect. All that is done to the same one, with `key` for a name, is one step until somebody pauses. */
   void adjust (const std::string& key, const Edit&);
+  /* The same for what undo has to be told more about. With `whole` it is one step however long it takes, as while something is dragged, which then needs a key of its own. */
+  void adjust (const std::string& key, const std::function<void (Step&)>& about, const Edit&, bool whole = false);
   /* A change that goes on while the mouse is held: every call begins from the song as it was, and it is one step in the end. */
   void begin (const std::function<void (Step&)>& about = {});
   void keep (const Edit&);

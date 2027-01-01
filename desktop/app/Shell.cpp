@@ -30,6 +30,8 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
     panel->showEffect (id, effect);
   };
   routes.made = [this] (const std::string& id) { if (! panel->hidden()) panel->showMixer (true); console->reveal (id); };
+  mixing = std::make_unique<MixView> (*this); rows->cover (mixing.get());
+  rows->pressed = [this] (const std::string& id) { mixing->chose (id); };
   for (juce::Component* c : std::initializer_list<juce::Component*> { top.get(), ribbon.get(), rows.get(), panel.get(), bed.get() }) addAndMakeVisible (c);
   touch_.changed = [this] { bed->light(); }; touch_.strip = [this] (bool pan, double v) { strip (pan, v); };
   audio.hearKeys = false; // the test app's own tones
@@ -58,6 +60,7 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
       importFiles (all, row, std::ranges::any_of (desk_.song().tracks, [] (const auto& t) { return ! t->clips.empty(); }) ? time : 0);
     }
   };
+  if (s.getValue ("main") == "mix") main (Main::mix);
   addMouseListener (this, true);
   setSize (1440, 860);
   heard();
@@ -76,7 +79,7 @@ Shell::~Shell() {
   ice.changed = nullptr; ice.stop();
   desk_.heard = nullptr; desk_.say = nullptr; desk_.arrived = nullptr; desk_.trouble = nullptr;
   if (callout) callout->dismiss();
-  sheet.reset(); bed.reset(); panel.reset(); console.reset(); effects_.reset(); voice.reset(); roll.reset(); rows.reset(); ribbon.reset(); top.reset();
+  sheet.reset(); bed.reset(); panel.reset(); console.reset(); effects_.reset(); voice.reset(); roll.reset(); rows.reset(); mixing.reset(); ribbon.reset(); top.reset();
 }
 
 void Shell::begin() {
@@ -117,8 +120,8 @@ void Shell::measure() {
 }
 void Shell::heard() {
   const auto& d = desk_;
-  touch_.sync();
-  top->sync(); ribbon->sync(); rows->sync(); panel->sync(); voice->sync(); roll->sync(); console->sync(); bed->sync();
+  touch_.sync(); ears.sync();
+  top->sync(); ribbon->sync(); rows->sync(); panel->sync(); voice->sync(); roll->sync(); console->sync(); bed->sync(); mixing->sync();
   auto& r = *ribbon;
   const auto& bench = rows->tools.bench;
   const bool some = inNotes() ? ! roll->roll.picked().empty() : bench.any() || ! d.marked().empty();
@@ -133,7 +136,7 @@ void Shell::follow() {
   const auto& s = desk_.song();
   peaks.clear(); peaks[{}] = desk_.player.peak ({});
   for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) peaks[t->id] = desk_.player.peak (t->id);
-  top->follow(); ribbon->follow(); rows->follow(); roll->follow(); console->follow(); voice->follow(); effects_->follow();
+  top->follow(); ribbon->follow(); rows->follow(); roll->follow(); console->follow(); voice->follow(); effects_->follow(); mixing->follow(); ears.follow();
 }
 void Shell::sure (const juce::String& title, const juce::String& lost, const juce::String& yes, std::function<void()> then) {
   ask (std::make_unique<Question> (title, lost, std::vector<std::pair<juce::String, std::function<void()>>> { { "Cancel", nullptr }, { yes, std::move (then) } }, true));
@@ -334,6 +337,13 @@ void Shell::sizes (juce::Component& under) {
 }
 
 // ---------- the window
+void Shell::main (Main to) {
+  if (to == Main::play) { say ("The Play view comes with a later version of this app."); return; }
+  if (to != Main::arrange) desk_.pick ({}); // nobody sees what is chosen there
+  above = to; settings_.setValue ("main", to == Main::mix ? "mix" : "arrange");
+  rows->covered (to != Main::arrange);
+  ribbon->sync(); resized();
+}
 void Shell::zoom (int percent) { settings_.setValue ("size", percent); if (sized) sized(); }
 void Shell::mode (bool dark) { setDark (dark); look.refresh(); sendLookAndFeelChange(); heard(); repaint(); }
 void Shell::switchMode() { mode (! theme().dark); settings_.setValue ("dark", theme().dark); }
@@ -345,7 +355,7 @@ void Shell::resized() {
   r.removeFromTop (1);
   bed->setVisible (! panel->hidden());
   if (bed->isVisible()) bed->setBounds (r.removeFromBottom (bed->tall()));
-  panel->most = r.getHeight() - 170;
+  panel->most = r.getHeight() - (above == Main::arrange ? 170 : std::max (170, std::min (350, getHeight() * 48 / 100)));
   panel->setBounds (r.removeFromBottom (std::clamp (panel->tall (getHeight()), panel->least(), std::max (panel->least(), panel->most))));
   rows->setBounds (r);
   if (sheet) sheet->setBounds (getLocalBounds());

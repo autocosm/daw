@@ -9,7 +9,7 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
 | 4 | The first version to work in | done: the window, the Tracks view, playing, opening and saving; editing blocks; the piano roll; the Mixer and knobs for everything; export |
-| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, drum grid, freeze, Ask Claude | begun: a tab for each effect, interface size, demo songs, bus colors, Noise Gate, gain lines on blocks, pictures to drag for all effects that it plays, the instruments' panels with the patch bay, freezing tracks, what each track costs |
+| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, drum grid, freeze, Ask Claude | begun: a tab for each effect, interface size, demo songs, bus colors, Noise Gate, gain lines on blocks, pictures to drag for all effects that it plays, the instruments' panels with the patch bay, the Mix view with the Field, freezing tracks, what each track costs |
 | 6 | Recording from inputs, MIDI keyboards and controllers | |
 | 7 | Installers | |
 
@@ -129,6 +129,8 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `edit/Routes`, `edit/Fields` | Buses, sends and effect chains, and several tracks made into one; every setting of an effect or an instrument as something to turn or to choose |
 | `app/Panel`, `app/PianoRoll`, `app/Keybed` | The panel below the tracks with its tabs; the piano roll in it; the keys, wheels and pedal at the foot |
 | `app/Mixer`, `app/Routing` | The Mixer; what can be done to buses, sends and effects from anywhere, and its menus |
+| `engine/Ears`, `edit/Placement` | The sound of every strip at once; where each sits by frequency, pan and loudness |
+| `app/MixView`, `app/Field` | The Mix view and its tabs; the Field, which is also in the EQ |
 | `edit/Patching` | The cables, modules and step sequencers of the two synths: what can be plugged where, and what it does then |
 | `app/Sound`, `app/Effects`, `app/Settings` | What a track sounds like and its effects, with plain knobs for all of it |
 | `app/Picture`, `app/Pictures`, `app/PictureEq`, `app/PictureBands`, `app/PictureMotion`, `app/PictureSpace`, `app/PictureDistortion`, `app/PicturePhase`, `app/PictureWidth` | What the pictures of effects share (points to drag, the live spectrum, S); the pictures themselves |

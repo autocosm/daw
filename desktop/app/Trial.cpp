@@ -22,6 +22,7 @@ namespace {
     void tabs (const std::string& strip);
     void pictures (const std::string& strip);
     void synths (const std::string& strip);
+    void field (const std::string& strip);
     juce::String wrong;
 
   private:
@@ -522,8 +523,32 @@ namespace {
     }, [&] { return true; }, 3);
     over = &view.lanes;
   }
+  /* The Field, once it has heard the strip. */
+  void Trial::field (const std::string& id) {
+    auto& f = shell.mix()->field;
+    over = &f;
+    const auto strip = [&] { return d.song().strip (id)->strip; };
+    const auto bands = [&] { const auto& all = d.song().strip (id)->effects; for (const auto& e : all) if (e.type == "eq") return daw::fx::readBands (*e.data); return daw::fx::flatBands(); };
+    const auto pull = [&] (const char* what, juce::Point<float> by, int mods = 0) { f.setFocus (id); f.follow(); if (const auto p = f.find (what)) { down (*p, mods); move (*p, *p + by, mods); f.follow(); picture (juce::String ("Field, ") + what); up (*p, *p + by, mods); } f.follow(); };
+    d.change ([&] (Step& s) { s.levels.push_back (id); }, [&] (Song& s) { auto& t = *s.edit (id); t.strip.stereo = true; t.strip.split = false; t.strip.left = -.2; t.strip.right = .2; std::erase_if (t.effects, [] (const auto& e) { return e.type == "eq"; }); });
+    d.turn ([&] (Song& s) { for (auto* list : { &s.tracks, &s.buses }) for (auto& t : *list) if (t->strip.solo || t->strip.mute) { auto& x = t.edit().strip; x.solo = x.mute = false; } });
+    d.tick(); f.follow();
+    want (f.find ("grip").has_value() || (f.setFocus (id), f.follow(), f.find ("grip").has_value()), "The Field has no handles.");
+    once ("Panning a sound", [&] { pull ("grip", { 90, 4 }); }, [&] { const auto s = strip(); return s.left > 0 && same (s.right - s.left, .4, .01) && bands() == daw::fx::flatBands(); });
+    once ("Moving a sound up", [&] { pull ("grip", { 2, -60 }); }, [&] { const auto b = bands(); return b[1].gain < -.5 && b[6].gain > .5 && same (b[1].gain, -b[6].gain, .02) && same (strip().left, -.2); });
+    once ("Panning and lifting a sound", [&] { pull ("grip", { -80, 50 }); }, [&] { const auto b = bands(); return b[1].gain > .5 && strip().right < .12; });
+    once ("Spreading a sound", [&] { pull ("R", { 60, 0 }); }, [&] { const auto s = strip(); return s.right > .25 && same (s.left, -s.right, .002); });
+    once ("Moving one side", [&] { pull ("L", { -60, 0 }, ALT); }, [&] { const auto s = strip(); return s.left < -.25 && same (s.right, .2); });
+    once ("Pulling the edge of a sound", [&] { pull ("edge", { 30, 0 }); }, [&] { const auto b = bands(); return std::ranges::any_of (b, [] (const auto& x) { return x.on && same (x.gain, 30 / 4.5, .6); }); });
+    d.change ([&] (Song& s) { addEffect (s, id, "eq"); }); d.tick();
+    once ("Dragging a band of the Field", [&] { pull ("3", { 27, -40 }); }, [&] { const auto b = bands()[3]; return same (b.gain, 6, .6) && b.freq > 1000; });
+    once ("The arrow keys in the Field", [&] { f.setFocus (id); f.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); f.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); }, [&] { return same (strip().right, .24, .002); });
+    d.undo(); d.undo(); d.tick();
+    over = &view.lanes;
+  }
 }
 
+juce::String tryField (ui::Shell& s, const std::string& strip, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.field (strip); return t.wrong; }
 juce::String tryMixer (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.mixer(); return t.wrong; }
 juce::String tryTools (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.run(); return t.wrong; }
 juce::String tryNotes (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.notes(); return t.wrong; }

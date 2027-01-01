@@ -291,6 +291,11 @@ void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, S
       const float *const l = a.silent ? nullptr : a.side (0), *const r = a.silent ? nullptr : a.side (a.count > 1 ? 1 : 0);
       glass->add (l, r, l, r, told);
     }
+    if (glass && at + QUANTUM >= n && glass->ears.curious()) for (size_t i = 0; i < effects.size(); i++) if (auto* to = glass->ears.asks (names[i])) {
+      Glass::Now told;
+      effects[i]->show (told);
+      for (size_t k = 0; k < to->values.size(); k++) to->values[k].store (told.values[k], std::memory_order_relaxed);
+    }
     ctx.end();
   }
   sound.silent = silent;

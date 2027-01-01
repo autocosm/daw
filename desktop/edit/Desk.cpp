@@ -91,9 +91,11 @@ bool Desk::change (const std::function<void (Step&)>& about, const Edit& f) {
   edited();
   return true;
 }
-void Desk::adjust (const std::string& key, const Edit& f) {
+void Desk::adjust (const std::string& key, const Edit& f) { adjust (key, {}, f); }
+void Desk::adjust (const std::string& key, const std::function<void (Step&)>& about, const Edit& f, bool whole) {
   const auto at = juce::Time::getMillisecondCounter();
-  if (key == turned.key && at - turned.at < PAUSE) turn (f); else if (! change (f)) return;
+  if (key == turned.key && (whole || at - turned.at < PAUSE)) { if (auto* s = history.last(); about && s) about (*s); turn (f); }
+  else if (! change (about, f)) return;
   turned = { key, at };
 }
 void Desk::turn (const Edit& f) { const Song before = now; f (now); if (! (now == before)) edited(); }
