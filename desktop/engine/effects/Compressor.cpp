@@ -1,4 +1,5 @@
 /* Compressor: turns the sound down when it, or another track, gets loud: src/compressor.js, where the five flavors are described. */
+#include "Curves.h"
 #include "Kinds.h"
 
 #include <array>
@@ -26,6 +27,17 @@ double bend (Tone tone, double x, double much) {
   return y + k * y * y; // mostly an octave up
 }
 
+/* What its detectors do, one after the other. */
+std::vector<Detect> stagesOf (const Settings& p) {
+  const Detect one { p["threshold"], p["ratio"], p["knee"], p["attack"], p["release"] };
+  const double slow = flavorOf (p.text ("flavor")).slow;
+  if (slow == 0) return { one };
+  Detect half = one, rest = one; // two stages each do half of the work, in decibels
+  half.ratio = rest.ratio = 2 * one.ratio / (one.ratio + 1);
+  rest.release = std::min (1., one.release * slow);
+  return { half, rest };
+}
+
 class CompressorEffect final : public ParamEffect {
 public:
   CompressorEffect (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved),
@@ -43,7 +55,7 @@ public:
 
   void apply() override {
     if (! core || core->name != p.text ("flavor")) build();
-    const auto all = stages();
+    const auto all = stagesOf (p);
     for (size_t i = 0; i < all.size(); i++) core->follows[i]->set (all[i]);
     const double much = p["color"];
     if (core->flavor.tone != Tone::none && core->much != much) {
@@ -66,15 +78,6 @@ private:
     std::vector<std::unique_ptr<Follower>> follows;
     Group blocks;
   };
-  std::vector<Detect> stages() const {
-    const Detect one { p["threshold"], p["ratio"], p["knee"], p["attack"], p["release"] };
-    const double slow = flavorOf (p.text ("flavor")).slow;
-    if (slow == 0) return { one };
-    Detect half = one, rest = one; // two stages each do half of the work, in decibels
-    half.ratio = rest.ratio = 2 * one.ratio / (one.ratio + 1);
-    rest.release = std::min (1., one.release * slow);
-    return { half, rest };
-  }
   /* Makes that part and fades over to it. */
   void build() {
     const double t = hand.now();
@@ -126,5 +129,6 @@ private:
 };
 
 } // namespace
+double compressed (const Settings& p, double level) { double out = level; for (const auto& s : stagesOf (p)) out += compression (s, level) - level; return out; }
 std::unique_ptr<Effect> makeCompressor (Hand& h, const daw::Effect& e) { return std::make_unique<CompressorEffect> (h, e); }
 } // namespace daw::fx

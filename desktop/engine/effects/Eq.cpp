@@ -1,6 +1,6 @@
 /* EQ: eight kinds of bands on both sides or one part of the sound, which another track can turn down, and with linear phase if wanted:
    src/effects.js. */
-#include "Eq.h"
+#include "Curves.h"
 #include "Kinds.h"
 
 #include <map>
@@ -344,5 +344,11 @@ private:
 };
 
 } // namespace
+double bandDb (const Band& band, double rate, double f, double add) {
+  Band b = band; b.gain += add;
+  double dB = 0;
+  for (const auto& s : stages (b)) dB += stageDb (s, rate, f);
+  return dB;
+}
 std::unique_ptr<Effect> makeEq (Hand& h, const daw::Effect& e) { return std::make_unique<Eq> (h, e); }
 } // namespace daw::fx

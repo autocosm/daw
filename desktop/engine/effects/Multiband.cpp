@@ -8,6 +8,7 @@
      time, and at rest it changes nothing at all. The filters stand still, and only how much of each is added moves, since a filter that is
      turned fast thumps.
    - linear: a filter with linear phase takes the band out, and its louder or softer copy makes up the difference. */
+#include "Curves.h"
 #include "Kinds.h"
 
 #include <array>
@@ -86,11 +87,12 @@ double partOf (const Ends& e, double steep, double f) {
   return up * down;
 }
 
-/* What a band does to a level, in decibels. Between `lo` and `hi` its gain changes. */
-struct Law {
-  double way, slope, lo, hi, threshold, knee, size, sign; // `way`: 1 if it works above the threshold, -1 below it
-  double out (double level) const { return sign * most (slope * soft (way * (level - threshold), knee), size); }
-};
+std::string named (const char* k, int n) { return k + std::to_string (n); }
+Ends endsOf (const Settings& p, int n) { const double x = p[named ("low", n)], y = p[named ("high", n)]; return { std::min (x, y), std::max (x, y) }; }
+/* Laid out for a gain a little past the middle of what the band may do. */
+std::vector<Stages> stages (const Settings& p, int n, double rate) {
+  return layOut (endsOf (p, n), std::clamp (p[named ("gain", n)] + (bandLaw (p, n) ? .6 * p[named ("range", n)] * p["amount"] : 0), -36., 36.), rate);
+}
 
 class Multiband final : public ParamEffect {
 public:
@@ -152,7 +154,6 @@ public:
 
 private:
   int heardBand() const { return listening.empty() || listening[0] < '1' || listening[0] > '0' + COUNT ? 0 : listening[0] - '0'; }
-  static std::string named (const char* k, int n) { return k + std::to_string (n); }
   double of (const char* k, int n) const { return p[named (k, n)]; }
   bool is (const char* k, int n, const char* choice) const { return p.is (named (k, n), choice); }
   bool there (int n) const { return ! is ("on", n, "none"); }
@@ -164,19 +165,8 @@ private:
   bool other (int n) const { return is ("hears", n, "track") && keyNode; } // whether it reacts to another track
   bool linear() const { return ! p.is ("phase", "natural"); }
 
-  /* Nothing if the band never does anything. */
-  std::optional<Law> law (int n) const {
-    const double R = of ("range", n), t = of ("threshold", n), k = of ("knee", n), r = of ("ratio", n), size = std::abs (R);
-    const bool compress = is ("mode", n, "compress");
-    const double s = compress ? 1 - 1 / r : r - 1;
-    if (size < .05 || s < .002 || p["amount"] == 0) return {};
-    const double way = compress == (R < 0) ? 1 : -1, far = std::max (k / 2, 1.25 * size / s);
-    return Law { way, s, std::max (FLOOR, std::min (0., way > 0 ? t - k / 2 : t - far)), std::min (20., way > 0 ? t + far : t + k / 2), t, k, size, (R > 0 ? 1 : -1) * p["amount"] };
-  }
-  /* Laid out for a gain a little past the middle of what the band may do. */
-  std::vector<Stages> stagesOf (int n) const {
-    return layOut (ends (n), std::clamp (of ("gain", n) + (law (n) ? .6 * of ("range", n) * p["amount"] : 0), -36., 36.), ctx.rate);
-  }
+  std::optional<Law> law (int n) const { return bandLaw (p, n); }
+  std::vector<Stages> stagesOf (int n) const { return stages (p, n, ctx.rate); }
   /* Whether a band has to be there: it does something, or automation may make it. */
   bool runs (int n) const { return there (n) && (works (n) || heardBand() == n || moves ({ named ("on", n), named ("range", n), named ("ratio", n), named ("gain", n), "amount" })); }
   /* What the blocks depend on. */
@@ -436,5 +426,39 @@ private:
 };
 
 } // namespace
+double Law::out (double level) const { return sign * most (slope * soft (way * (level - threshold), knee), size); }
+std::optional<Law> bandLaw (const Settings& p, int n) {
+  const double R = p[named ("range", n)], t = p[named ("threshold", n)], k = p[named ("knee", n)], r = p[named ("ratio", n)], size = std::abs (R);
+  const bool compress = p.is (named ("mode", n), "compress");
+  const double s = compress ? 1 - 1 / r : r - 1;
+  if (size < .05 || s < .002 || p["amount"] == 0) return {};
+  const double way = compress == (R < 0) ? 1 : -1, far = std::max (k / 2, 1.25 * size / s);
+  return Law { way, s, std::max (FLOOR, std::min (0., way > 0 ? t - k / 2 : t - far)), std::min (20., way > 0 ? t + far : t + k / 2), t, k, size, (R > 0 ? 1 : -1) * p["amount"] };
+}
+std::function<double (const std::array<double, 7>&, size_t)> bandsCurve (const Settings& p, double rate, const std::vector<double>& list) {
+  struct Term { double share; std::vector<std::array<double, 2>> at; };
+  struct One { int n; std::vector<double> part; std::vector<std::vector<Term>> stages; };
+  auto all = std::make_shared<std::vector<One>>();
+  const bool linear = ! p.is ("phase", "natural");
+  for (int n = 1; n <= COUNT; n++) if (! p.is (named ("on", n), "none")) {
+    One one { n, {}, {} };
+    if (linear) for (const double f : list) one.part.push_back (partOf (endsOf (p, n), p[named ("steep", n)], f));
+    else for (const auto& s : stages (p, n, rate)) {
+      auto& terms = one.stages.emplace_back();
+      for (const auto& part : s.parts) { auto& t = terms.emplace_back (Term { s.share * part.share, {} }); for (const double f : list) t.at.push_back (through (part, s.hz, rate, f)); }
+    }
+    all->push_back (std::move (one));
+  }
+  return [all, linear] (const std::array<double, 7>& gains, size_t i) {
+    double sum = 1;
+    for (const auto& one : *all) {
+      const double g = gains[(size_t) one.n];
+      if (g == 0) continue;
+      if (linear) { sum += (loud (g) - 1) * one.part[i]; continue; }
+      for (const auto& terms : one.stages) { double re = 1, im = 0; for (const auto& t : terms) { const double much = loud (g * t.share) - 1; re += much * t.at[i][0]; im += much * t.at[i][1]; } sum *= re * re + im * im; }
+    }
+    return linear ? 20 * std::log10 (std::max (1e-4, sum)) : 10 * std::log10 (std::max (1e-9, sum));
+  };
+}
 std::unique_ptr<Effect> makeMultiband (Hand& h, const daw::Effect& e) { return std::make_unique<Multiband> (h, e); }
 } // namespace daw::fx

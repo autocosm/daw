@@ -1,4 +1,5 @@
 /* Reverb: convolution with a room made from noise: src/reverb.js. */
+#include "Curves.h"
 #include "Kinds.h"
 
 #include <array>
@@ -88,5 +89,6 @@ private:
 };
 
 } // namespace
+SamplePtr roomOf (const Settings& p, double rate) { return room (rate, p.text ("kind"), p["decay"], p["bright"]); }
 std::unique_ptr<Effect> makeReverb (Hand& h, const daw::Effect& e) { return std::make_unique<Reverb> (h, e); }
 } // namespace daw::fx

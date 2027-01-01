@@ -6,6 +6,7 @@
    - broad: wide and soft, and neighbors add up a lot.
 
    Only filters that do something are in the way of the sound, so a few sliders cost less than one compressor and none cost nothing. */
+#include "Curves.h"
 #include "Kinds.h"
 
 #include <array>
@@ -41,29 +42,11 @@ std::array<Ten, N> back (double rate) {
   return out;
 }
 
-class Graphic final : public ParamEffect {
-public:
-  Graphic (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved), undoing (back (ctx.rate)),
-    drive (gain (1 / REACH)), undo (gain (1)), level (gain (1)), clean (gain (1)), bent (gain (0)), shaper (ctx.make<Shaper>()) {
-    for (size_t i = 0; i < N; i++) filters[i] = &filter (Biquad::Type::peaking, std::min (HZ[i], ctx.rate * .45), WIDE[i], 0);
-    auto& block = filter (Biquad::Type::highpass, 6); // an uneven curve pushes the wave off center
-    drive.connect (shaper).connect (block).connect (undo).connect (bent).connect (level);
-    clean.connect (level).connect (wet);
-  }
-  bool active() const override { return on && (p["output"] != 0 || p["color"] > 0 || std::ranges::any_of (asked(), [] (double v) { return std::abs (v) > .01; })); }
-  double tail() const override { return .4; }
-
-  void apply() override {
-    const Ten g = solve();
-    const double d = .08 + 1.4 * p["color"];
-    thread (g);
-    for (size_t i = 0; i < N; i++) { aimNew (filters[i]->gain, g[i]); aimNew (filters[i]->q, width (g[i], i)); }
-    aim (drive.gain, d / REACH); aim (undo.gain, 1 / d);
-    aim (clean.gain, p["color"] > 0 ? 0 : 1); aim (bent.gain, p["color"] > 0 ? 1 : 0);
-    aim (level.gain, loud (p["output"] + evened (g)));
-  }
-
-private:
+/* The sliders as they are set, and what the filters make of them. */
+struct Sliders {
+  Settings p;
+  double rate;
+  const std::array<Ten, N>& undoing;
   double width (double g, size_t i) const { return p.is ("curve", "exact") ? WIDE[i] : p.is ("curve", "punchy") ? .6 + std::abs (g) / 8 : .55; }
   Ten asked() const { Ten out; for (size_t i = 0; i < N; i++) out[i] = p[IDS[i]] * p["amount"]; return out; } // decibels at each slider's frequency
   /* What each filter has to do, in decibels. */
@@ -73,7 +56,7 @@ private:
     Ten g {};
     if (std::ranges::any_of (want, [] (double v) { return v != 0; })) for (int n = 0; n < 3; n++) {
       Ten off;
-      for (size_t i = 0; i < N; i++) { double sum = 0; for (size_t j = 0; j < N; j++) sum += bell (HZ[j], g[j], WIDE[j], HZ[i], ctx.rate); off[i] = want[i] - sum; }
+      for (size_t i = 0; i < N; i++) { double sum = 0; for (size_t j = 0; j < N; j++) sum += bell (HZ[j], g[j], WIDE[j], HZ[i], rate); off[i] = want[i] - sum; }
       for (size_t i = 0; i < N; i++) { double sum = 0; for (size_t j = 0; j < N; j++) sum += undoing[i][j] * off[j]; g[i] += sum; }
     }
     for (auto& v : g) if (std::abs (v) < .08) v = 0;
@@ -84,9 +67,36 @@ private:
     if (! p.is ("keep", "on")) return 0;
     double sum = 0;
     int n = 0;
-    for (double f = 50; f < 12000; f *= 1.26, n++) { double db = 0; for (size_t i = 0; i < N; i++) db += bell (HZ[i], g[i], width (g[i], i), f, ctx.rate); sum += std::pow (10., db / 10); }
+    for (double f = 50; f < 12000; f *= 1.26, n++) { double db = 0; for (size_t i = 0; i < N; i++) db += bell (HZ[i], g[i], width (g[i], i), f, rate); sum += std::pow (10., db / 10); }
     return -10 * std::log10 (sum / n);
   }
+  double level (const Ten& g, double f) const { double dB = 0; for (size_t i = 0; i < N; i++) dB += bell (HZ[i], g[i], width (g[i], i), f, rate); return dB; }
+};
+
+class Graphic final : public ParamEffect {
+public:
+  Graphic (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved), undoing (back (ctx.rate)),
+    drive (gain (1 / REACH)), undo (gain (1)), level (gain (1)), clean (gain (1)), bent (gain (0)), shaper (ctx.make<Shaper>()) {
+    for (size_t i = 0; i < N; i++) filters[i] = &filter (Biquad::Type::peaking, std::min (HZ[i], ctx.rate * .45), WIDE[i], 0);
+    auto& block = filter (Biquad::Type::highpass, 6); // an uneven curve pushes the wave off center
+    drive.connect (shaper).connect (block).connect (undo).connect (bent).connect (level);
+    clean.connect (level).connect (wet);
+  }
+  bool active() const override { return on && (p["output"] != 0 || p["color"] > 0 || std::ranges::any_of (Sliders { p, ctx.rate, undoing }.asked(), [] (double v) { return std::abs (v) > .01; })); }
+  double tail() const override { return .4; }
+
+  void apply() override {
+    const Sliders all { p, ctx.rate, undoing };
+    const Ten g = all.solve();
+    const double d = .08 + 1.4 * p["color"];
+    thread (g);
+    for (size_t i = 0; i < N; i++) { aimNew (filters[i]->gain, g[i]); aimNew (filters[i]->q, all.width (g[i], i)); }
+    aim (drive.gain, d / REACH); aim (undo.gain, 1 / d);
+    aim (clean.gain, p["color"] > 0 ? 0 : 1); aim (bent.gain, p["color"] > 0 ? 1 : 0);
+    aim (level.gain, loud (p["output"] + all.evened (g)));
+  }
+
+private:
   /* Lets the sound through the filters that are needed. One that is no longer needed stays until its gain has come down. */
   void thread (const Ten& g) {
     bool all = moves ({ "amount", "curve" });
@@ -115,5 +125,11 @@ private:
 };
 
 } // namespace
+GraphicCurve graphicCurve (const Settings& p, double rate) {
+  auto ways = std::make_shared<const std::array<Ten, N>> (back (rate));
+  auto all = std::make_shared<const Sliders> (Sliders { p, rate, *ways });
+  const Ten g = all->solve();
+  return { [ways, all, g] (double f) { return all->level (g, f); }, all->evened (g) };
+}
 std::unique_ptr<Effect> makeGraphic (Hand& h, const daw::Effect& e) { return std::make_unique<Graphic> (h, e); }
 } // namespace daw::fx
