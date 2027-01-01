@@ -9,7 +9,7 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
 | 4 | The first version to work in | done: the window, the Tracks view, playing, opening and saving; editing blocks; the piano roll; the Mixer and knobs for everything; export |
-| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, drum grid, freeze, Ask Claude | next, not started |
+| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, drum grid, freeze, Ask Claude | begun: a tab for each effect, interface size, demo songs, bus colors |
 | 6 | Recording from inputs, MIDI keyboards and controllers | |
 | 7 | Installers | |
 
@@ -34,9 +34,9 @@ GitHub builds all three systems for every pull request that changes `desktop/` o
 
 ![The Mixer in the desktop app](../docs/images/desktop-app.png)
 
-`Homemade DAW` opens the projects of the Chrome version, from their folders or as a zip, and saves them again. It keeps what has not been saved in its own folder a second after each change, and goes on from there at the next start, also after a crash. That folder, with the settings, is called "Homemade DAW" and lies in `~/Library/Application Support`, `%APPDATA%` or `~/.config`.
+`Homemade DAW` opens the projects of the Chrome version, from their folders or as a zip, and saves them again. What it can't play yet, it lists when a project opens, and keeps it in the project. Its four demo songs are in `shared/demos`. It keeps what has not been saved in its own folder a second after each change, and goes on from there at the next start, also after a crash. That folder, with the settings, is called "Homemade DAW" and lies in `~/Library/Application Support`, `%APPDATA%` or `~/.config`.
 
-`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks and notes, the Mixer, every effect and every kind of sound, brings files in, exports a mix and the buses, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else. With `--size 1024x660` the window is that large, as on a small screen.
+`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks and notes, the Mixer, the tabs, every effect and every kind of sound, opens a demo song, brings files in, exports a mix and the buses, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else. With `--size 1024x660` the window is that large, as on a small screen.
 
 ### The test app
 
@@ -126,13 +126,13 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `app/Shell`, `app/Commands` | The window: what lies where, and the keys; what the commands do, their menus, and files that are brought in |
 | `app/Tracks`, `app/Ribbons`, `app/Sheets` | The Tracks view, the two ribbons at the top, the windows that ask something |
 | `edit/Routes`, `edit/Fields` | Buses, sends and effect chains, and several tracks made into one; every setting of an effect or an instrument as something to turn or to choose |
-| `app/Panel`, `app/PianoRoll`, `app/Keybed` | The panel below the tracks; the piano roll in it; the keys, wheels and pedal at the foot |
+| `app/Panel`, `app/PianoRoll`, `app/Keybed` | The panel below the tracks with its tabs; the piano roll in it; the keys, wheels and pedal at the foot |
 | `app/Mixer`, `app/Routing` | The Mixer; what can be done to buses, sends and effects from anywhere, and its menus |
 | `app/Sound`, `app/Effects`, `app/Settings` | What a track sounds like and its effects, with plain knobs for all of it |
 | `app/Exporting` | The window for exports |
 | `app/Tools` | The nine tools, the handles of blocks, the marquee, the box for gain and fades |
 | `app/Trial` | What `--check` does with every tool, with notes and in the Mixer, with a pretended mouse |
-| `app/Controls`, `app/Theme` | Buttons, knobs and fields; colors, type and icons |
+| `app/Controls`, `app/Carry`, `app/Theme` | Buttons, knobs and fields; dragging something to another place in a row; colors, type and icons |
 | `app/Audio` | The sound card, inputs and MIDI, which the test app uses as well |
 | `testapp/` | The test app |
 | `tests/` | `daw-tests` |

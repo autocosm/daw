@@ -1,6 +1,6 @@
 # Feature checklist
 
-Everything the Chrome version can do, as of December 26, 2026 (project version 24, commit 7e99a3e), taken from the user guide and the
+Everything the Chrome version can do, as of January 1, 2027 (project version 24, commit f000dde), taken from the user guide and the
 README, without the Stage, which is no longer planned. The port is done when every line is ticked. The number is the phase in which the line is due:
 
 | | |
@@ -15,6 +15,8 @@ README, without the Stage, which is no longer planned. The port is done when eve
 
 A line is ticked when it works in the desktop version and, where it changes the sound, matches the Chrome version. "Plays" means that the
 engine plays it from a project. The screens to edit it come later, on lines of their own.
+
+Songs that use something this version can't play yet open all the same: a notice says what is missing, and nothing of it is lost.
 
 New ideas do not go into the port. They are collected under [After the port](#after-the-port).
 
@@ -51,6 +53,8 @@ For each: the sound itself, all its presets, and automation of every setting. Co
 - [x] 3 · Drum machine: five kits, patterns, rolls, swing, own samples, a drum's own bus
 - [x] 3 · Pitch bend with its range, mod wheel, sustain pedal
 - [x] 4 · Save an own preset of a sound
+- [ ] 5 · String Model: strings modeled by physics (33 presets)
+- [ ] 5 · Sampler: grand piano, lo-fi piano and Wurlitzer, from recordings that stay out of the repository (17)
 
 ## Effects
 
@@ -74,19 +78,25 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [x] 3 · Phase Control (14)
 - [x] 3 · Width: four bands (22)
 - [x] 3 · Maximizer (11)
+- [ ] 5 · Noise Gate: gate, expander and ducker
+- [ ] 5 · Envelope Filter: auto-wah, wah pedal, vowels (26)
+- [ ] 5 · De-Bleed: takes one microphone out of another
 - [x] 3 · Any effect in any order on tracks, buses and the master; off keeps its delay, so nothing moves
 
 ## The window
 
 - [x] 4 · Project name, clock with bar, beat and time, Load, master fader on its meter
-- [x] 4 · Tracks above, Details or Mixer below, with a handle between them
-- [ ] 5 · Rack as the new name for Details, and a small button that hides and shows the whole lower area
+- [x] 4 · Tracks above, Rack or Mixer below, with a handle between them
+- [x] 5 · A small button that hides and shows the whole lower area
+- [x] 5 · A tab for each effect, in the order of the sound: lamp, dragging, names that give way, all of them in a menu; "+" with the effects by kind; presets as a list
+- [x] 5 · Interface size from 75 to 150%
+- [ ] 5 · Play, Arrange and Mix: the switch is there, Play and Mix come with their views
 - [x] 4 · Light and dark
 - [x] 4 · Knobs: drag, Shift for fine steps, double-click to put back, type a value
 - [x] 4 · Right-click menus on tracks, blocks, notes, drums, effects and sends
 - [x] 4 · Undo and Redo
 - [x] 4 · All keyboard shortcuts of the guide, shown with the keys of the computer in use
-- [x] 4 · An example song to load
+- [x] 5 · The four demo songs in the Open window
 
 ## Projects and files
 
@@ -100,8 +110,9 @@ For each: the sound, all its presets, and automation. The order is that of the p
 ## Tracks
 
 - [x] 4 · Add, name, color (72), reorder, duplicate, copy between projects, delete with a question
+- [x] 5 · Colors for buses too
 - [x] 4 · Mute, solo, all mutes and solos off
-- [x] 4 · Pan and volume on the track, level meter, lamp for effects
+- [x] 4 · Pan and volume on the track, level meter
 - [x] 4 · Zoom in both directions, fit the song
 - [x] 4 · Several tracks at once: consolidate, join as left and right, new bus, sends
 - [x] 4 · Time signatures at any bar; tempo from 20 to 300
@@ -113,6 +124,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [x] 4 · Nine tools: pointer, pencil, eraser, scissors, glue, mute, fade, slip, marquee; a second tool on Ctrl
 - [x] 4 · Split, join, duplicate, delete with or without closing the gap, trim to the playhead, select from here on
 - [x] 4 · Gain, fades and their shapes, crossfades, Normalize, Reverse, loop this block
+- [ ] 5 · Gain lines: points and slopes on a block
 - [x] 4 · Waveforms and notes drawn in the blocks
 
 ## Playing and recording notes
@@ -137,6 +149,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [x] 4 · A strip for each track, bus and the master: effects, sends, output, pan, fader, meter, highest level, mute, solo, mono, stereo, split
 - [x] 4 · Buses and effects buses: make, use, remove; sends before or after the fader
 - [x] 4 · Effects dragged from slot to slot and strip to strip
+- [x] 5 · Strips dragged to another place, among tracks, buses or effects buses
 - [x] 4 · Plain knobs for every setting of every effect and sound
 
 ## Pictures to edit in
@@ -147,11 +160,13 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [ ] 5 · Patch bay with cables and modules
 - [ ] 5 · Drums in Play: the Play view, patterns by letter, steps and rolls, a foldable group with a row and a strip for every drum
 - [ ] 5 · Effects and automation on single drums
-- [ ] 5 · The Field: the mix by frequency, pan and loudness, with handles for pan and EQ
+- [ ] 5 · Stunts: eight tricks to hold in the Play view, kept as blocks
+- [ ] 5 · The Mix view: the Field, with the mix by frequency, pan and loudness and handles for pan and EQ; Room and Clash
+- [ ] 5 · S beside a picked band, to hear it alone
 
 ## Freeze and load
 
-- [ ] 5 · Freeze, unfreeze, accept the freeze
+- [ ] 5 · Freeze, unfreeze, accept the freeze, with one snowflake that also shows background recordings
 - [ ] 5 · Load window: how much each track costs, dropouts, buffer size
 - [ ] 5 · Background recordings of heavy tracks, if the engine still needs them
 
@@ -168,7 +183,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [ ] 5 · Versions A, B and C, each with its own Undo
 - [ ] 5 · Before and After equally loud, a reference song
 - [ ] 5 · Meters: loudness, true peak, range, spread, mono match, limiter, what a service will do
-- [ ] 5 · Set to goal, and Maximizer always last
+- [ ] 5 · Loudness goal on a slider from -18 to -8, set to goal, and Maximizer always last
 - [ ] 5 · Chain presets: the eleven ready-made ones, own ones, as files
 - [ ] 5 · Export the master
 
@@ -193,4 +208,10 @@ These need the way to reach Claude that is still to be decided.
 
 Ideas that come up on the way. Nothing here holds up the port.
 
+- Panels in windows of their own, for a second screen
+- Tempo changes within a song
+- Swing for notes
+- Loops that follow the tempo
+- Capture a few bars, and chop them into hits for the drum machine
+- The sound of video files
 - Host other companies' plug-ins (VST3 and Audio Units)
