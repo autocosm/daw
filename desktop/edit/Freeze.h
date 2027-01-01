@@ -11,6 +11,10 @@ namespace daw::edit {
 /* Whether a track has notes that could be recorded. */
 bool canFreeze (const Track&);
 
+/* How many bytes the recordings of a frozen track take on the disk, and such a number in words. */
+int64_t weightOf (const Track&, const Pool&);
+std::string sizeText (int64_t bytes);
+
 /* What a track's notes sound like, as files. Bars without sound are left out, and there is one side where both are the same. Drums that go a way of
    their own are recorded one by one, so that they still go there. It has all that it takes, so that it can go on in another thread. */
 class Recording {

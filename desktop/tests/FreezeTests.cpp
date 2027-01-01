@@ -69,12 +69,14 @@ namespace {
       same (live, heard (x), "With its notes again");
       x.desk.undo();
       expect (x.desk.song().track (id)->isFrozen());
+      const Track was = *x.desk.song().track (id);
       ice.accept (id);
       const auto& t = *x.desk.song().track (id);
       expect (t.type == "audio" && ! t.isFrozen() && t.clips.size() == 2 && t.clips[0].sound, x.last());
       same (live, heard (x), "Accepted");
       x.desk.undo();
       expect (x.desk.song().track (id)->type == "synth" && x.desk.song().track (id)->clips[0].notes->size() == 2, "Undo brings the notes back");
+      expect (*x.desk.song().track (id) == was, "and leaves nothing behind");
 
       x.desk.undo(); // not frozen, as before
       x.desk.mark (id); x.desk.mark (low, true);
@@ -95,7 +97,7 @@ namespace {
       x.desk.change ([&] (Song& s) {
         bus = addBus (s, {}, "Snares"); room_ = addEffectsBus (s, "delay", { id });
         // the track is not panned: what a single drum sends does not follow that in the machine, but on its own track it does, as in Chrome
-        s.edit (bus)->strip.volume = -3; s.edit (id)->strip.volume = -5; 
+        s.edit (bus)->strip.volume = -3; s.edit (id)->strip.volume = -5;
         auto& t = *s.edit (id);
         t.clips = { notes ("Beat", 0, 4, { { .05, .1, 36 }, { .5, .1, 38 }, { 1, .1, 36 }, { 1, .1, 42 }, { 1.5, .1, 38 }, { 2, .1, 42 } }) };
         for (auto& [type, d] : t.sources) if (type == "drums") for (auto& p : d.edit()["pads"]) {

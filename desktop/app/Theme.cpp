@@ -49,6 +49,7 @@ namespace {
       case Icon::mono: return { "M18.5 12a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0z", 1.9f, false };
       case Icon::stereo: return { "M15.5 12a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM21.5 12a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0z", 1.9f, false };
       case Icon::split: return { "M12 4v16M8.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM22.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z", 1.9f, false };
+      case Icon::wait: return { "M12 4a8 8 0 1 1-8 8", 2.2f, false };
       case Icon::ice: return { "M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5", 1.9f, false };
       case Icon::pointer: return { "M6 3.5 18.5 13l-6 .8-3 5.7z", 1.9f, false };
       case Icon::marquee: return { "M4 8V5h3M10.5 5h3M17 5h3v3M20 10.5v3M20 16v3h-3M13.5 19h-3M7 19H4v-3M4 13.5v-3", 1.9f, false };

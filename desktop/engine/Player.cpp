@@ -84,6 +84,12 @@ std::pair<float, float> Player::peak (std::string_view id) {
   return a ? a->show.graph.peak (id) : std::pair<float, float>();
 }
 
+double Player::worked (std::string_view id) {
+  const juce::ScopedLock sl (lock);
+  auto* a = current.load();
+  return a ? a->show.graph.worked (id) : 0;
+}
+
 void Player::seek (double seconds) {
   const auto to = std::max<int64_t> (0, (int64_t) whole (std::max (0.0, seconds) * rate));
   target = to;
@@ -206,6 +212,7 @@ void Player::process (float* left, float* right, int n) noexcept {
   for (int i = 0; i < n; i++) { volume += (aim - volume) * .002f; left[i] *= volume; right[i] *= volume; }
   ++blocks;
   const double time = (double) (juce::Time::getHighResolutionTicks() - start) / (double) juce::Time::getHighResolutionTicksPerSecond();
+  if (time * rate > n) ++tooLong;
   busy = busy + (time * rate / n - busy) * .05;
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 /* What the selected track sounds like: its instruments on the left, to choose from, and beside them everything that can be set. Of a bus it shows what plays
    into it. The Chrome version has pictures here as well. */
+#include "Frozen.h"
 #include "Routing.h"
 #include "Settings.h"
 
@@ -83,6 +84,7 @@ private:
   std::vector<std::unique_ptr<Section>> sections;
   std::string said, shown; // what the sections were made of, and which track and instrument the knobs are about
   juce::String title, about;
+  FrozenCard cold { host };
   Colour paper;
   std::unique_ptr<juce::FileChooser> chooser;
   struct Hush : juce::Timer { std::function<void()> f; void timerCallback() override { stopTimer(); f(); } } hush;

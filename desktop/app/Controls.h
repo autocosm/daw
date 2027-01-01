@@ -17,7 +17,7 @@ public:
   explicit Press (const juce::String& words) : juce::Button (words) { setButtonText (words); start(); }
   Press (Icon i, const juce::String& name) : juce::Button (name), icon (i) { start(); }
   Icon icon = Icon::none;
-  float iconSize = 17, size = 13, round = 7;
+  float iconSize = 17, size = 13, round = 7, turn = 0; // `turn` of its icon, in radians
   Weight weight = Weight::normal;
   bool framed = true, faint = false; // `faint`: it does nothing now, but should not look broken
   Colour fill, fillInk, ink;         // while it is on, and of its icon, where they are special

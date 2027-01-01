@@ -46,7 +46,11 @@ void Press::paintButton (juce::Graphics& g, bool over, bool down) {
     auto both = r.withSizeKeepingCentre (w + 4 + iconSize, iconSize);
     g.setColour (words); g.setFont (f); g.drawText (prefix, both.removeFromLeft (w + 2), juce::Justification::centredLeft, false);
     drawIcon (g, icon, both.removeFromRight (iconSize), words);
-  } else if (icon != Icon::none) drawIcon (g, icon, r.withSizeKeepingCentre (iconSize, iconSize), words);
+  } else if (icon != Icon::none) {
+    const juce::Graphics::ScopedSaveState state (g);
+    if (turn != 0) g.addTransform (juce::AffineTransform::rotation (turn, r.getCentreX(), r.getCentreY()));
+    drawIcon (g, icon, r.withSizeKeepingCentre (iconSize, iconSize), words);
+  }
   else {
     g.setColour (words); g.setFont (font (size, weight));
     g.drawFittedText (getButtonText(), getLocalBounds().reduced (3, 1), juce::Justification::centred, 1, .85f);

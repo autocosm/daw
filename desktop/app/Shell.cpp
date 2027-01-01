@@ -38,6 +38,7 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
   desk_.heard = [this] { heard(); };
   desk_.say = [this] (const std::string& t) { say (str (t)); };
   desk_.arrived = [this] { missing(); };
+  ice.changed = [this] { heard(); };
   desk_.trouble = [this] (const std::string& t) { trouble (t); };
   audio.cardChanged = [this] { take_.finish(); take_.late = audio.late(); desk_.card (audio.sampleRate()); };
   auto& r = *ribbon;
@@ -72,6 +73,7 @@ Shell::~Shell() {
   audio.deafen(); audio.played = nullptr; audio.midiChanged = nullptr;
   frames.reset(); stopTimer();
   audio.cardChanged = nullptr;
+  ice.changed = nullptr; ice.stop();
   desk_.heard = nullptr; desk_.say = nullptr; desk_.arrived = nullptr; desk_.trouble = nullptr;
   if (callout) callout->dismiss();
   sheet.reset(); bed.reset(); panel.reset(); console.reset(); effects_.reset(); voice.reset(); roll.reset(); rows.reset(); ribbon.reset(); top.reset();
@@ -80,7 +82,7 @@ Shell::~Shell() {
 void Shell::begin() {
   openBank (settings_);
   const auto wrong = audio.open();
-  if (! audio.devices.getCurrentAudioDevice()) say (wrong.isNotEmpty() ? wrong : juce::String ("No sound card was found, so nothing can be heard. Click Load to choose one."));
+  if (! audio.devices.getCurrentAudioDevice()) say (wrong.isNotEmpty() ? wrong : juce::String ("No sound card was found, so nothing can be heard. Choose one under Sound card in the project menu."));
   if (const auto was = desk_.stuck(); ! was.empty()) {
     ask (std::make_unique<Question> ("Open " + str (was) + " again?", "The app closed while it was opening it. Nothing was lost.", std::vector<std::pair<juce::String, std::function<void()>>> {
       { "Start with an empty project", nullptr }, { "Open it again", [this] { desk_.resume (true); } } }));
@@ -91,11 +93,27 @@ void Shell::begin() {
 void Shell::timerCallback() {
   touch_.tick();
   desk_.tick();
+  ice.tick();
+  measure();
   if (const bool on_ = desk_.player.playing(); on_ != played) { played = on_; if (! on_) touch_.releaseNotes(); }
   if (const bool f = juce::Process::isForegroundProcess(); f != focused) { focused = f; if (! f) bed->lift (true); } // the keys come up elsewhere
   if (line.isNotEmpty() && juce::Time::getMillisecondCounter() - saidAt > 12000) { line.clear(); words(); }
   const auto now = audio.devices.getCurrentAudioDevice() ? juce::String() : juce::String ("No sound card is open");
   if (now != card) { card = now; words(); }
+}
+void Shell::measure() {
+  auto& p = desk_.player;
+  const auto& s = desk_.song();
+  const double now = juce::Time::getMillisecondCounterHiRes() / 1000;
+  const bool plays = p.playing() && ! p.counting();
+  if (s.id != measured) { measured = s.id; work.clear(); measuredAt = 0; }
+  work.look (now, plays, { p.gaps(), p.slow(), audio.dropouts() }, p.load());
+  if (! plays) { measuredAt = 0; return; }
+  if (measuredAt > 0 && now - measuredAt < .5) return;
+  const auto ask = [&] (const std::string& id) { const double x = p.worked (id); if (measuredAt > 0) work.worked (id, x, now - measuredAt); };
+  for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) ask (t->id);
+  ask ({});
+  measuredAt = now;
 }
 void Shell::heard() {
   const auto& d = desk_;
@@ -207,6 +225,7 @@ void Shell::projectMenu (juce::Component& under) {
   m.addSeparator();
   item (m, "Export the mix\u2026"_u, {}, true, [this] { exportMix(); });
   item (m, "Project options\u2026"_u, {}, true, [this] { options(); });
+  item (m, "Sound card\u2026"_u, {}, true, [this] { soundCard(); });
   item (m, "Show in folder", {}, saved, [this] { desk_.folder().revealToUser(); });
   m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (under).withMinimumWidth (190).withParentComponent (this));
 }
@@ -259,6 +278,8 @@ void Shell::trackMenu (const std::string& id) {
     juce::PopupMenu kinds;
     for (const auto* k : KINDS) { juce::PopupMenu::Item i (str (kindName (k))); i.isTicked = t->type == k; i.isEnabled = ! t->isFrozen(); i.itemID = 80; i.action = [this, id, kind = std::string (k)] { desk_.change ([&] (Song& s) { if (auto* x = s.edit (id)) setKind (*x, kind); }); desk_.show (id); if (! panel->hidden()) panel->show (Panel::View::sound); }; kinds.addItem (std::move (i)); }
     m.addSubMenu ("Sound source", kinds);
+    if (t->type != "audio" || t->isFrozen()) item (m, (t->isFrozen() ? "Unfreeze" : "Freeze") + (all ? some : juce::String()), {}, t->isFrozen() || canFreeze (*t), [this, id] { freeze (id); });
+    if (t->isFrozen()) item (m, "Accept the freeze\u2026"_u, {}, true, [this, id] { acceptFreeze (id); });
   }
   item (m, "Color\u2026"_u, {}, true, [this, id] { colors (id, *rows); });
   m.addSeparator();
@@ -300,6 +321,10 @@ void Shell::signature (const std::string& id, int bar, juce::Rectangle<int> unde
 void Shell::exportMix() { if (take_.on()) record(); ask (std::make_unique<ExportSheet> (desk_, settings_, home())); }
 void Shell::soundCard() { ask (std::make_unique<CardSheet> (audio, [this] (juce::String t) { say (t); })); }
 
+void Shell::showLoad (juce::Component& under) {
+  if (callout) { callout->dismiss(); return; }
+  callout = &juce::CallOutBox::launchAsynchronously (std::make_unique<LoadBox> (*this), getLocalArea (&under, under.getLocalBounds()), this);
+}
 void Shell::sizes (juce::Component& under) {
   if (callout) { callout->dismiss(); return; }
   callout = &juce::CallOutBox::launchAsynchronously (std::make_unique<SizeBox> ([this] { return size(); }, [this, safe = SafePointer (&under)] (int n) {

@@ -4,6 +4,7 @@
 #include "Effects.h"
 #include "Exporting.h"
 #include "Keybed.h"
+#include "Load.h"
 #include "Mixer.h"
 #include "Panel.h"
 #include "PianoRoll.h"
@@ -39,9 +40,14 @@ public:
   daw::edit::Touch& touch() override { return touch_; }
   daw::edit::Take& take() override { return take_; }
   void record() override;
+  daw::edit::Freezer& freezer() override { return ice; }
+  void freeze (const std::string& track) override;
+  void acceptFreeze (const std::string& track) override;
   void say (const juce::String&) override;
   void projectMenu (juce::Component& under) override;
   void soundCard() override;
+  const daw::edit::Workload& workload() const override { return work; }
+  void showLoad (juce::Component& under) override;
   void exportMix() override;
   void addTrack() override;
   void removeTracks (const std::vector<std::string>& ids) override;
@@ -140,6 +146,11 @@ private:
   Desk desk_;
   daw::edit::Take take_ { desk_ };
   daw::edit::Touch touch_ { desk_, take_ };
+  daw::edit::Freezer ice { desk_ };
+  daw::edit::Workload work;
+  void measure();
+  double measuredAt = 0; // when the work of the strips was asked for last, or 0 while nothing plays
+  std::string measured;  // the song that it was
   std::unique_ptr<Display> top;
   std::unique_ptr<Controls> ribbon;
   std::unique_ptr<Tracks> rows;

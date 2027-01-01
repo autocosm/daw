@@ -9,7 +9,7 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
 | 4 | The first version to work in | done: the window, the Tracks view, playing, opening and saving; editing blocks; the piano roll; the Mixer and knobs for everything; export |
-| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, drum grid, freeze, Ask Claude | begun: a tab for each effect, interface size, demo songs, bus colors, Noise Gate, gain lines on blocks, pictures to drag for the nine effects of tone and level |
+| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, drum grid, freeze, Ask Claude | begun: a tab for each effect, interface size, demo songs, bus colors, Noise Gate, gain lines on blocks, pictures to drag for the nine effects of tone and level, freezing tracks, what each track costs |
 | 6 | Recording from inputs, MIDI keyboards and controllers | |
 | 7 | Installers | |
 
@@ -121,6 +121,7 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `edit/Roll`, `edit/Touch`, `edit/Take` | Editing the notes of a block; what is played by hand, wherever it comes from; recording it |
 | `edit/Import`, `edit/MidiFile` | Sound and MIDI files that become tracks and blocks |
 | `edit/Export` | A song as finished files: one mix, or one for each bus |
+| `edit/Freeze`, `edit/Load` | Recording what a track's notes sound like, and accepting that as audio; what the song asks of the computer, and why the sound dropped out |
 | `edit/Desk` | What the app has in hand: the open song, undo, what is chosen, its files and the player. It has no window, so that the tests can use it |
 | `edit/Store`, `edit/Pool` | Saving, opening and keeping what is not saved; the sounds and their pictures, read in the background |
 | `app/Shell`, `app/Commands` | The window: what lies where, and the keys; what the commands do, their menus, and files that are brought in |
@@ -130,6 +131,7 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `app/Mixer`, `app/Routing` | The Mixer; what can be done to buses, sends and effects from anywhere, and its menus |
 | `app/Sound`, `app/Effects`, `app/Settings` | What a track sounds like and its effects, with plain knobs for all of it |
 | `app/Picture`, `app/Pictures`, `app/PictureEq`, `app/PictureBands` | What the pictures of effects share (points to drag, the live spectrum, S); the pictures themselves |
+| `app/Frozen`, `app/Load` | What a frozen track shows instead of its instruments and notes; the window under Load |
 | `app/Exporting` | The window for exports |
 | `app/Tools` | The nine tools, the handles of blocks, the marquee, the box for gain and fades |
 | `app/Trial` | What `--check` does with every tool, with notes and in the Mixer, with a pretended mouse |

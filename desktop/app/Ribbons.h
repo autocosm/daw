@@ -13,6 +13,7 @@ public:
   void resized() override;
   void paint (juce::Graphics&) override;
   juce::Component& menuButton() { return project; }
+  juce::Component& loadButton() { return load; }
 private:
   struct Project : juce::Button { // the name, and what the state of it is
     explicit Project (Host& h) : juce::Button ("Project"), host (h) { setMouseClickGrabsKeyboardFocus (false); }
@@ -25,6 +26,7 @@ private:
     Load() : juce::Button ("Load") { setMouseClickGrabsKeyboardFocus (false); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
     double load = 0;
+    bool hot = false; // the sound dropped out a moment ago
   };
   struct Master : juce::Component { // the fader rides on its own meter
     explicit Master (Host& h) : host (h) { setTitle ("Master volume"); }

@@ -63,6 +63,10 @@ public:
   Glass glass; // what one effect does, in what is heard now
   /* How often something from the disk, or of the plan, came too late. */
   int gaps() const { return missed; }
+  /* How often it took longer to make a piece of the sound than it lasts. */
+  int slow() const { return tooLong; }
+  /* How many seconds the processor has worked on a strip of the song since the last call. `id` is empty for the master. */
+  double worked (std::string_view id);
   /* The part of the time that there is which making the sound takes, from 0 to 1. */
   double load() const { return busy; }
   int helpers() const { return crew ? crew->helpers() : 0; }
@@ -176,7 +180,7 @@ private:
   std::atomic<double> blockSong { NAN };
   std::atomic<uint64_t> blocks { 0 };
   std::atomic<double> songEnd { 0 }, busy { 0 };
-  std::atomic<int> missed { 0 };
+  std::atomic<int> missed { 0 }, tooLong { 0 };
 
   struct Old { std::unique_ptr<const Sound::Piece> piece; std::pair<uint64_t, uint32_t> since; };
   std::vector<Old> bin; // pieces that the sound card's thread may still be reading

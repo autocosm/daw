@@ -1,7 +1,10 @@
 #pragma once
 /* What the parts of the window ask of the whole. */
+#include "../edit/Freeze.h"
 #include "../edit/Touch.h"
 #include "Controls.h"
+
+namespace daw::edit { class Workload; }
 
 namespace ui {
 
@@ -14,10 +17,17 @@ public:
   virtual daw::edit::Touch& touch() = 0;
   virtual daw::edit::Take& take() = 0;
   virtual void record() = 0; // or stops it
+  /* What records the notes of tracks so that their instruments can rest. `freeze` also goes back to the notes, or stops what it does, and `acceptFreeze` asks first. */
+  virtual daw::edit::Freezer& freezer() = 0;
+  virtual void freeze (const std::string& track) = 0;
+  virtual void acceptFreeze (const std::string& track) = 0;
   /* A line at the foot of the window. */
   virtual void say (const juce::String&) = 0;
   virtual void projectMenu (juce::Component& under) = 0;
   virtual void soundCard() = 0;
+  /* What the song asks of this computer, and the small window about it. */
+  virtual const daw::edit::Workload& workload() const = 0;
+  virtual void showLoad (juce::Component& under) = 0;
   /* Makes finished files of the song. */
   virtual void exportMix() = 0;
   virtual void addTrack() = 0;
@@ -60,6 +70,10 @@ bool follows (const daw::edit::Track&, const char* lane);
 Handle handleOf (Host&, const std::string& strip, const char* lane);
 /* The level of one side of a split strip. */
 Handle sideOf (Host&, const std::string& strip, bool right);
+/* The snowflake of a track, which freezes it. Plain while the track plays its notes, frosted while it is frozen, and a turning circle while it is recorded, which
+   `turnFreeze` turns many times a second. */
+void showFreeze (Press&, Host&, const daw::edit::Track&);
+void turnFreeze (Press&);
 /* What a strip is painted in, and the ink for what stands on it. */
 Colour paperOf (const daw::edit::Track&);
 void tint (juce::Component&, const daw::edit::Track&);

@@ -1,4 +1,5 @@
 #include "Freeze.h"
+#include <set>
 #include "../engine/Render.h"
 #include "Bench.h"
 #include "Routes.h"
@@ -20,7 +21,6 @@ namespace {
   Json padsOf (const Track& t) { const auto* s = t.type == "drums" ? t.source ("drums") : nullptr; return s && s->is_object() && s->contains ("pads") && (*s)["pads"].is_array() ? (*s)["pads"] : Json::array(); }
   bool ownWay (const Json& pad) { return ! text (pad, "out").empty() || (pad.contains ("sends") && ! pad["sends"].empty()); }
   std::string names (const std::vector<std::string>& all) { std::string out; for (size_t i = 0; i < all.size(); i++) out += (i == 0 ? "" : i + 1 < all.size() ? ", " : all.size() > 2 ? ", and " : " and ") + all[i]; return out; }
-  std::string size (int64_t bytes) { const double mb = (double) bytes / 1e6; return juce::String (mb, mb < 10 ? 1 : 0).toStdString() + " MB"; }
 
   /* Takes the sound of one recording as it comes and writes the bars that are not silent, each run of them into a file. */
   class Cutter {
@@ -152,6 +152,15 @@ Recording::Done Recording::run (const std::function<bool (double)>& progress) co
   }
   if (out.clips.empty()) throw std::runtime_error (song.tracks[0]->name + " makes no sound, so there is nothing to record.");
   return out;
+}
+
+std::string sizeText (int64_t bytes) { const double mb = (double) bytes / 1e6; return juce::String (mb, mb < 10 ? 1 : 0).toStdString() + " MB"; }
+int64_t weightOf (const Track& t, const Pool& pool) {
+  std::set<std::string> ids;
+  if (t.isFrozen()) for (const auto& k : *t.frozen) if (k.is_object()) ids.insert (text (k, "fileId"));
+  int64_t bytes = 0;
+  for (const auto& id : ids) if (const auto* i = pool.get (id)) bytes += i->file.getSize();
+  return bytes;
 }
 
 // ---------- accepting
@@ -294,7 +303,7 @@ void Freezer::tick() {
   std::string said;
   if (! who.empty()) {
     desk.change ([&] (Song& s) { for (const auto& x : mine->list) if (x.done) s.edit (x.id)->frozen = x.done->clips; });
-    said = names (who) + (who.size() == 1 ? " is" : " are") + " frozen, using " + size (bytes) + " of the disk. Press the snowflake again to go back to the notes.";
+    said = names (who) + (who.size() == 1 ? " is" : " are") + " frozen, using " + sizeText (bytes) + " of the disk. Press the snowflake again to go back to the notes.";
   }
   for (const auto& p : mine->problems) said += (said.empty() ? "" : " ") + p;
   if (desk.say && ! said.empty()) desk.say (said);
@@ -305,7 +314,7 @@ void Freezer::accept (const std::string& id) {
   const auto* t = desk.song().track (id);
   if (! t || ! t->isFrozen()) return;
   std::vector<std::string> made, who;
-  desk.change ([&] (Song& s) { made = acceptFreeze (s, id); });
+  desk.change ([&] (Step& s) { s.sounds.push_back (id); }, [&] (Song& s) { made = acceptFreeze (s, id); });
   for (const auto& x : made) who.push_back (desk.song().track (x)->name);
   if (! desk.song().track (id) && ! made.empty()) desk.show (made[0]);
   if (desk.say) desk.say (names (who) + (made.size() > 1 ? " are now audio tracks. Undo brings the notes back." : " is now an audio track. Undo brings its notes back."));
