@@ -197,13 +197,14 @@
      the part of each item that is dragged by. A press without a drag is still a click. `move(from, to)` is called when something was dropped at another place. */
   DAW.reorder = (items, grips, scroller, move, across = false) => {
     if (items.length < 2) return;
-    const [client, start, stop_, room, offset, scroll, axis] = across ? ['clientX', 'left', 'right', 'clientWidth', 'offsetLeft', 'scrollLeft', 'X'] : ['clientY', 'top', 'bottom', 'clientHeight', 'offsetTop', 'scrollTop', 'Y'];
+    const [client, start, stop_, room, offset, size, scroll, axis] = across ? ['clientX', 'left', 'right', 'clientWidth', 'offsetLeft', 'offsetWidth', 'scrollLeft', 'X'] : ['clientY', 'top', 'bottom', 'clientHeight', 'offsetTop', 'offsetHeight', 'scrollTop', 'Y'];
     items.forEach((item, from) => {
       const grip = grips[from], last = items.length - 1;
       let d = null, dropped = false;
       const place = () => {
-        const by = clamp(d.now - d.at + scroller[scroll] - d.top, -from * d.step - 4, (last - from) * d.step + 4);
-        d.to = clamp(from + Math.round(by / d.step), 0, last);
+        const [a, b] = d.spots[from], by = clamp(d.now - d.at + scroller[scroll] - d.top, d.spots[0][0] - a - 4, d.spots[last][1] - b + 4);
+        // it goes past each one whose middle its front edge has reached, since they can differ in size
+        d.to = by > 0 ? d.spots.findLastIndex(([x, y], i) => i === from || i > from && b + by > (x + y) / 2) : d.spots.findIndex(([x, y], i) => i === from || i < from && a + by < (x + y) / 2);
         items.forEach((x, i) => { x.style.transform = `translate${axis}(${x === item ? by : i > from && i <= d.to ? -d.step : i < from && i >= d.to ? d.step : 0}px)`; });
       };
       const creep = () => {
@@ -227,7 +228,7 @@
         if (e.button || DAW.forMenu(e)) return;
         const edge = scroller.getBoundingClientRect()[start], at = scroller[scroll];
         grip.setPointerCapture(e.pointerId);
-        d = {at: e[client], now: e[client], top: at, to: from, step: items[1][offset] - items[0][offset], first: items[0].getBoundingClientRect()[start] - edge + at, end: items[last].getBoundingClientRect()[stop_] - edge + at + 5, moved: false};
+        d = {at: e[client], now: e[client], top: at, to: from, step: item[size] + items[1][offset] - items[0][offset] - items[0][size], spots: items.map(x => [x[offset], x[offset] + x[size]]), first: items[0].getBoundingClientRect()[start] - edge + at, end: items[last].getBoundingClientRect()[stop_] - edge + at + 5, moved: false};
       });
       grip.addEventListener('pointermove', e => {
         if (!d || (!d.moved && Math.abs(e[client] - d.at) < 5)) return;

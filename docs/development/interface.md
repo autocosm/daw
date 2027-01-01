@@ -17,6 +17,13 @@ knob's width and `--dial` its size; both follow the panel's size. All knobs of S
 1280 by 720 up; below that the panel scrolls down. In a schema, `short` is a shorter label to show (screen readers
 still get `label`) and `icons: true` draws wave shapes as small icon buttons.
 
+### The tabs
+
+They read like the way of the sound: Sound, Piano roll, then a tab for each effect in order, and + for one more (`drawTabs` in src/app.js). `ui.view` is still
+'effects' (or 'master') for all of them, `chosen` has the effect, and `adding` is true while + is open, which also shows when a chain is empty.
+When room runs out, all tabs first shrink from 144 px to their names. After that the effects scroll sideways between the other tabs, which stay put: the row fades where
+there is more, the wheel scrolls it, the open tab is brought into view, and an "All 12" button lists the chain (`edges`, `reveal`).
+
 ## Light and dark
 
 One button beside the account flips between light and dark (`src/theme.js`, `theme.css`). A window starts in the computer's mode and follows it until the button
