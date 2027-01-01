@@ -11,7 +11,8 @@
   const gauge = DAW.load = new DAW.Load(engine, project, transport), prints = DAW.prints = new DAW.Prints(engine, project, transport, gauge);
   const ORDER = ['audio', 'midi', 'waveform', 'synth', 'additive', 'strings', 'sampler', 'drums'];
   const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
-  const say = DAW.sampler.tell = text => { $('log').textContent = text; if (mastering.on) $('mastering-log').textContent = text; };
+  const log = $('log');
+  const say = DAW.sampler.tell = text => { log.textContent = text; if (mastering.on) $('mastering-log').textContent = text; };
   /* Mastering has a second engine, project and transport for the bounced song, and the header works on whichever is open (see mastering.js). */
   const mastering = DAW.mastering = new DAW.Mastering({project, engine, transport, load: gauge, prints});
   const live = () => mastering.on ? mastering.desk : DAW;
@@ -42,10 +43,10 @@
   // ---------- timeline
   const timeline = DAW.timeline = new DAW.Timeline(project, transport, {
     select, say, selected: strip, snapping: () => ui.snap, save: () => { mixer.dirty = true; save(); },
-    clip: () => { editButtons(); mixer.dirty = true; if (seen() === 'notes') drawRoll(); else if (seen() === 'sound' && channel()?.type === 'drums') drawEditor(); }, source: setSource, loop: setLoop, fold: open => { ui.project = open; save(); }, cues: open => { ui.cues = open; save(); },
+    clip: () => { editButtons(); mixer.dirty = true; if (seen() === 'notes') drawRoll(); else if (seen() === 'sound' && channel()?.type === 'drums') drawEditor(); }, source: setSource, loop: setLoop, fold: open => { ui.project = open; save(); },
     dye: (c, e) => dyeMenu(c, e), menu: (kind, what, e) => menus[kind](what, e),
     close: c => deleteStrip(c), freeze: c => freeze(c), cold: c => cold(c), open: k => { if (!timeline.chosen.has(k.id)) timeline.choose(k.id); const c = project.find(k.id).channel; if (c.type === 'drums' && k.kind === 'notes') DAW.Play.open('drums', k); else if (k.kind === 'notes') show('notes'); else if (!cold(c)) tools.settings(k.id); },
-    place, folded: () => { mixer.dirty = true; if (ui.console) mixer.build(); if (!project.strip(ui.channel)) ui.channel = strip()?.id ?? ''; save(); }, pattern: k => DAW.Play.open('drums', k)
+    place, folded: () => { mixer.dirty = true; if (seen() === 'mixer') mixer.build(); if (!project.strip(ui.channel)) ui.channel = strip()?.id ?? ''; save(); }, pattern: k => DAW.Play.open('drums', k)
   });
   timeline.pps = ui.pps;
   const tools = DAW.tools = new DAW.Tools(timeline, project, transport, {say, select, save, cold: c => cold(c), keep: (tool, too) => { Object.assign(ui, {tool, too}); save(); }}, ui);
@@ -53,7 +54,7 @@
   function setSource(c, type) {
     releaseAll();
     project.edit(() => c.setSource(type));
-    select(c); show('sound');
+    select(c); if (!ui.low) show('sound');
     say(`${c.name} now plays from ${DAW.types[type].label}. Undo changes it back.`);
   }
   /* A strip was dragged to another place among its kind. Tracks and the Mixer show the same order. */
@@ -170,7 +171,7 @@
     auto.news = new Set();
     for (const r of timeline.rows.values()) if (news.has(r.channel)) for (const k of [r.pan, r.sides, r.volume]) if (!k.hidden) k.sync();
     for (const [d, r] of timeline.drums) if (news.has(d.host)) { r.pan.sync(); r.volume.sync(); }
-    if (ui.console) mixer.follow(news);
+    if (seen() === 'mixer') mixer.follow(news);
     if (news.has(engine.main)) showMaster();
     if (open && news.has(rack().host ?? rack())) open.view.sync();
     if (seen() === 'sound' && news.has(channel()) && !channel().frozen) { if (channel().type === 'drums') drums.follow(); else for (const c of controls) c.sync(); }
@@ -323,7 +324,7 @@
     releaseAll();
     const made = project.edit(() => project.consolidate(list));
     timeline.pick(made[0].id);
-    select(made[0]); show('sound');
+    select(made[0]); if (!ui.low) show('sound');
     say(made.length === 1 ? `${list.length} tracks are now ${made[0].name}. Undo brings them back.` : `There were more than 16 instruments, so they are now ${made.length} tracks. Undo brings them back.`);
   };
   /* Turns two marked audio tracks into one stereo track. */
@@ -529,7 +530,7 @@
   function newBus(list = []) {
     const many = list.length, b = project.edit(() => project.addBus(list));
     timeline.pick(null);
-    select(b); showMixer(true); mixer.reveal(b);
+    select(b); if (!ui.low) { showMixer(true); mixer.reveal(b); }
     say(many ? `${new Intl.ListFormat('en').format(list.map(s => s.name))} now ${many === 1 ? 'plays' : 'play'} into ${b.name}.` : `Added ${b.name}. Choose it as the output of any track.`);
   }
   /* A name for a bus that no other has: "Snare", "Snare 2". */
@@ -539,7 +540,7 @@
   function newEffects(type, list = []) {
     const b = project.edit(() => project.addEffectsBus(type, list));
     if (!list.length) { timeline.pick(null); select(b); }
-    showMixer(true); mixer.reveal(b);
+    if (!ui.low) { showMixer(true); mixer.reveal(b); }
     say(list.length ? `${listed(list)} now ${list.length === 1 ? 'sends' : 'send'} to ${b.name}.` : `Added ${b.name}. Use “+ Send” on any strip to send some of its sound here.`);
   }
   const severalMarked = () => { const list = [...engine.strips, ...engine.drums].filter(s => timeline.marked.has(s.id)); return list.length > 1 ? list : []; };
@@ -782,13 +783,16 @@
     if (a - 30 < at) fxTabs.scrollLeft = a - 30; else if (b + 30 > at + w) fxTabs.scrollLeft = b + 30 - w;
     fade();
   }
-  function show(view, add = false) { adding = add; ui.view = view; ui.console = ui.stage = false; render(); save(); }
+  function show(view, add = false) { adding = add; ui.view = view; ui.console = false; if (ui.low) showLower(true); else { render(); save(); } }
   /* Shows an effect of a strip, or of the master. */
   function openEffect(s, e) { if (e?.constructor.mix) { if (s.fx) select(s); DAW.Mix.open(e.constructor.mix, e); return; } if (e) chosen.set(s.id, e.id); adding = false; if (s !== engine.main) select(s); show(s === engine.main ? 'master' : 'effects'); }
 
-  // ---------- the Mixer, in place of the bottom panel
-  /* What the bottom of the window shows: 'mixer' or one of VIEWS. */
-  const seen = () => ui.stage ? 'stage' : ui.console ? 'mixer' : ui.view;
+  // ---------- the lower panel: the Rack, which is the sound and the effects of a track, or the Mixer
+  /* What it shows: 'mixer', one of VIEWS, or '' while it is hidden. */
+  const seen = () => ui.low ? '' : ui.console ? 'mixer' : ui.view;
+  /* Hides everything below the blocks, or shows it again. Only what asks to see something down there shows it by itself: opening an effect or the piano roll, or the Mixer's key. */
+  function showLower(on) { ui.low = !on; render(); save(); if (on && ui.console) mixer.reveal(strip()); dispatchEvent(new Event('resize')); } // the piano and the pictures had no size
+  $('lower').onclick = () => showLower(!!ui.low);
   const mixer = DAW.mixer = new DAW.Mixer($('mixer'), project, {
     select: s => select(s), selected: strip, marked: () => timeline.marked,
     mark: (s, range) => { if (range === undefined) timeline.pick(s.id); else timeline.pickMore(s.id, range); mixer.dirty = true; },
@@ -797,15 +801,15 @@
     bus: list => list ? newBus(list) : busMarked(), effects: effectsMenu, send: sendTo, sendMenu, unsend: (s, x) => unsend([s], x.bus), close: b => deleteStrip(b), menu: (s, e, r) => menus.desk(s, e, r), fold: c => timeline.fold(c), place,
     master: {get: () => engine.main.strip.volume, set: v => { setMaster(v <= -60 ? 0 : 10 ** (v / 20)); save(); }}
   });
-  function showMixer(on) { if (on === !!ui.console && !ui.stage) return; ui.console = on; ui.stage = false; if (ui.view === 'master') ui.view = 'effects'; render(); if (on) mixer.reveal(strip()); save(); }
-  $('view-details').onclick = () => showMixer(false); $('view-mixer').onclick = () => showMixer(true);
+  function showMixer(on) { if (on === !!ui.console && !ui.low) return; if (on !== !!ui.console && ui.view === 'master') ui.view = 'effects'; ui.console = on; if (ui.low) { showLower(true); return; } render(); if (on) mixer.reveal(strip()); save(); }
+  $('view-rack').onclick = () => showMixer(false); $('view-mixer').onclick = () => showMixer(true);
 
   // ---------- Play, in place of the blocks: a tab for each module, see play-view.js
   let below = ''; // what the bottom frame showed before a module's own panel came
   /* The view whose modules are on show, Play or Mix, and what it does when one of them comes: its panel goes into the bottom frame. `key` is where its name is kept. */
   const front = () => DAW.mix?.on ? DAW.mix : play;
   const panelOf = (view, key) => (m, fresh) => {
-    if (m) { ui[key] = m.id; if (fresh) { if (ui.view !== 'play') below = ui.view; ui.view = 'play'; ui.console = ui.stage = false; } }
+    if (m) { ui[key] = m.id; if (fresh) { if (ui.view !== 'play') below = ui.view; ui.view = 'play'; ui.console = false; } }
     else { if (view().on) ui[key] = view().now; if (ui.view === 'play') ui.view = below in VIEWS && below !== 'play' && below !== 'master' ? below : 'sound'; }
     render(); save();
   };
@@ -819,13 +823,6 @@
   stunts.onwrite = (made, gone) => { timeline.globals.stunts.place(); play.sync(); editButtons(); save(); if (gone) say(`This stunt took the place of ${gone === 1 ? 'the one that was' : `${gone} that were`} here. Undo brings ${gone === 1 ? 'it' : 'them'} back.`); };
   stunts.onrecord = () => { states(); play.sync(); };
   stunts.onask = () => record();
-
-  // ---------- the Stage, in the same place: lights, sign, set list and MIDI cues
-  const stageOut = DAW.stageOut = new DAW.StageOut(project, transport);
-  timeline.globals.cues.open = ui.cues ?? null;
-  const stage = DAW.stage = new DAW.StageView($('stage'), project, transport, stageOut, timeline.globals.cues, {open: () => showStage(), save, say});
-  function showStage() { if (ui.stage) return; ui.stage = true; ui.console = false; if (ui.view === 'master') ui.view = 'effects'; render(); save(); }
-  $('view-stage').onclick = showStage;
 
   // ---------- piano roll
   const roll = DAW.roll = new DAW.PianoRoll($('roll'), project, transport, {
@@ -915,15 +912,16 @@
   let controls = [], when = [];
   function render() {
     const c = strip(), at = seen(), bus = c?.type === 'bus';
-    const effects = at === 'effects' || at === 'master', mixing = at === 'mixer', staging = at === 'stage';
+    const effects = at === 'effects' || at === 'master', mixing = at === 'mixer', low = !at;
     document.body.classList.toggle('bare', !c && at !== 'master');
-    document.body.classList.toggle('console-on', mixing || staging);
-    $('view-details').setAttribute('aria-pressed', !mixing && !staging); $('view-stage').setAttribute('aria-pressed', staging); $('view-mixer').setAttribute('aria-pressed', mixing);
-    $('modules').hidden = mixing || staging; $('mixer').hidden = !mixing; $('stage').hidden = !staging;
+    document.body.classList.toggle('console-on', mixing); document.body.classList.toggle('low', low);
+    if (low !== (log.parentNode === $('shelf'))) if (low) $('lower').before(log); else document.querySelector('.dock').append(log); // messages are still to be read
+    $('lower').setAttribute('aria-expanded', !low); $('lower').setAttribute('aria-label', low ? 'Show the lower panel' : 'Hide the lower panel');
+    $('view-rack').setAttribute('aria-pressed', !mixing && !low); $('view-mixer').setAttribute('aria-pressed', mixing);
+    $('modules').hidden = mixing || low; $('mixer').hidden = !mixing;
     $('tab-sound').textContent = bus ? 'Bus' : VIEWS.sound; $('tab-notes').hidden = bus;
-    $('sizer').setAttribute('aria-label', mixing ? 'Resize the mixer' : staging ? 'Resize the stage' : 'Resize the sound panel');
+    $('sizer').setAttribute('aria-label', mixing ? 'Resize the mixer' : 'Resize the sound panel');
     if (mixing) mixer.build();
-    if (staging) stage.build();
     for (const v in tabs) mark(tabs[v], v === ui.view);
     drawTabs();
     const view = front();
@@ -1483,7 +1481,7 @@
     if (e.code === 'KeyR' && !text && !cmd && !e.altKey) { e.preventDefault(); if (!e.repeat) record(); return; }
     if (e.code === 'KeyA' && !text && !cmd && !e.altKey && !ui.typing && ui.main === 'tracks') { e.preventDefault(); if (!e.repeat) showLanes(!ui.lanes); return; } // as in Logic
     if (e.code === 'KeyT' && !text && !cmd && !e.altKey && !ui.typing && ui.main === 'tracks') { e.preventDefault(); if (!e.repeat) tools.menu(null, 'tool'); return; } // as in Logic, where a letter then picks the tool
-    if (e.code === 'KeyX' && !text && !cmd && !e.altKey && !ui.typing) { e.preventDefault(); if (!e.repeat) showMixer(!ui.console); return; } // as in Logic
+    if (e.code === 'KeyX' && !text && !cmd && !e.altKey && !ui.typing) { e.preventDefault(); if (!e.repeat) showMixer(seen() !== 'mixer'); return; } // as in Logic
     if (!ui.typing || e.metaKey || e.ctrlKey || e.altKey || inText(e)) return;
     const hand = HANDS[e.code];
     if (hand) { e.preventDefault(); if (!e.repeat) { fingers.add(e.code); hand(true); } return; }
@@ -1667,8 +1665,7 @@
     follow(now);
     if (play.on) play.frame(); else timeline.frame();
     open?.view.frame();
-    if (ui.console) mixer.frame();
-    if (ui.stage) stage.frame();
+    if (seen() === 'mixer') mixer.frame();
     if (seen() === 'notes') roll.frame();
     placementFrame();
     if (!play.on) for (const [d, r] of timeline.drums) {
@@ -1713,7 +1710,7 @@
 
   // ---------- panel height
   /* The sound panel and the effects panel each keep their own height. */
-  const PANELS = {sound: ['panel', '--panel', 'panel'], notes: ['rollPanel', '--roll-panel', 'roll'], mixer: ['mixPanel', '--mix-panel', 'mixer'], stage: ['stagePanel', '--stage-panel', 'stage'], play: ['playPanel', '--play-panel', 'play-panel'], effects: ['fxPanel', '--fx-panel', 'effects'], master: ['fxPanel', '--fx-panel', 'effects']};
+  const PANELS = {sound: ['panel', '--panel', 'panel'], notes: ['rollPanel', '--roll-panel', 'roll'], mixer: ['mixPanel', '--mix-panel', 'mixer'], play: ['playPanel', '--play-panel', 'play-panel'], effects: ['fxPanel', '--fx-panel', 'effects'], master: ['fxPanel', '--fx-panel', 'effects']};
   const size = v => {
     const room = innerHeight - $('timeline').getBoundingClientRect().top - $('shelf').offsetHeight - document.querySelector('footer').offsetHeight - 170;
     const [key, prop] = PANELS[seen()];
@@ -1742,6 +1739,7 @@
     } catch (e) { console.error(e); say('The saved project could not be opened, so this is a new one.'); }
     if (!project.channels.length && !old) for (const t of ORDER) project.addChannel(t);
     if (!project.strip(ui.channel)) ui.channel = strip()?.id ?? '';
+    for (const k of ['stage', 'stagePanel', 'cues']) delete ui[k]; // the Stage, which is gone
     if (ui.view === 'space') ui.field = true; // the Field had a tab of its own
     if (!(ui.view in VIEWS) || ui.view === 'master') ui.view = 'effects'; else if (ui.view === 'play') ui.view = 'sound';
     if (strip()?.type === 'bus' && ui.view === 'notes' || ui.view === 'effects' && strip()?.mix && strip().effects.length === 1) ui.view = 'sound';

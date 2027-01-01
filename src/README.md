@@ -64,7 +64,6 @@ Paths are from the top of the repository.
 - `src/mix-writer.js`: measures the mix for Claude and turns the answer into changes; `src/account.js`: the Claude account in use
 - `src/play-view.js`, `play.css`: the Play view and what a module of it is
 - `src/stunts.js`, `src/stunt-play.js`, `src/stunts-view.js`, `src/stunt-lane.js`, `stunts.css`: tricks played over the song, see [Stunts](../docs/development/stunts.md)
-- `src/cues.js`, `src/cue-lane.js`, `src/cue-play.js`, `src/stage-view.js`, `src/display.js`, `cues.css`: messages to stage lights, signs, set lists and MIDI gear
 - `src/demos.js`, `src/demo-songs.js`: the demo songs in the Open window, and the shorthand they are written in, see [Projects on disk](../docs/development/projects.md#demo-songs)
 - `src/controls.js`, `src/app.js`, `styles.css`: the rest of the interface
 

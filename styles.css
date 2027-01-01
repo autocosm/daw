@@ -273,7 +273,7 @@ select{font:inherit;color:var(--on);height:29px;padding:0 7px;border:1.5px solid
 .side .place{flex:0 0 76px}.side .knobs.five{grid-template-columns:repeat(5,minmax(0,1fr));gap:0}.side .knobs.five .knob{white-space:nowrap;font-size:11px}.side .knobs.many{grid-template-columns:repeat(5,1fr)}
 @media(max-width:1560px){.tip{display:none}}
 .side{display:flex;flex-direction:column;gap:6px;overflow-y:auto}
-.chips{display:flex;gap:4px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}.chips button{border-color:var(--line)}.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--case)}
 .chip{flex:1 1 0;min-width:0;min-height:24px;padding:0;border-radius:5px;font-weight:600;background:#17161c;color:var(--hue);border-color:#17161c}
 /* a split node: a row for each side, and the EQ's output beside them */
 .switches{display:flex;gap:5px}.switches[hidden],.side .knobs[hidden],.sides[hidden]{display:none}
@@ -411,8 +411,8 @@ dialog::backdrop{background:#0009}
 .guide::before{content:"";position:absolute;top:0;bottom:0;left:-1px;width:2px;background:var(--mark)}
 .guide b{position:sticky;top:17px;display:block;width:max-content;padding:0 6px;border-radius:4px;background:var(--mark);color:light-dark(#fff,#17161c);font-size:12px;line-height:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
 /* the project track */
-#global{position:sticky;top:51px;z-index:4;display:flex;height:31px;background:var(--case);border-bottom:1.5px solid var(--line)}
-#global.folded{height:22px}
+#global{position:sticky;top:51px;z-index:4;background:var(--case)}
+.track-line{position:relative;display:flex;height:31px;border-bottom:1.5px solid var(--line)}.track-line.folded{height:22px}
 .gutter{position:sticky;left:0;z-index:2;flex:0 0 var(--gutter);display:flex;align-items:center;gap:8px;padding:0 7px;background:var(--case);border-right:1.5px solid var(--line)}
 .gutter button{min-height:21px;padding:0 4px;border:0;border-radius:5px}
 .fold{display:flex;align-items:center;gap:3px;font-weight:600}.fold .icon{transition:transform .12s}.folded .fold .icon{transform:rotate(-90deg)}

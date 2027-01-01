@@ -55,7 +55,7 @@ A band that ducks changes all the time and stays an ordinary filter after it.
 `Engine.route` lines everything up: strips where they meet, sends, and also what effects listen to. An effect that reacts to a later channel makes its own
 strip wait at the entry (`held`), and a key that would come too early is held back (`Effect.listenTo(tap, wait)`). `Effect.settle` calls it when `latency` or `heeds`
 change. A delay or a convolver that holds the sound of a track goes through `DAW.stereo`: the browser takes a silent input for a mono one, and would play the rest
-of a stereo sound in mono. An oversampled bend with an offset in front of it needs the same, since it starts anew when that happens, which clicks. A strip can be held back by up to one second. `engine.latency` is how late the whole mix is; `transport.heard`, the metronome and stage cues allow for it, and exports cut it off.
+of a stereo sound in mono. An oversampled bend with an offset in front of it needs the same, since it starts anew when that happens, which clicks. A strip can be held back by up to one second. `engine.latency` is how late the whole mix is; `transport.heard` and the metronome allow for it, and exports cut it off.
 
 ## EQ bands
 

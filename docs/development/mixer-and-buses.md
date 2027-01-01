@@ -35,8 +35,8 @@ a tab or in the slots of a Mixer strip; Option and an arrow, or the two Move com
 same. `DAW.reorder(items, grips, scroller, move, across)` in src/controls.js is the dragging, for any list, down or across, with items of any size: it scrolls a long one and Escape puts things
 back. Both places call `moveEffect(chain, from, to)` in src/app.js, one undo step. A move while the song plays joins the nodes anew at once, which can tick.
 
-Picking an effect in a strip, or adding one, opens it below in Details. The master's effects are opened from its strip, and their tabs then take the place of the track's until a track is selected.
-`ui.console` is whether the Mixer shows (the switch above the bottom panel, or X). Fader, scale and meter share one scale, `DAW.toPos(DAW.VOLUME, dB)`.
+Picking an effect in a strip, or adding one, opens it below in the Rack. The master's effects are opened from its strip, and their tabs then take the place of the track's until a track is selected.
+`ui.console` is whether the Mixer shows (the Rack/Mixer switch above the lower panel, or X). Fader, scale and meter share one scale, `DAW.toPos(DAW.VOLUME, dB)`.
 
 Strips are a fixed width (`mixer.css`). Channels scroll on the left; buses and the master stay at the right end, after the dashed strips that add a bus or an effects bus. Effects buses
 come last, beside the master, and in each of the two kinds the newest is the leftmost. `engine.buses` is in that order, and `read` in src/project.js sorts older projects into it.

@@ -2,8 +2,8 @@
 @property --wave{syntax:"<color>";inherits:true;initial-value:#777}@property --ground{syntax:"<color>";inherits:true;initial-value:#fff}@property --goal{syntax:"<color>";inherits:true;initial-value:#777}@property --loud{syntax:"<color>";inherits:true;initial-value:#777}@property --taken{syntax:"<color>";inherits:true;initial-value:#777}@property --ref{syntax:"<color>";inherits:true;initial-value:#777}@property --head{syntax:"<color>";inherits:true;initial-value:#777}@property --bus-wave{syntax:"<color>";inherits:true;initial-value:#777}
 #mastering{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;background:var(--case);overflow:hidden auto;--wave:light-dark(#7f8299,#a4a7bd);--loop:light-dark(#2f6fed,#6ea1ff);--ground:light-dark(#fff,#1a1b20);--goal:light-dark(#1d6b38,#7ee0a1);--loud:light-dark(#17161c,#fff);--taken:light-dark(#b45309,#ffb35c);--bus-wave:light-dark(#5b5e69,#a3a6b3);--ref:light-dark(#8a4fd0,#c9a2ff);--head:light-dark(#d3222a,#ff6b6b)}
 body.mastered{overflow:hidden}
-body.mastered>:is(#timeline,#sizer,#shelf,main,#roll,#effects,#mixer,#stage,footer,#song-news){visibility:hidden!important}
-body.mastered>:is(#timeline,#sizer,#shelf,main,#roll,#effects,#mixer,#stage,footer) *{visibility:hidden!important}
+body.mastered>:is(#timeline,#sizer,#shelf,main,#roll,#effects,#mixer,footer,#song-news){visibility:hidden!important}
+body.mastered>:is(#timeline,#sizer,#shelf,main,#roll,#effects,#mixer,footer) *{visibility:hidden!important}
 /* the header: what is about tracks makes room for Before and After */
 body.mastered #controls :is(.views,.handy,#split,#copy,#paste,#remove,.timing,#record,#write,#click,#count,#songs-open,[for=import]),body:not(.mastered) :is(.compare,.versions,#master-ask,#matched){display:none!important}
 body.mastered .edit button:nth-child(2){border-radius:0 7px 7px 0}

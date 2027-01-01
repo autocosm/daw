@@ -9,7 +9,7 @@
   // ==================== Sodium Lights
   /* Night-time electro. The kick makes room for itself everywhere, the arpeggio opens up, and stunts lead into the big parts. */
   const sodium = {
-    id: 'sodium', name: 'Sodium Lights', about: 'Synthwave: sequenced synths, sidechain, gated snare, lead guitar, stunts and stage lights', bpm: 118, bars: 64,
+    id: 'sodium', name: 'Sodium Lights', about: 'Synthwave: sequenced synths, sidechain, gated snare, lead guitar and stunts', bpm: 118, bars: 64,
     chords: [...times(6, chords('Dm Bb F C')), ...times(2, chords('Gm Bb C A')), ...times(2, chords('Bb C Dm Dm Bb C F A7')), ...times(2, chords('Dm Bb F C')), ...chords('Bb C Dm Dm Bb C Dm Dm')],
     async sounds(pool, rate) {
       const ctx = new OfflineAudioContext(2, rate * 2.6, rate);
@@ -96,16 +96,7 @@
       s.stunt('stutter', 32, 0, 3, {length: .5, then: 'halving'}); s.stunt('drop', 32, 3, 1, {length: 0, tail: 1});
       s.stunt('thin', 55, 0, 8, {length: 8, filter: .55, edge: .3}, [drums, arp, pad]); s.stunt('brake', 64, 2, 2, {length: 2, tail: 2});
       s.fx(s.project.engine.main, ['eq', 'Mono low end'], ['compressor', 'Glue for the master', {threshold: -14}], ['maximizer', 'Electronic, hard and loud', {gain: 7}]);
-      lights(s, [[1, '#2456ff', .3], [9, '#b13cff', .6], [25, '#ff8a00', .6], [33, '#ff3fa4', 1], [49, '#14c8ff', .4], [57, '#ff3fa4', 1]], [[1, 'Intro'], [9, 'Verse'], [25, 'Build'], [33, 'Chorus'], [49, 'Solo'], [57, 'Last chorus']], [33, 57]);
     }
-  };
-  /* Stage cues: a color for every part, its name on the sign, and lights that chase from some bars on. */
-  const lights = (s, looks, signs, chases = []) => {
-    const {cues} = s.project;
-    for (const [bar, color, level] of looks) cues.add('light', s.time(bar), {do: 'look', to: [], color, level, fade: bar === 1 ? 4 : .4});
-    for (const bar of chases) cues.add('light', s.time(bar, 4), {do: 'chase', to: [], color: '#ffffff', level: 1, every: .5});
-    for (const [bar, text] of signs) cues.add('sign', s.time(bar), {text, color: '#ffb020', how: 'still', hold: 0});
-    cues.add('light', s.time(65, -1), {do: 'off', to: [], fade: 3});
   };
 
   // ==================== Paper Lanterns

@@ -17,6 +17,15 @@ knob's width and `--dial` its size; both follow the panel's size. All knobs of S
 1280 by 720 up; below that the panel scrolls down. In a schema, `short` is a shorter label to show (screen readers
 still get `label`) and `icons: true` draws wave shapes as small icon buttons.
 
+### The lower panel
+
+It shows the **Rack** (the sound, notes and effects of a track) or the **Mixer**. The button at the right end of their row hides all of it, with the piano, and shows it again (`showLower` in src/app.js).
+`ui.low` is kept with the window, and `seen()` is then ''. While it is hidden:
+
+- Rack, Mixer, X, and whatever asks to see something down there (a double-click on a block of notes, opening an effect) show it again: they go through `show` or `showMixer`. Adding a bus or changing a sound source leaves it hidden.
+- Nothing in it is drawn, and Delete never means notes in the piano roll. Ask `seen()`, not `ui.console` or `ui.view`, for what is on show.
+- The line of messages, `#log`, moves from beside the piano into the row that stays.
+
 ### The tabs
 
 They read like the way of the sound: Sound, Piano roll, then a tab for each effect in order, and + for one more (`drawTabs` in src/app.js). `ui.view` is still
