@@ -21,6 +21,7 @@ public:
   static constexpr size_t MOST = 100;
   /* Call before a change, with the song as it is. */
   Step& mark (const Song& now);
+  Step* last() { return past.empty() ? nullptr : &past.back(); }
   /* Forgets the last step, when nothing came of it. */
   void forget() { if (! past.empty()) past.pop_back(); }
   bool undo (Song& s) { return step (s, past, future); }

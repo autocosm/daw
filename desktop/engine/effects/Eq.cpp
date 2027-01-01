@@ -350,5 +350,14 @@ double bandDb (const Band& band, double rate, double f, double add) {
   for (const auto& s : stages (b)) dB += stageDb (s, rate, f);
   return dB;
 }
+double shareOf (Band::Place place, Band::Place part) {
+  using P = Band::Place;
+  return part == P::both ? (place == P::left || place == P::right ? .5 : place == P::side ? 0 : 1) : place == P::both || place == part ? 1 : 0;
+}
+double bandsDb (const Bands& all, double rate, double f, Band::Place part, const std::array<double, BANDS>* add) {
+  double db = 0;
+  for (int i = 0; i < BANDS; i++) if (const auto& b = all[(size_t) i]; b.on && bandThere (all, i)) if (const double s = shareOf (b.place, part); s > 0) db += s * bandDb (b, rate, f, add ? (*add)[(size_t) i] : 0);
+  return db;
+}
 std::unique_ptr<Effect> makeEq (Hand& h, const daw::Effect& e) { return std::make_unique<Eq> (h, e); }
 } // namespace daw::fx

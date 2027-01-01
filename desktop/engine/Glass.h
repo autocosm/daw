@@ -2,6 +2,8 @@
 /* What one effect does right now, for whoever draws it: the sound before and after it, what it reacts to, and a few values of its own, such as how far
    it turns down. The sound's thread writes all of this into rings as it goes, and only for the effect that is looked at. Somebody else reads the last
    of it, and nobody waits for anybody. `written` is raised after each quantum, so what was written long before it can be read as it is. */
+#include "Ears.h"
+
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -31,6 +33,8 @@ public:
   /* One sample that was written a moment ago, and a value during its quantum. */
   float at (Side s, int64_t sample) const { return sound[(size_t) s][(size_t) (sample & (LONG - 1))].load (std::memory_order_relaxed); }
   float value (int k, int64_t sample) const { return values[(size_t) k][(size_t) ((sample / STEP) & (STEPS - 1))].load (std::memory_order_relaxed); }
+
+  Ears ears; // all strips at once
 
   // ----- for the sound's thread
   /* What an effect tells about one quantum. */

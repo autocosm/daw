@@ -17,6 +17,12 @@ public:
   virtual daw::edit::Touch& touch() = 0;
   virtual daw::edit::Take& take() = 0;
   virtual void record() = 0; // or stops it
+  /* Where the sound of every strip is, for whoever draws it. */
+  virtual class Hearing& hearing() = 0;
+  /* What stands above the panel. */
+  enum class Main { play, arrange, mix };
+  virtual Main main() const = 0;
+  virtual void main (Main) = 0;
   /* What records the notes of tracks so that their instruments can rest. `freeze` also goes back to the notes, or stops what it does, and `acceptFreeze` asks first. */
   virtual daw::edit::Freezer& freezer() = 0;
   virtual void freeze (const std::string& track) = 0;

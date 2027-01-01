@@ -7,6 +7,8 @@ juce::String tryTools (ui::Shell&, const std::function<void (const juce::String&
 /* The same for notes in the piano roll. */
 juce::String tryNotes (ui::Shell&, const std::function<void (const juce::String&)>& picture);
 /* The Mixer, the settings of every effect and every kind of sound, and what is done to several tracks at once. */
+/* Drags everything in the Field, where this track has been heard. */
+juce::String tryField (ui::Shell&, const std::string& strip, const std::function<void (const juce::String&)>& picture);
 juce::String tryMixer (ui::Shell&, const std::function<void (const juce::String&)>& picture);
 /* Writes two sounds and a MIDI file that can be brought in. */
 std::vector<juce::File> makeArrivals (const juce::File& folder);

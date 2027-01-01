@@ -145,6 +145,10 @@ public:
   /* A track is dragged by its head: where it would go, or -1. */
   void dragTracks (int y, bool done);
   void redraw() { lanes.repaint(); tools.repaint(); ruler.repaint(); signs.repaint(); repaint(); }
+  /* Something that can lie over the blocks, and whether it does. The heads stay beside it. */
+  void cover (juce::Component*);
+  void covered (bool);
+  std::function<void (const std::string& track)> pressed; // by its head
   void showSigns (bool);
   bool signsOpen() const { return open; }
 
@@ -176,6 +180,7 @@ private:
   juce::Rectangle<int> rows() const;
   double span() const;
   Host& host;
+  juce::Component* over_ = nullptr;
   std::string taking; // the track that is recorded on
   bool open = true, over = false, wasIn = true, moving = false, reading = false;
   int dropAt = -1;

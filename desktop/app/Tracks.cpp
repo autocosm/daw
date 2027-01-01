@@ -121,6 +121,7 @@ void Head::mouseDown (const juce::MouseEvent& e) {
   if (own && (e.mods.isCommandDown() || e.mods.isShiftDown())) { d.mark (id, true, e.mods.isShiftDown()); return; }
   d.show (id);
   if (own && ! d.isMarked (id)) d.mark (id);
+  if (view.pressed) view.pressed (id);
 }
 void Head::mouseDrag (const juce::MouseEvent& e) {
   if (e.mods.isPopupMenu() || (e.eventComponent != this && e.eventComponent != &name) || ! host.desk().isMarked (id) || (! dragging && std::abs (e.getDistanceFromDragStartY()) < 5)) return;
@@ -583,7 +584,7 @@ void Tracks::sync() {
   for (juce::Component* c : std::initializer_list<juce::Component*> { &wide, &high, &fit }) c->setVisible (! marking);
   repaint (0, 0, View::GUTTER, View::RULER);
   if (marking) { merge.setButtonText (sides ? juce::String ("Join as L and R") : "Consolidate " + str (count (many.size(), "track"))); gather.setButtonText ("Bus " + str (count (many.size(), "track"))); corner(); }
-  example.setVisible (song.clips() == 0); 
+  example.setVisible (song.clips() == 0 && lanes.isVisible());
   seen = song; first = false; picks = host.desk().blocks();
   const bool loading = host.desk().loading();
   if (other || loading || reading) redraw();
@@ -611,7 +612,7 @@ void Tracks::follow() {
 void Tracks::placeLine() {
   const double x = at.x (position());
   line.setVisible (x >= -.5 && x <= rows().getWidth());
-  line.setBounds (View::GUTTER + juce::roundToInt (x) - 9, 32, 17, std::max (0, getHeight() - 32 - 12));
+  line.setBounds (View::GUTTER + juce::roundToInt (x) - 9, 32, 17, std::max (0, (lanes.isVisible() ? getHeight() - 12 : above()) - 32));
 }
 void Tracks::Line::paint (juce::Graphics& g) {
   g.setColour (theme().playhead);
@@ -670,6 +671,14 @@ void Tracks::fitAll() {
 }
 void Tracks::reveal (const std::string& id) { const int i = host.desk().song().place (id); if (i < 0) return; const int y = i * at.row, h = rows().getHeight(); if (y < at.top) scrollTo (at.left, y); else if (y + at.row > at.top + h) scrollTo (at.left, y + at.row - h); }
 void Tracks::rename (const std::string& id) { reveal (id); for (auto& h : heads) if (h->id == id) h->rename(); }
+void Tracks::cover (juce::Component* c) { over_ = c; if (c) addChildComponent (*c); resized(); }
+void Tracks::covered (bool b) {
+  if (! over_ || over_->isVisible() == b) return;
+  over_->setVisible (b);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &lanes, &tools }) c->setVisible (! b);
+  example.setVisible (! b && host.desk().song().clips() == 0);
+  placeLine();
+}
 void Tracks::showSigns (bool b) { open = b; fold.name (b ? "Fold the project away" : "Show the project"); resized(); redraw(); }
 
 void Tracks::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) {
@@ -717,7 +726,7 @@ void Tracks::resized() {
   along.setBounds (r.removeFromBottom (12).withTrimmedLeft (View::GUTTER).withTrimmedRight (12));
   down.setBounds (r.removeFromRight (12));
   left.setBounds (r.removeFromLeft (View::GUTTER));
-  lanes.setBounds (r); tools.setBounds (r);
+  lanes.setBounds (r); tools.setBounds (r); if (over_) over_->setBounds (r);
   example.setBounds (lanes.getBounds().withSizeKeepingCentre (158, 31).translated (0, 16));
   corner(); limits(); placeLine(); wide.sync(); high.sync();
 }

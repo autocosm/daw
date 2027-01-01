@@ -14,6 +14,10 @@ using Curve = std::function<double (double)>;
 
 /* What a band of the EQ does to a frequency, in decibels, with `add` on top of its gain. */
 double bandDb (const Band&, double rate, double f, double add = 0);
+/* About how much of a band is heard in a part of the sound. */
+double shareOf (Band::Place band, Band::Place part);
+/* What all bands that are on do together in a part of the sound, in decibels. `add` is what comes on top of the gain of each now. */
+double bandsDb (const Bands&, double rate, double f, Band::Place part = Band::Place::both, const std::array<double, BANDS>* add = nullptr);
 /* What the sliders of the Graphic EQ do together, and by how much all of it is turned to stay as loud. */
 struct GraphicCurve { Curve dB; double evened = 0; };
 GraphicCurve graphicCurve (const Settings&, double rate);

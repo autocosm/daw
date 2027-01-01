@@ -135,7 +135,7 @@ void Effects::look() {
     view = pictureOf (*subject);
     if (view) {
       addAndMakeVisible (*view); if (auto* h = view->head()) addAndMakeVisible (*h);
-      view->picking = [this] { settings.show (fields()); right.setViewPosition (0, 0); arrange(); };
+      view->picking = [this] { settings.show (fields()); right.setViewPosition (0, 0); resized(); };
     }
   }
 }
