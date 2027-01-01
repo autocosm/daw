@@ -5,6 +5,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -21,6 +22,10 @@ public:
   // ----- for whoever looks
   /* Which effect, and which strip beside it, as its effects leave it. Empty for none. */
   void look (std::string_view effect, std::string_view strip = {}) { wanted = of (effect); beside = of (strip); }
+  /* Stops, unless somebody looks at something else already. */
+  void leave (std::string_view effect) { auto was = of (effect); if (wanted.compare_exchange_strong (was, 0)) beside = 0; }
+  /* What a track plays goes by this name, before its effects. What comes in and what goes out is then the same. */
+  static std::string instrument (std::string_view track) { return "instrument of " + std::string (track); }
   int64_t count() const { return written.load (std::memory_order_acquire); } // samples so far
   int64_t others() const { return also.load (std::memory_order_acquire); }   // and of the strip beside it
   /* One sample that was written a moment ago, and a value during its quantum. */

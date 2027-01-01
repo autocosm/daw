@@ -15,7 +15,7 @@ namespace {
   const Json* listOf (const std::string& type, const Json& s) { const auto it = s.is_object() ? s.find (type == "midi" ? "parts" : "pads") : s.end(); return s.is_object() && it != s.end() && it->is_array() ? &*it : nullptr; }
   Json* one (Json& list, const std::string& id) { for (auto& x : list) if (text (x, "id") == id) return &x; return nullptr; }
   const char* aboutOf (const std::string& type) {
-    for (const auto& [t, words] : { std::pair { "audio", "Blocks on the timeline play as they are. The settings below shape this file when you play it from the keys." }, { "midi", "Plays General MIDI instruments by name, up to 16 on one track." },
+    for (const auto& [t, words] : { std::pair { "audio", "Blocks on the timeline play as they are. The settings shape this file when you play it from the keys." }, { "midi", "Plays General MIDI instruments by name, up to 16 on one track." },
                                     { "waveform", "One oscillator and a volume envelope." }, { "synth", "Bright waves, shaped by a filter that takes away from them." }, { "additive", "Up to 32 harmonics, each with a level of its own." }, { "drums", "Up to 16 drums. Click one to hear it and to set it." },
                                     { "strings", "Strings modeled by physics. This app can't play them yet, so the track is silent." }, { "sampler", "Recorded pianos. This app can't play them yet, so the track is silent." } }) if (type == t) return words;
     return "";
@@ -112,7 +112,9 @@ Sound::Sound (Host& h, const juce::File& own) : settings ({
     [this] (const std::string& id, const Json& v) { edit ([&] (const std::string& type, Json& s) { if (auto* p = paramsIn (type, s)) { if (type == "drums") setDrum (*p, id, v); else setSetting (type, *p, id, v); } }); },
     [this] (const Field& f) { const auto* t = track(); return t ? moving (host.desk(), t->id, lane (f.id), f.dial) : std::nullopt; },
     [this] (const juce::String& label) { host.say (label + " follows its automation."); } }),
-  host (h), shelf (own) {
+  host (h), shelf (own),
+  views ({}, { "Graph", "Knobs", "Routing", "Modules" }, [this] { return (int) looks(); }, [this] (int i) { look ((SynthView::Look) i); }, 400), wave (h) {
+  views.setTitle ("View"); addChildComponent (views); addAndMakeVisible (wave); page.addChildComponent (sampled);
   setTitle ("Sound"); setOpaque (true);
   for (auto* v : { &left, &right }) { v->setScrollBarsShown (true, false); addAndMakeVisible (*v); }
   left.setViewedComponent (&library, false); right.setViewedComponent (&page, false);
@@ -132,6 +134,9 @@ Sound::Sound (Host& h, const juce::File& own) : settings ({
   hush.f = [this] { host.touch().release ("drum"); };
 }
 Sound::~Sound() { hush.stopTimer(); }
+SynthView::Look Sound::looks() const { return (SynthView::Look) std::clamp (host.settings().getIntValue ("sound view", 0), 0, 3); }
+void Sound::look (SynthView::Look l) { host.settings().setValue ("sound view", (int) l); right.setViewPosition (0, 0); sync(); }
+void Sound::visibilityChanged() { if (! isVisible() && track()) host.desk().player.glass.leave (daw::Glass::instrument (track()->id)); }
 
 Json* Sound::paramsIn (const std::string& type, Json& s) {
   if (! s.is_object()) return nullptr;
@@ -381,7 +386,8 @@ void Sound::sync() {
   if (! isVisible()) return;
   const auto* t = track();
   const auto& song = host.desk().song();
-  if (! t) { cold.sync (t); if (said != "none") { said = "none"; sections.clear(); settings.clear(); settings.show ({}); paper = BUS; tint (*this, BUS); title = about = {}; for (juce::Component* c : std::initializer_list<juce::Component*> { &left, &search, &name, &keep }) c->setVisible (false); resized(); repaint(); } return; }
+  wave.setVisible (t != nullptr);
+  if (! t) { view.reset(); views.setVisible (false); sampled.setVisible (false); cold.sync (t); if (said != "none") { said = "none"; sections.clear(); settings.clear(); settings.show ({}); paper = BUS; tint (*this, BUS); title = about = {}; for (juce::Component* c : std::initializer_list<juce::Component*> { &left, &search, &name, &keep }) c->setVisible (false); resized(); repaint(); } return; }
   const auto* s = source();
   const bool plays = ! t->bus && ! t->isFrozen() && s;
   const int part = plays ? chosenPart (t->type, *s) : -1;
@@ -399,7 +405,15 @@ void Sound::sync() {
   if (who != shown) { settings.clear(); if (! shown.starts_with (t->id + t->type)) { search.clear(); right.setViewPosition (0, 0); } shown = who; }
   std::vector<Field> fields;
   if (plays) { Json copy = *s; if (const auto* p = paramsIn (t->type, copy)) fields = t->type == "drums" ? drumFields (*p) : settingsOf (t->type, *p); }
-  settings.show (fields);
+  const bool patched = plays && patch::has (t->type), pictured = patched && looks() != SynthView::Look::knobs;
+  if (! pictured || (view && ! view->of (*t))) view.reset();
+  if (pictured && ! view) { view = std::make_unique<SynthView> (host, *t); page.addAndMakeVisible (*view); }
+  if (view) view->sync (looks());
+  views.setVisible (patched); views.sync();
+  settings.setVisible (! pictured); settings.show (fields);
+  sampled.setVisible (plays && t->type == "audio");
+  if (sampled.isVisible()) { const auto* i = host.desk().pool.get (text (*s, "fileId")); const auto at = [&] (const char* id) { const auto v = settingOf ("audio", s->value ("params", Json::object()), id); return v.is_number() ? v.get<double>() : 0; }; sampled.show (i ? i->peaks : nullptr, at ("start"), at ("end")); }
+  host.desk().player.glass.look (daw::Glass::instrument (t->id), t->id);
   for (const auto& x : sections) { for (const auto& k : x->knobs) k->sync(); for (const auto& p : x->parts) if (auto* c = dynamic_cast<OneOf*> (p.first.get())) c->sync(); }
 
   const bool named = plays && t->type != "midi" && t->type != "audio" && t->type != "drums", list = plays;
@@ -430,11 +444,15 @@ void Sound::sync() {
 }
 void Sound::follow() {
   const auto* t = isVisible() ? track() : nullptr;
+  if (t) wave.follow();
+  if (view && t) view->follow();
   if (t && t->lanes->is_array() && ! t->lanes->empty()) settings.sync();
 }
 void Sound::arrange() {
-  const int wide = std::max (200, right.getWidth() - 12);
+  const int all_ = std::max (200, right.getWidth() - 12), deck = sampled.isVisible() ? std::clamp (all_ * 35 / 100, 220, 380) : 0, wide = deck ? deck : all_;
   int y = 0, x = 0, row = 0;
+  if (view) { page.setSize (all_, view->arrange (all_, right.getHeight())); return; }
+  if (deck) { sampled.setBounds (0, 0, deck, std::clamp (right.getHeight() - 62, 63, 190)); y = sampled.getBottom() + 6; }
   for (auto& s : sections) {
     const auto f = font (13);
     const auto text_ = textWidth (f, s->text);
@@ -452,6 +470,7 @@ void Sound::arrange() {
     row = std::max (row, down - y); x += all + 14;
   }
   if (! sections.empty()) y += row + 10;
+  if (deck) { const int high = settings.arrange (std::max (200, all_ - deck - 18)); settings.setTopLeftPosition (deck + 18, 0); page.setSize (all_, std::max (y, high)); return; }
   y += settings.arrange (wide);
   settings.setTopLeftPosition (0, y - settings.getHeight());
   page.setSize (wide, y);
@@ -465,6 +484,8 @@ void Sound::resized() {
     r.removeFromLeft (16);
   }
   auto head = r.removeFromTop (HEAD);
+  wave.setBounds (head.removeFromRight (std::clamp (getWidth() / 9, 80, 180)).withHeight (27)); head.removeFromRight (8);
+  if (views.isVisible()) { views.setBounds (head.removeFromRight (views.wide()).withHeight (27)); head.removeFromRight (8); }
   if (keep.isVisible()) { keep.setBounds (head.removeFromRight (50).withHeight (27)); head.removeFromRight (5); name.setBounds (head.removeFromRight (144).withHeight (27)); }
   right.setBounds (r);
   cold.place (getLocalBounds());
@@ -472,7 +493,7 @@ void Sound::resized() {
 }
 void Sound::paint (juce::Graphics& g) {
   g.fillAll (paper);
-  auto r = getLocalBounds().reduced (12, 7).removeFromTop (27).withTrimmedLeft (left.isVisible() ? SIDE + 4 : 0).withTrimmedRight (keep.isVisible() ? 210 : 0);
+  auto r = getLocalBounds().reduced (12, 7).removeFromTop (27).withTrimmedLeft (left.isVisible() ? SIDE + 4 : 0).withTrimmedRight (getWidth() - 12 - (keep.isVisible() ? name.getX() : views.isVisible() ? views.getX() : wave.getX()) + 8);
   const auto f = font (17, Weight::bold);
   g.setColour (findColour (on)); g.setFont (f);
   const int w = std::min (r.getWidth(), (int) textWidth (f, title) + 12);

@@ -85,6 +85,7 @@ private:
   bool mono = false;
   std::vector<std::unique_ptr<fx::Effect>> effects;
   std::vector<Glass::Name> names;  // of each, for a glass
+  Glass::Name own = 0;             // and of what comes into the first: the instrument, the keys, recordings
   std::vector<bool> adding;        // which of them bring something of their own, such as a reverb
   bool fx = false, shut = false;   // an effects bus, and whether nothing gets in
   std::vector<Line> lines;

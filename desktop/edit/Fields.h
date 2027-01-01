@@ -28,6 +28,8 @@ void setField (const std::string& type, Json& data, const std::string& field, Js
 
 /* Of an instrument, whose settings are `params`. */
 std::vector<Field> settingsOf (const std::string& type, const Json& params);
+Dial dialIn (const std::string& type, const std::string& field); // of any of them, also of those that are drawn
+std::vector<Option> optionsIn (const std::string& type, const std::string& field);
 Json settingOf (const std::string& type, const Json& params, const std::string& field);
 void setSetting (const std::string& type, Json& params, const std::string& field, Json value);
 /* Of one drum: the knobs that belong to how it is made. */

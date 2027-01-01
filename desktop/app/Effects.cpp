@@ -149,7 +149,7 @@ void Effects::show (const std::string& s, bool offer) {
   const auto next = adding || it == list.end() ? std::string() : it->id;
   if (next != open || strip != about) { settings.clear(); open = next; about = strip; right.setViewPosition (0, 0); }
 }
-void Effects::visibilityChanged() { if (! isVisible()) { view.reset(); subject.reset(); host.desk().player.glass.look ({}); } }
+void Effects::visibilityChanged() { if (! isVisible()) { view.reset(); subject.reset(); host.desk().player.glass.leave (open); } }
 void Effects::sync() {
   if (! isVisible()) return;
   look();
@@ -179,7 +179,7 @@ void Effects::sync() {
     if (list.empty()) note = t && t->fx ? juce::String ("This effects bus has no effects, so nothing comes out of it.") : (t ? str (t->name) : juce::String ("The master")) + " has no effects yet.";
   }
   if (view) view->sync();
-  host.desk().player.glass.look (view ? open : std::string(), view ? view->beside() : std::string());
+  if (view) host.desk().player.glass.look (open, view->beside()); else host.desk().player.glass.leave (open);
   settings.knobsFirst = e && view && (e->type == "eq" || e->type == "multiband" || e->type == "gate" || e->type == "width");
   settings.show (fields());
   resized();

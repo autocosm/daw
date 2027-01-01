@@ -1,5 +1,7 @@
 #include "Controls.h"
 
+#include <map>
+
 #include <cmath>
 #include <numbers>
 
@@ -279,15 +281,15 @@ void SidesKnob::mouseDoubleClick (const juce::MouseEvent& e) {
 
 // ---------- zoom
 double ZoomSlider::place() const { return std::log (std::clamp (value(), least, most) / least) / std::log (most / least); }
-static void drawSlider (juce::Graphics& g, const juce::Component& c, double place) {
+static void drawSlider (juce::Graphics& g, const juce::Component& c, double place, bool middle = false) {
   const auto r = c.getLocalBounds().toFloat().reduced (7, 0);
   const float mid = r.getCentreY(), x = r.getX() + (float) place * r.getWidth();
   const auto ink = c.findColour (on, true);
   g.setColour (c.findColour (edge, true)); g.drawRoundedRectangle (r.getX() - 6, mid - 3.5f, r.getWidth() + 12, 7, 3.5f, 1);
-  g.setColour (ink); g.fillRoundedRectangle (r.getX() - 6, mid - 3.5f, x - r.getX() + 6, 7, 3.5f); g.fillEllipse (x - 7, mid - 7, 14, 14);
+  g.setColour (ink); if (middle) g.fillRect (std::min (x, r.getCentreX()), mid - 3.5f, std::abs (x - r.getCentreX()), 7.f); else g.fillRoundedRectangle (r.getX() - 6, mid - 3.5f, x - r.getX() + 6, 7, 3.5f); g.fillEllipse (x - 7, mid - 7, 14, 14);
 }
 void ZoomSlider::paint (juce::Graphics& g) { drawSlider (g, *this, place()); }
-void Slide::paint (juce::Graphics& g) { drawSlider (g, *this, std::clamp ((value() - least) / (most - least), 0., 1.)); }
+void Slide::paint (juce::Graphics& g) { drawSlider (g, *this, std::clamp ((value() - least) / (most - least), 0., 1.), middle); }
 void Slide::mouseDrag (const juce::MouseEvent& e) { if (held) { change (least + (most - least) * std::clamp ((e.position.x - 7) / (getWidth() - 14.), 0., 1.)); sync(); } }
 void ZoomSlider::mouseDrag (const juce::MouseEvent& e) { change (least * std::pow (most / least, std::clamp ((e.position.x - 7) / (getWidth() - 14.), 0., 1.))); sync(); }
 
@@ -368,9 +370,52 @@ void OneOf::sync() {
   for (int i = 0; i < buttons.size(); i++) buttons[i]->setToggleState (i == now, juce::dontSendNotification);
   if (list && list->getSelectedItemIndex() != now) list->setSelectedItemIndex (now, juce::dontSendNotification);
 }
+/* The line of each wave, on a grid of 44 by 28: SHAPE_PATHS in src/controls.js. */
+static const std::map<std::string, const char*>& wavePaths() {
+  static const std::map<std::string, const char*> all {
+    { "sine", "M2 14C8 -4 16 -4 22 14S36 32 42 14" }, { "triangle", "M2 14L12 3L32 25L42 14" }, { "sawtooth", "M2 25L22 3V25L42 3V25" }, { "ramp", "M2 3V25L2 3L22 25V3L42 25" },
+    { "square", "M2 25V3H22V25H42V3" }, { "pulse", "M2 25V3H10V25H22V3H30V25H42" }, { "steps", "M2 20H9V6H17V15H25V3H33V24H42" },
+    { "white", "M2 14L4 5L6 21L8 9L10 24L12 3L14 17L16 6L18 25L20 11L22 20L24 4L26 23L28 8L30 18L32 3L34 24L36 10L38 20L40 7L42 14" }, { "pink", "M2 16L6 11L9 14L12 6L16 9L19 4L23 13L26 11L30 21L33 18L36 24L39 17L42 19" } };
+  return all;
+}
+struct OneOf::Wave : Press {
+  Wave (const juce::String& words, const std::string& kind, bool l) : Press (words), large (l) { path = juce::Drawable::parseSVGPath (wavePaths().at (kind)); setButtonText (large ? words : juce::String()); }
+  void paintButton (juce::Graphics& g, bool over, bool down) override {
+    const auto said = getButtonText(); setButtonText ({});
+    Press::paintButton (g, over, down);
+    setButtonText (said);
+    auto r = getLocalBounds().toFloat();
+    g.setColour (findColour (getToggleState() ? off : on, true));
+    if (large) { g.setFont (font (11.5f)); g.drawText (said, r.removeFromBottom (19).withTrimmedBottom (4), juce::Justification::centred, false); r.removeFromTop (5); }
+    const float s = large ? .72f : .48f;
+    auto p = path; p.applyTransform (juce::AffineTransform::translation (-22, -14).scaled (s).translated (r.getCentreX(), r.getCentreY()));
+    g.strokePath (p, juce::PathStrokeType (large ? 1.8f : 1.5f, juce::PathStrokeType::curved));
+  }
+  juce::Path path;
+  const bool large;
+};
+bool OneOf::isWave (const std::string& s) { return wavePaths().contains (s); }
+void OneOf::waves (const std::vector<std::string>& kinds, bool large) {
+  juce::StringArray names;
+  std::vector<std::function<void()>> acts;
+  for (auto* b : buttons) { names.add (b->getButtonText()); acts.push_back (b->onClick); }
+  if (buttons.size() != (int) kinds.size()) return;
+  buttons.clear(); widths.assign (kinds.size(), large ? 69 : 31);
+  for (size_t i = 0; i < kinds.size(); i++) {
+    auto* b = buttons.add (new Wave (names[(int) i], kinds[i], large));
+    b->round = large ? 7 : 6; b->name (label + ": " + names[(int) i]); b->onClick = acts[i];
+    addAndMakeVisible (b);
+  }
+  rows = large ? 2 : 1; high = large ? 2 * 50 + 4 : TALL;
+  if (large) before = 0;
+  const int across = ((int) kinds.size() + rows - 1) / rows;
+  natural = before + across * (large ? 69 + 4 : 31) - (large ? 4 : 0);
+  sync(); resized();
+}
 void OneOf::resized() {
   auto r = getLocalBounds().withTrimmedLeft (before);
   if (list) { list->setBounds (r); return; }
+  if (rows > 1) { const int across = (buttons.size() + rows - 1) / rows; for (int i = 0; i < buttons.size(); i++) buttons[i]->setBounds (i % across * 73, i / across * 54, 69, 50); return; }
   for (int i = 0; i < buttons.size(); i++) {
     buttons[i]->setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i + 1 < buttons.size() ? juce::Button::ConnectedOnRight : 0));
     buttons[i]->setBounds (r.removeFromLeft (widths[(size_t) i]));

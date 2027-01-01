@@ -5,6 +5,7 @@
    - highs that fade, enter or brighten by themselves: the harmonics are split into groups by height, with a level each
    - a morph that moves: both tones sound, with a level each
    - stretch, where harmonics leave their places: a sine for each of the strongest ones */
+#include "Harmonics.h"
 #include "Synth.h"
 
 #include <algorithm>
@@ -12,15 +13,6 @@
 #include <sstream>
 
 namespace daw::inst {
-namespace {
-
-constexpr int COUNT = 32;
-constexpr double LOUD = .35, STRETCH = 360, SLOPE = 9, TOP = 18; // STRETCH: cents an octave, at full stretch. SLOPE: decibels an octave when brightness is moved all the way, and TOP the most it lifts anything
-constexpr size_t SINES[] = { 24, 24, 20, 16, 12 }; // the most sines in a strand, by the number of strands
-struct Span { int from, to; double middle() const { return std::sqrt ((double) from * to); } };
-constexpr Span GROUPS[] = { { 1, 1 }, { 2, 2 }, { 3, 4 }, { 5, 8 }, { 9, 16 }, { 17, 32 } }, FEW[] = { { 1, 1 }, { 2, 3 }, { 4, 9 }, { 10, 32 } }, WHOLE[] = { { 1, COUNT } };
-
-using Levels = std::array<double, COUNT>; // from harmonic 1 on
 
 Levels levelsOf (const std::string& text) {
   Levels out {};
@@ -29,6 +21,15 @@ Levels levelsOf (const std::string& text) {
   for (std::string x; n < out.size() && in >> x; ) { const double v = std::strtod (x.c_str(), nullptr); out[n++] = std::isfinite (v) ? std::clamp (v, 0., 1.) : 0; }
   return out;
 }
+
+namespace {
+
+constexpr int COUNT = HARMONICS;
+constexpr double LOUD = .35, STRETCH = 360, SLOPE = 9, TOP = 18; // STRETCH: cents an octave, at full stretch. SLOPE: decibels an octave when brightness is moved all the way, and TOP the most it lifts anything
+constexpr size_t SINES[] = { 24, 24, 20, 16, 12 }; // the most sines in a strand, by the number of strands
+struct Span { int from, to; double middle() const { return std::sqrt ((double) from * to); } };
+constexpr Span GROUPS[] = { { 1, 1 }, { 2, 2 }, { 3, 4 }, { 5, 8 }, { 9, 16 }, { 17, 32 } }, FEW[] = { { 1, 1 }, { 2, 3 }, { 4, 9 }, { 10, 32 } }, WHOLE[] = { { 1, COUNT } };
+
 /* The levels of one tone as they sound: cut off after `partials`, tilted, odd or even ones lowered, and made evenly loud. */
 Levels heard (const std::string& text, const Settings& p, double lift) {
   auto out = levelsOf (text);
@@ -245,4 +246,6 @@ protected:
 
 }
 std::unique_ptr<Instrument> makeAdditive (Hand& h) { return std::make_unique<Additive> (h); }
+Levels harmonics (const Settings& p, double velocity) { return spectrum (p, velocity).mix; }
+
 } // namespace daw::inst

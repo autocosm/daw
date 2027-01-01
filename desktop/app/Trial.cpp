@@ -21,6 +21,7 @@ namespace {
     void mixer();
     void tabs (const std::string& strip);
     void pictures (const std::string& strip);
+    void synths (const std::string& strip);
     juce::String wrong;
 
   private:
@@ -275,8 +276,10 @@ namespace {
     want (shell.effects()->isVisible() && panel.ofMaster(), "The effects of the master are not there.");
     tabs (pluck);
     pictures (pluck);
+    synths (pluck);
 
     // every kind of sound
+    shell.sound()->look (ui::SynthView::Look::knobs);
     for (const auto* type : KINDS) once (str (kindName (type)), [&] {
       d.change ([&] (Step& s) { s.sounds.push_back (pluck); }, [&] (Song& s) { setKind (*s.edit (pluck), type); s.edit (pluck)->name = "Tried"; });
       d.mark (pluck); panel.show (View::sound); d.tick();
@@ -348,6 +351,76 @@ namespace {
     routes.open ({}); d.tick(); want (panel.ofMaster(), "The master has no tabs."); d.mark (row (0).id); d.tick(); want (! panel.ofMaster(), "Selecting a track leaves the tabs of the master there.");
     for (const int n : { 75, 150, 100 }) { shell.zoom (n); d.tick(); if (n != 100) picture ("interface size " + juce::String (n)); }
     shell.say ({});
+  }
+
+  /* The pictures of the two synths, their patch bay and their modules. */
+  void Trial::synths (const std::string& id) {
+    using Look = ui::SynthView::Look;
+    auto& now = *shell.sound();
+    const auto of = [&] (const char* type) -> const daw::Json& { static const daw::Json none = daw::Json::object(); const auto* t = d.song().strip (id); const auto* s = t ? t->source (type) : nullptr; return s && s->contains ("params") ? (*s)["params"] : none; };
+    const auto pull = [&] (juce::Component* c, juce::Point<float> a, juce::Point<float> b) { if (! c) { want (false, "A picture is not there."); return; } over = c; down (a); move (a, b); up (a, b); d.tick(); };
+    const auto point = [&] (const char* plot, const juce::String& name, float dx, float dy) {
+      auto* p = now.synth() ? now.synth()->find (plot) : nullptr; auto* n = p ? p->node (name) : nullptr;
+      if (! n || ! n->isVisible()) { want (false, name + " is not there."); return; }
+      over = n; const auto a = n->getBounds().toFloat().getCentre();
+      const auto at = [&] (juce::Point<float> q) { return n->getLocalPoint (p, q); };
+      event (at (a), at (a), juce::ModifierKeys::leftButtonModifier, 1, false, &juce::Component::mouseDown);
+      for (int i = 1; i <= 6; i++) event (at (a + juce::Point<float> (dx, dy) * ((float) i / 6)), at (a), juce::ModifierKeys::leftButtonModifier, 1, true, &juce::Component::mouseDrag);
+      event (at (a + juce::Point<float> (dx, dy)), at (a), juce::ModifierKeys::leftButtonModifier, 1, true, &juce::Component::mouseUp);
+      d.tick();
+    };
+    const auto cable = [&] (const char* from, const char* to) { auto* b = now.synth() ? now.synth()->bay() : nullptr; if (b) pull (b, b->socket (true, from), b->socket (false, to)); else want (false, "There is no patch bay."); };
+    const auto open = [&] (const char* type, const char* preset) {
+      d.change ([&] (Step& s) { s.sounds.push_back (id); }, [&] (Song& s) { setKind (*s.edit (id), type); s.edit (id)->name = "Tried"; });
+      d.mark (id); shell.details()->show (ui::Panel::View::sound); d.tick();
+      for (const auto& p : libraryOf (type, *d.song().strip (id)->source (type))) if (p.name == preset) now.pick (p);
+      d.tick();
+    };
+    const auto is = [&] (const char* type, const char* field) { const auto v = settingOf (type, of (type), field); return v.is_number() ? v.get<double>() : 0; };
+    once ("The pictures of the Subtractive synth", [&] {
+      now.look (Look::graph); open ("synth", "Acid line");
+      const double cut = is ("synth", "cutoff"), q = is ("synth", "resonance"), env = is ("synth", "fAmount"), a = is ("synth", "attack"), r = is ("synth", "fRelease"), s = is ("synth", "sustain");
+      point ("Waves and filter", "Filter", 60, 15); want (is ("synth", "cutoff") > cut * 1.3 && is ("synth", "resonance") < q - 1, "The filter does not follow its point.");
+      point ("Waves and filter", "Envelope on the filter", -40, 0); want (is ("synth", "fAmount") < env, "The envelope on the filter does not move.");
+      point ("Volume envelope", "Volume envelope, attack", 20, 0); want (is ("synth", "attack") > a * 1.2, "The attack does not move.");
+      point ("Volume envelope", "Volume envelope, decay and sustain", 0, -15); want (is ("synth", "sustain") > s + .05, "The sustain does not move.");
+      point ("Envelope 2", "Envelope 2, release", 15, 0); want (is ("synth", "fRelease") > r, "The release does not move.");
+      picture ("the pictures of a synth");
+      now.look (Look::knobs); want (! now.synth() && now.settings.isVisible(), "Knobs do not show the knobs.");
+    }, [&] { return true; });
+    once ("The patch bay", [&] {
+      now.look (Look::routing); open ("synth", "Acid line"); picture ("the patch bay without cables");
+      cable ("lfo2", "pan"); cable ("velocity", "cutoff");
+      auto all = patch::cables (of ("synth")); want (all.size() == 2 && all[0].from == "lfo2" && all[0].to == "pan", "Pulling a cable does not plug it in.");
+      point ("Patch bay", "Cable from LFO 2 to Pan", 0, -48); all = patch::cables (of ("synth")); want (all.size() == 2 && same (all[0].amount, .8, .03), "A bead does not turn the amount.");
+      auto* b = now.synth()->bay(); // back from below as well
+      if (b) pull (b, b->socket (false, "noise"), b->socket (true, "key"));
+      want (patch::cables (of ("synth")).size() == 3, "A cable cannot be pulled from below.");
+      picture ("the patch bay");
+      cable ("lfo2", "pan"); want (patch::cables (of ("synth")).size() == 3, "The same cable is there twice.");
+    }, [&] { return true; });
+    once ("Modules", [&] {
+      now.look (Look::modules); open ("synth", "Acid line"); picture ("no modules");
+      for (const auto k : { patch::Kind::steps, patch::Kind::melody, patch::Kind::knob }) d.turn ([&] (Song& s) { for (auto& [type, x] : s.edit (id)->sources) if (type == "synth") patch::add (x.edit()["params"], k); });
+      d.tick(); picture ("modules");
+      auto* p = now.synth() ? now.synth()->find ("Steps 1") : nullptr;
+      const auto before = of ("synth").value ("m1Steps", std::string());
+      if (p) pull (p, { 5, 10 }, { (float) p->getWidth() - 5, (float) p->getHeight() - 10 });
+      const auto v = patch::levels (of ("synth").value ("m1Steps", std::string())); want (before != of ("synth").value ("m1Steps", std::string()) && v.size() == 8 && v[0] > .8 && v[7] < -.8 && v[3] > v[4], "Drawing across the steps does not set them.");
+      p = now.synth() ? now.synth()->find ("Steps 2") : nullptr; if (p) p->keyPressed ({ juce::KeyPress::upKey, juce::ModifierKeys(), 0 });
+      want (same (patch::levels (of ("synth").value ("m2Steps", std::string()))[0], 1 / 24., 1e-3), "An arrow key does not move a step by a semitone.");
+    }, [&] { return true; });
+    once ("Harmonics", [&] {
+      now.look (Look::graph); open ("additive", "Slow morph");
+      auto* p = now.synth() ? now.synth()->find ("Harmonics") : nullptr;
+      const auto had = of ("additive").value ("toneA", std::string()); const double m = is ("additive", "morph");
+      if (p) pull (p, { (float) p->getWidth() * .3f, 40 }, { (float) p->getWidth() * .6f, 60 });
+      want (of ("additive").value ("toneA", std::string()) != had, "Drawing does not change the harmonics.");
+      point ("Harmonics", "Morph", 50, 0); want (is ("additive", "morph") > m + .05, "Morph does not move.");
+      picture ("harmonics");
+      now.look (Look::routing); d.tick(); picture ("the patch bay of the Additive synth");
+    }, [&] { return true; });
+    now.look (Look::knobs); d.tick();
   }
 
   /* Drags the points of the pictures of effects. */

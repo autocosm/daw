@@ -237,6 +237,7 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
       else if (i < n && p.channels[i].fx && ! rack->works()) std::erase_if (into[i], [] (auto& w) { return w.sent; });
     } else if (i < n && p.channels[i].fx) std::erase_if (into[i], [] (auto& w) { return w.sent; }); // an effects bus gets nothing while its effects do nothing
     x.name = Glass::of (c.id);
+    if (! x.rack) x.passed.push_back (Glass::of (Glass::instrument (c.id)));
     for (const auto& e : c.effects) if (! x.rack || ! x.rack->has (Glass::of (e.id))) x.passed.push_back (Glass::of (e.id));
   }
   auto& master = *nodes.back();
