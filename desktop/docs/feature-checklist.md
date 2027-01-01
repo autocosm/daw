@@ -78,7 +78,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [x] 3 · Phase Control (14)
 - [x] 3 · Width: four bands (22)
 - [x] 3 · Maximizer (11)
-- [ ] 5 · Noise Gate: gate, expander and ducker
+- [x] 5 · Noise Gate: gate, expander and ducker
 - [ ] 5 · Envelope Filter: auto-wah, wah pedal, vowels (26)
 - [ ] 5 · De-Bleed: takes one microphone out of another
 - [x] 3 · Any effect in any order on tracks, buses and the master; off keeps its delay, so nothing moves
@@ -124,7 +124,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [x] 4 · Nine tools: pointer, pencil, eraser, scissors, glue, mute, fade, slip, marquee; a second tool on Ctrl
 - [x] 4 · Split, join, duplicate, delete with or without closing the gap, trim to the playhead, select from here on
 - [x] 4 · Gain, fades and their shapes, crossfades, Normalize, Reverse, loop this block
-- [ ] 5 · Gain lines: points and slopes on a block
+- [x] 5 · Gain lines: points and slopes on a block
 - [x] 4 · Waveforms and notes drawn in the blocks
 
 ## Playing and recording notes
@@ -154,15 +154,18 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 ## Pictures to edit in
 
-- [ ] 5 · EQ curve with bands to drag, spectrum, the curve of another track, and the Field view inside it
-- [ ] 5 · Pictures with points for the compressor, multiband, reverbs, delay, saturation, distortion, phaser, flanger, chorus, rotary, ring modulator, phase, width, maximizer, graphic EQ and gain
+- [x] 5 · EQ curve with bands to drag, spectrum, and the curve of another track
+- [ ] 5 · The Field view inside the EQ
+- [x] 5 · Pictures with points for the multiband, Noise Gate, maximizer, graphic EQ and gain; pictures of the compressor, the simple reverb and saturation
+- [x] 5 · Set gain, Set threshold, Set thresholds and Match level: listen for a few seconds, then set it
+- [ ] 5 · Pictures with points for the Advanced Reverb, delay, distortion, phaser, flanger, chorus, rotary, ring modulator, phase and width
 - [ ] 5 · The sound modules' panels: sample, shapes, envelopes, harmonics, scope
 - [ ] 5 · Patch bay with cables and modules
 - [ ] 5 · Drums in Play: the Play view, patterns by letter, steps and rolls, a foldable group with a row and a strip for every drum
 - [ ] 5 · Effects and automation on single drums
 - [ ] 5 · Stunts: eight tricks to hold in the Play view, kept as blocks
 - [ ] 5 · The Mix view: the Field, with the mix by frequency, pan and loudness and handles for pan and EQ; Room and Clash
-- [ ] 5 · S beside a picked band, to hear it alone
+- [x] 5 · S beside a picked band, to hear it alone
 
 ## Freeze and load
 

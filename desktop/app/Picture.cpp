@@ -278,6 +278,7 @@ void Picture::place() {
     const int w = (int) n.size().x + 14, h = (int) n.size().y + 14;
     const auto r = juce::Rectangle<int> (juce::roundToInt (at.x - w / 2.), juce::roundToInt (at.y - h / 2.), w, h);
     if (r != n.getBounds()) n.setBounds (r);
+    if (picked (p) && nodes.size() > 1 && getIndexOfChildComponent (&n) < getNumChildComponents() - 2) { n.toFront (false); if (mark) mark->toFront (false); }
     juce::StringArray said; for (const auto* k : { &p.across, &p.up }) if (! k->empty()) said.add (str (fx.dial (*k).label) + " " + fx.say (*k));
     n.setDescription (said.joinIntoString (", "));
     n.repaint();

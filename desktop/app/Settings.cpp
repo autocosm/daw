@@ -61,10 +61,13 @@ int Settings::arrange (int width) {
     int across = std::min (most, n < 4 ? n : (n + 1) / 2), choices = 0;
     for (const auto* c : g.choices) choices = std::max (choices, c->choice->wide());
     if (n == 0) { choices = 0; for (const auto* c : g.choices) choices += c->choice->wide() + 14; }
+    if (knobsFirst) across = std::min (most, n);
     if (n > 8 && g.choices.size() > 2) across = std::min (most, std::max (across, 8));
     const int wide = std::min (width, std::max ({ across * CELL, choices, (int) textWidth (font (13, Weight::bold), g.name) + 4 }));
     if (x > 0 && x + wide > width) { x = 0; y += row + 12; row = 0; }
     int at = g.name.isEmpty() ? 6 : HEAD + 4, left = 0;
+    const auto knobs = [&] { if (! n) return; across = std::max (1, wide / CELL >= n ? n : std::min (across, wide / CELL)); for (int i = 0; i < n; i++) g.knobs[(size_t) i]->knob->setBounds (x + i % across * CELL, y + at + i / across * TALL, CELL, TALL); at += (n + across - 1) / across * TALL; };
+    if (knobsFirst) knobs();
     for (auto* c : g.choices) {
       const int w = std::min (wide, c->choice->wide());
       if (left > 0 && left + w > wide) { left = 0; at += OneOf::TALL + 5; }
@@ -72,7 +75,7 @@ int Settings::arrange (int width) {
       left += w + 14;
     }
     if (! g.choices.empty()) at += OneOf::TALL + 6;
-    if (n) { across = std::max (1, wide / CELL >= n ? n : std::min (across, wide / CELL)); for (int i = 0; i < n; i++) g.knobs[(size_t) i]->knob->setBounds (x + i % across * CELL, y + at + i / across * TALL, CELL, TALL); at += (n + across - 1) / across * TALL; }
+    if (! knobsFirst) knobs();
     g.at = { x, y, wide, at };
     row = std::max (row, at); x += wide + BETWEEN;
   }

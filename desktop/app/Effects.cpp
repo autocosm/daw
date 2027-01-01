@@ -180,6 +180,7 @@ void Effects::sync() {
   }
   if (view) view->sync();
   host.desk().player.glass.look (view ? open : std::string(), view ? view->beside() : std::string());
+  settings.knobsFirst = e && view && (e->type == "eq" || e->type == "multiband" || e->type == "gate");
   settings.show (fields());
   resized();
   repaint(); kinds->repaint(); presets.repaint();

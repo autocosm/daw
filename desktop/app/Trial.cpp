@@ -20,6 +20,7 @@ namespace {
     void notes();
     void mixer();
     void tabs (const std::string& strip);
+    void pictures (const std::string& strip);
     juce::String wrong;
 
   private:
@@ -253,7 +254,8 @@ namespace {
       const auto data = *e->data;
       routes.open (pluck, id); d.tick();
       auto& now = *shell.effects();
-      const auto all = fieldsOf (type_, data);
+      auto all = fieldsOf (type_, data);
+      if (const auto* p = now.picture()) std::erase_if (all, [&] (const Field& f) { return ! p->shows (f); }); // the picture has those, or another band of it
       want (! all.empty(), "There is nothing to set.");
       for (const auto& f : all) {
         const auto* c = now.settings.find (f.id);
@@ -272,6 +274,7 @@ namespace {
     routes.open ({}); d.tick(); picture ("effects of the master");
     want (shell.effects()->isVisible() && panel.ofMaster(), "The effects of the master are not there.");
     tabs (pluck);
+    pictures (pluck);
 
     // every kind of sound
     for (const auto* type : KINDS) once (str (kindName (type)), [&] {
@@ -345,6 +348,62 @@ namespace {
     routes.open ({}); d.tick(); want (panel.ofMaster(), "The master has no tabs."); d.mark (row (0).id); d.tick(); want (! panel.ofMaster(), "Selecting a track leaves the tabs of the master there.");
     for (const int n : { 75, 150, 100 }) { shell.zoom (n); d.tick(); if (n != 100) picture ("interface size " + juce::String (n)); }
     shell.say ({});
+  }
+
+  /* Drags the points of the pictures of effects. */
+  void Trial::pictures (const std::string& id) {
+    auto& routes = shell.routing();
+    const auto fx = [&] { return &chainOf (d.song(), id)[0]; };
+    const auto value = [&] (const std::string& f) { const auto v = valueOf (fx()->type, *fx()->data, f); return v.is_number() ? v.get<double>() : 0; };
+    const auto pic = [&] { return shell.effects()->picture(); };
+    const auto open = [&] (const std::string& type, const std::string& preset) {
+      d.change ([&] (Song& s) { s.edit (id)->effects.clear(); auto* e = effectOf (s, id, addEffect (s, id, type)); for (const auto& p : presetsOf (type)) if (p.name == preset) usePreset (*e, p, false); });
+      routes.open (id); d.tick(); shell.follow();
+      want (pic() != nullptr, str (type) + " has no picture.");
+    };
+    /* By so many pixels. The mouse stays where it is while the point moves along under it. */
+    const auto pull = [&] (const char* name, float dx, float dy, int mods = 0) {
+      auto* n = pic() ? pic()->node (name) : nullptr;
+      if (! n || ! n->isVisible()) { want (false, juce::String (name) + " is not there."); return; }
+      over = n; const auto a = n->getBounds().toFloat().getCentre();
+      const auto at = [&] (juce::Point<float> p) { return n->getLocalPoint (pic(), p); };
+      event (at (a), at (a), mods | juce::ModifierKeys::leftButtonModifier, 1, false, &juce::Component::mouseDown);
+      for (int i = 1; i <= 6; i++) event (at (a + juce::Point<float> (dx, dy) * ((float) i / 6)), at (a), mods | juce::ModifierKeys::leftButtonModifier, 1, true, &juce::Component::mouseDrag);
+      event (at (a + juce::Point<float> (dx, dy)), at (a), mods | juce::ModifierKeys::leftButtonModifier, 1, true, &juce::Component::mouseUp);
+      d.tick();
+    };
+    const auto twice = [&] (float x, float y) { over = pic(); const juce::Point<float> p (x * (float) pic()->getWidth(), y * (float) pic()->getHeight()); event (p, p, juce::ModifierKeys::leftButtonModifier, 2, false, &juce::Component::mouseDoubleClick); d.tick(); };
+    const auto key = [&] (const char* name, int k) { if (auto* n = pic()->node (name)) n->keyPressed ({ k, juce::ModifierKeys(), 0 }); d.tick(); };
+
+    once ("A node of the EQ", [&] { open ("eq", "Vocal clarity"); const double f = value ("b2.freq"), g = value ("b2.gain"); pull ("Band 1", 80, -30); picture ("a node of the EQ"); want (value ("b2.freq") > f * 1.2 && value ("b2.gain") > g + 1, "It does not follow the mouse."); }, [&] { return true; }, 2);
+    once ("The width of an EQ band", [&] { open ("eq", "Vocal clarity"); const double q = value ("b2.q"), f = value ("b2.freq"); pull ("Band 1", 0, -40, ALT); want (value ("b2.q") > q * 1.5 && same (value ("b2.freq"), f, .01), "Alt does not change Q."); }, [&] { return true; }, 2);
+    once ("A new band of the EQ", [&] { open ("eq", ""); twice (.5f, .3f); want (value ("b4.gain") > 3 || value ("b3.gain") > 3, "A double-click makes no band."); }, [&] { return true; }, 2);
+    once ("Turning a band off with Delete", [&] { open ("eq", "Vocal clarity"); key ("Band 1", juce::KeyPress::deleteKey); }, [&] { return valueOf ("eq", *fx()->data, "b2.on") == false; }, 2);
+    once ("The S beside a band", [&] {
+      open ("eq", "Vocal clarity"); pic()->node ("Band 2")->grabKeyboardFocus(); pull ("Band 2", 0, 0);
+      pull ("S", 0, 0); want (d.listening() == "3", "S does not play the band alone."); picture ("one band alone"); pull ("S", 0, 0); want (d.listening().empty(), "A second click does not end it.");
+      const double f = value ("b3.freq"); pull ("S", 60, 0); want (d.listening().empty() && value ("b3.freq") > f * 1.1, "Dragging S does not move the band."); // it was held
+      pull ("S", 0, 0); d.change ([&] (Song& s) { addEffect (s, id, "delay"); }); routes.open (id, chainOf (d.song(), id)[1].id); d.tick(); want (d.listening().empty(), "It goes on after the picture is gone.");
+    }, [&] { return true; }, 3);
+    once ("Sliders of the Graphic EQ", [&] { open ("graphic", ""); pull ("1 kHz", 0, -40); want (value ("g1000") > 3, "A slider does not move."); over = pic(); const float w = (float) pic()->getWidth(), h = (float) pic()->getHeight(); const juce::Point<float> a (w * .05f, h * .3f), b (w * .95f, h * .6f); down (a); move (a, b); up (a, b); d.tick(); picture ("a line across the sliders"); }, [&] { return value ("g63") > 2 && value ("g8000") < -2; }, 3);
+    once ("The slider of the Gain Stage", [&] { open ("gain", ""); pull ("Gain", 0, -50); }, [&] { return value ("gain") > 3; }, 2);
+    once ("Bands of the Multiband", [&] {
+      open ("multiband", presetsOf ("multiband")[2].name);
+      const double edge = value ("high1"); pull ("Band 1 high edge", 40, 0); want (value ("high1") > edge * 1.2 && same (value ("high1"), value ("low2"), .5), "Bands that touch do not share their edge.");
+      pull ("Band 2", 0, -30); want (value ("gain2") > 1, "A band has no gain.");
+      const double range = value ("range2"); pull ("Band 2 range", 0, -30); want (value ("range2") > range + 1, "A range does not move.");
+      pull ("Threshold", 30, 0); picture ("bands of the Multiband");
+      twice (.1f, .2f); want (valueOf ("multiband", *fx()->data, "on5") == "on" && same (value ("high1"), value ("low5"), .5), "A double-click does not split a band.");
+      key ("Band 5", juce::KeyPress::deleteKey);
+    }, [&] { return valueOf ("multiband", *fx()->data, "on5") == "none"; }, 7);
+    once ("Points of the Noise Gate", [&] {
+      open ("gate", ""); const double t = value ("threshold"), r = value ("range"), a = value ("attack");
+      pull ("Threshold", 0, -30); want (value ("threshold") > t + 3, "The threshold does not move.");
+      pull ("Range", 0, 15); want (value ("range") > r + 3, "The range does not move."); pull ("Attack", 20, 0); want (value ("attack") > a * 1.2, "The attack does not move.");
+      pull ("Reacts up to", -60, 0); picture ("points of the Noise Gate");
+    }, [&] { return value ("high") < 15000; }, 5);
+    once ("Points of the Maximizer", [&] { open ("maximizer", ""); pull ("Loudness", 0, -40); pull ("Ceiling", 0, 20); pull ("Release", 30, 0); }, [&] { return value ("gain") > 3 && value ("ceiling") < -2 && value ("release") > .1; }, 4);
+    over = &view.lanes;
   }
 }
 

@@ -23,6 +23,7 @@ public:
   void sync();
   /* Puts everything into its place, and gives back how high that is. */
   int arrange (int width);
+  bool knobsFirst = false; // above the lists of a group, and as many beside each other as fit
   void paint (juce::Graphics&) override;
   juce::Component* find (const std::string& id) const { const auto it = items.find (id); return it == items.end() ? nullptr : it->second.what(); }
 private:

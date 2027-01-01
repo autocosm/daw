@@ -220,6 +220,7 @@ public:
     d.box (white (0x70), X0, H - at (fx["threshold"]), W - X0, 1); d.line (COOL, 2, down);
     const double turned = past.empty() ? 0 : past.back().second;
     const auto* other = fx.track (fx.data().value ("key", std::string()));
+    d.box (DARK, W - 158, 4, 158, 20);
     d.words ("Turned down " + (turned < -.05 ? juce::String (-turned, 1) : juce::String ("0")) + " dB", W - 10, 18, COOL, Pen::right);
     d.words (other ? "Reacting to " + str (other->name) : juce::String ("Level"), X0, H - 8, GREY); d.words ("Threshold", X0, H - at (fx["threshold"]) - 5, GREY);
   }

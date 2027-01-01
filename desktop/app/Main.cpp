@@ -45,13 +45,24 @@ namespace {
       static constexpr std::pair<const char*, int> ALL[] { { "eq", 3 }, { "graphic", 2 }, { "gain", 1 }, { "compressor", 1 }, { "multiband", 2 }, { "gate", 1 }, { "gate", 4 }, { "saturation", 2 }, { "reverb", 1 }, { "maximizer", 1 } }; // and a preset of each
       auto& d = shell.desk();
       const auto id = d.song().tracks[3]->id;
-      if (i == std::size (ALL)) { if (d.player.playing()) d.playPause(); shell.details()->showMixer (true); d.tick(); if (onlyEffects) finish ({}); else edit(); return; }
+      if (i == std::size (ALL)) {
+        told.add ("Every picture of an effect was shown. The slowest takes " + String (slowest.first, 1) + " ms to draw: " + slowest.second + ".");
+        if (d.player.playing()) d.playPause();
+        shell.details()->showMixer (true); d.tick();
+        if (onlyEffects) finish ({}); else edit();
+        return;
+      }
       const auto [type, preset] = ALL[i];
       d.change ([&, t = type, p = preset] (daw::edit::Song& s) { s.edit (id)->effects.clear(); usePreset (*effectOf (s, id, daw::edit::addEffect (s, id, t)), daw::edit::presetsOf (t)[(size_t) p], false); });
       shell.routing().open (id); d.tick();
       const auto since = juce::Time::getMillisecondCounter();
       until (String ("The picture of this effect has no sound: ") + type, 20, [this, since] { const auto* p = shell.effects()->picture(); return p && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 2500u : 700u))); },
-        [this, i, type] { picture ("Effect " + String (i + 1) + ", " + type); shell.desk().undo(); shell.desk().tick(); effects (i + 1); });
+        [this, i, type] {
+          auto* p = shell.effects()->picture();
+          const double from = juce::Time::getMillisecondCounterHiRes();
+          for (int k = 0; k < 10; k++) p->createComponentSnapshot (p->getLocalBounds());
+          if (const double ms = (juce::Time::getMillisecondCounterHiRes() - from) / 10; ms > slowest.first) slowest = { ms, type };
+          picture ("Effect " + String (i + 1) + ", " + type); shell.desk().undo(); shell.desk().tick(); effects (i + 1); });
     }
     String progress() const {
       const auto& p = shell.desk().player;
@@ -245,6 +256,7 @@ namespace {
     bool card = false;
     const bool onlyEffects;
     float loudest = 0;
+    std::pair<double, String> slowest;
     juce::uint32 began = 0;
     const ui::Sheet* earlier = nullptr;
     String problem;
