@@ -1,4 +1,5 @@
 #include "Desk.h"
+#include "Routes.h"
 #include "../engine/Names.h"
 
 #include <algorithm>
@@ -204,6 +205,7 @@ void Desk::sync (std::optional<double> at) {
   if (rate <= 0) return;
   Song all = now;
   if (also) also (all);
+  if (! ear.part.empty()) if (auto* e = effectOf (all, ear.strip, ear.effect)) e->data.edit()["listen"] = ear.part;
   if (now.loop.has()) player.setRange (now.loop.start, now.loop.end);
   player.setLoop (now.loop.on && now.loop.has());
   auto next = bareOf (all);
@@ -225,6 +227,11 @@ void Desk::sync (std::optional<double> at) {
   sent = now; bare = std::move (next); reading = false;
 }
 
+void Desk::listen (const std::string& strip, const std::string& effect, const std::string& what) {
+  if (ear.strip == strip && ear.effect == effect && ear.part == what) return;
+  ear = { strip, effect, what };
+  sync();
+}
 void Desk::again (bool all) { if (all) sent.reset(); sync(); }
 
 void Desk::setBpm (double bpm) {

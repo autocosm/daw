@@ -19,6 +19,8 @@ struct Field {
 
 /* Of an effect. `data` is what a project keeps of it. */
 std::vector<Field> fieldsOf (const std::string& type, const Json& data);
+/* How a setting of an effect is turned, whether or not it does anything now. */
+Dial dialOf (const std::string& type, const std::string& field);
 Json valueOf (const std::string& type, const Json& data, const std::string& field);
 /* A setting that somebody turned: it is brought into its range, and the preset is no longer that one. */
 void setField (const std::string& type, Json& data, const std::string& field, Json value);

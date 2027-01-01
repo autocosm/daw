@@ -9,7 +9,8 @@ using juce::String;
 namespace {
   class Check : private juce::Timer {
   public:
-    Check (ui::Shell& s, const juce::File& f, std::function<void (bool)> d) : shell (s), folder (f), done (std::move (d)) {}
+    /* With `brief`, it stops after the pictures of effects. */
+    Check (ui::Shell& s, const juce::File& f, bool brief, std::function<void (bool)> d) : shell (s), folder (f), done (std::move (d)), onlyEffects (brief) {}
     void start() {
       auto& d = shell.desk();
       card = shell.audio.devices.getCurrentAudioDevice() != nullptr;
@@ -27,7 +28,7 @@ namespace {
       if (! d.pool.lost (daw::edit::soundsOf (d.song())).empty()) { finish ("Sounds of the example are missing."); return; }
       if (d.changed()) { finish ("The project counts as changed as soon as it is open."); return; }
       shell.tracks()->fitAll();
-      if (! card) { told.add ("Nothing was played, since there is no sound card."); edit(); return; }
+      if (! card) { told.add ("Nothing was played, since there is no sound card."); effects (0); return; }
       began = juce::Time::getMillisecondCounter();
       d.playPause();
       until ("Nothing was played.", 45, [this, &d] { loudest = std::max (loudest, d.player.position() > 0 ? shell.audio.outputPeak (0) : 0); return d.player.position() > 3 && loudest > .001f; }, [this] { played(); });
@@ -36,9 +37,21 @@ namespace {
       auto& d = shell.desk();
       picture ("2 Playing");
       told.add (progress());
-      d.playPause();
       if (d.player.gaps()) { finish ("There were gaps."); return; }
-      edit();
+      effects (0);
+    }
+    /* Opens every effect that has a picture on a track while the song plays. */
+    void effects (size_t i) {
+      static constexpr std::pair<const char*, int> ALL[] { { "eq", 3 }, { "graphic", 2 }, { "gain", 1 }, { "compressor", 1 }, { "multiband", 2 }, { "gate", 1 }, { "gate", 4 }, { "saturation", 2 }, { "reverb", 1 }, { "maximizer", 1 } }; // and a preset of each
+      auto& d = shell.desk();
+      const auto id = d.song().tracks[3]->id;
+      if (i == std::size (ALL)) { if (d.player.playing()) d.playPause(); shell.details()->showMixer (true); d.tick(); if (onlyEffects) finish ({}); else edit(); return; }
+      const auto [type, preset] = ALL[i];
+      d.change ([&, t = type, p = preset] (daw::edit::Song& s) { s.edit (id)->effects.clear(); usePreset (*effectOf (s, id, daw::edit::addEffect (s, id, t)), daw::edit::presetsOf (t)[(size_t) p], false); });
+      shell.routing().open (id); d.tick();
+      const auto since = juce::Time::getMillisecondCounter();
+      until (String ("The picture of this effect has no sound: ") + type, 20, [this, since] { const auto* p = shell.effects()->picture(); return p && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 2500u : 700u))); },
+        [this, i, type] { picture ("Effect " + String (i + 1) + ", " + type); shell.desk().undo(); shell.desk().tick(); effects (i + 1); });
     }
     String progress() const {
       const auto& p = shell.desk().player;
@@ -230,6 +243,7 @@ namespace {
     juce::File song;
     daw::edit::Song wanted;
     bool card = false;
+    const bool onlyEffects;
     float loudest = 0;
     juce::uint32 began = 0;
     const ui::Sheet* earlier = nullptr;
@@ -261,7 +275,7 @@ namespace {
       shell->begin();
       if (at < 0) return;
       if (const int size = args.indexOf ("--size"); size >= 0) window->setSize (args[size + 1].upToFirstOccurrenceOf ("x", false, false).getIntValue(), args[size + 1].fromFirstOccurrenceOf ("x", false, false).getIntValue()); // as on a small screen
-      check = std::make_unique<Check> (*shell, checking, [this] (bool well) { setApplicationReturnValue (well ? 0 : 1); quit(); });
+      check = std::make_unique<Check> (*shell, checking, args.contains ("--effects"), [this] (bool well) { setApplicationReturnValue (well ? 0 : 1); quit(); });
       check->start();
     }
     void shutdown() override {

@@ -85,6 +85,7 @@ namespace {
     if (type == "waveform") return id != "width" || p.is ("shape", "pulse");
     if (type == "synth") return id == "oscAWidth" ? p.is ("oscAShape", "pulse") : id == "oscBWidth" ? p.is ("oscBShape", "pulse") : true;
     if (type == "compressor") return id != "color" || ! p.is ("flavor", "vca");
+    if (type == "gate") { const bool rule = p.is ("mode", "expand"); return id == "close" || id == "hold" ? ! rule : id == "ratio" || id == "knee" ? rule : true; }
     if (type == "distortion") return id != "mic" || ! p.is ("cab", "none");
     if (type == "phaser" || type == "flanger" || type == "chorus") return id == "rate" ? ! tempo : id == "note" ? tempo : true;
     if (type == "width") {
@@ -250,7 +251,7 @@ namespace {
   }
   Json eqValue (const Json& data, const std::string& field) {
     if (field == "gain") return number (data, "gain");
-    if (field == "linear") return text (data, "linear");
+    if (field == "linear" || field == "show") return text (data, field);
     const auto [i, id] = bandOf (field);
     const auto bands = bandsOf (data);
     if (i < 0 || i >= (int) bands.size()) return {};
@@ -260,7 +261,7 @@ namespace {
   }
   void setEq (Json& data, const std::string& field, const Json& v) {
     if (field == "gain") { data["gain"] = v.is_number() ? std::clamp (v.get<double>(), -24., 24.) : 0.; data["preset"] = ""; return; }
-    if (field == "linear") { data["linear"] = v.is_string() ? v : Json (""); return; }
+    if (field == "linear" || field == "show") { data[field] = v.is_string() ? v : Json (""); return; }
     const auto [i, id] = bandOf (field);
     auto bands = bandsOf (data);
     if (i < 0 || i >= (int) bands.size()) return;
@@ -300,9 +301,22 @@ std::vector<Field> fieldsOf (const std::string& type, const Json& data) {
   const auto heeds = [&] (const char* label, const char* alone) { Field f; f.id = "key"; f.label = label; f.dial.id = "key"; f.dial.label = label; f.options = { { "", alone } }; f.heeds = true; out.insert (std::ranges::find_if (out, [] (const auto& x) { return ! x.group.empty(); }), std::move (f)); };
   if (type == "compressor") heeds ("Reacts to", "Itself");
   if (type == "multiband") heeds ("Other track", "None");
+  if (type == "gate") heeds ("Other track", "None");
   if (type == "phase") heeds ("Compare with", "Left and right");
   if (type == "ring") heeds ("Carrier", "Oscillator");
   return out;
+}
+Dial dialOf (const std::string& type, const std::string& field) {
+  if (type == "eq") {
+    const auto [i, id] = bandOf (field);
+    const auto* d = bandKnob (id);
+    auto out = Dial::from (d ? *d : knob ("gain", "Output", 0, -24, 24, "", "dB", true));
+    if (id == "freq" && i >= 0 && i < 12) out.standard = eq().at ("bands").at ("flat")[(size_t) i].at ("freq").get<double>();
+    return out;
+  }
+  const auto& shape = shapeOf ("effects", type);
+  const auto it = shape.by.find (field);
+  return it == shape.by.end() ? Dial() : Dial::from (*it->second);
 }
 Json valueOf (const std::string& type, const Json& data, const std::string& field) {
   if (type == "eq") return eqValue (data, field);
