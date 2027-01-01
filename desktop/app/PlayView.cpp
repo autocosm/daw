@@ -220,7 +220,8 @@ public:
       const auto id = t->id + "/" + idOf (pads[(size_t) r]);
       const int note = noteOf (pads[(size_t) r]);
       const auto hit = palette (drums::colorOf (*t, idOf (pads[(size_t) r]))).withMultipliedAlpha (d.audible (id) ? 1.f : .4f);
-      if (d.strip() == id) { g.setColour (WHITE.withAlpha (.14f)); g.fillRect (0, r * ROW, getWidth(), ROW - 1); }
+      const bool mine = d.strip() == id;
+      if (mine) { g.setColour (WHITE.withAlpha (.05f)); g.fillRect (0, r * ROW, getWidth(), ROW - 1); }
       for (int c = 0; c < w.columns; c++) {
         const auto box = cell (r, c);
         if (! g.getClipBounds().toFloat().intersects (box)) continue;
@@ -228,7 +229,7 @@ public:
         const bool first_ = c && ! in;
         if (p < 0) { g.setColour (VOID_); g.drawRoundedRectangle (box.reduced (.5f), 4, 1); if (first_) line (g, box); continue; }
         const float dim = w.parts[(size_t) p].now ? 1.f : .72f;
-        g.setColour ((in / stage.beat.grid % 2 ? ODD : EMPTY).withMultipliedAlpha (dim)); g.fillRoundedRectangle (box, 4);
+        g.setColour ((in / stage.beat.grid % 2 ? ODD : EMPTY).overlaidWith (WHITE.withAlpha (mine ? .12f : 0.f)).withMultipliedAlpha (dim)); g.fillRoundedRectangle (box, 4);
         if (first_) line (g, box);
         if (const auto it = w.hits.find ({ note, c }); it != w.hits.end()) {
           const juce::Graphics::ScopedSaveState state (g);
@@ -488,6 +489,7 @@ void DrumStage::mouseDown (const juce::MouseEvent& e) {
   if (e.eventComponent == this && p.x < 12) host.colors (t->id, name);
 }
 juce::Component& DrumStage::grid() { return rows->grid; }
+juce::Component* DrumStage::head (int r) { return rows->slims[r]; }
 juce::Rectangle<int> DrumStage::spotOf (int r, int c) const { return getLocalArea (&rows->grid, rows->grid.cell (r, c).getSmallestIntegerContainer()); }
 bool DrumStage::chase() const { return host.settings().getBoolValue ("followDrums", true); }
 void DrumStage::chase (bool on_) { host.settings().setValue ("followDrums", on_); beat.until = 0; along.setToggleState (on_, juce::dontSendNotification); }
@@ -680,8 +682,8 @@ void DrumStage::arrange() { // the controls above the steps, in as many lines as
 }
 void DrumStage::resized() {
   const int w = std::max (60, getWidth() - STEPS - RIGHT);
-  strip->setBounds (STEPS, 4, w, 56);
-  bar.setBounds (STEPS, 62, w, 30); arrange();
+  strip->setBounds (STEPS, 4, w, 66);
+  bar.setBounds (STEPS, 76, w, 30); arrange();
   line->setBounds (STEPS, std::max (110, bar.getBottom() + 1), w, 19);
   name.setBounds (20, 6, SIDE - 42, 24); groups.setBounds (20, 6, SIDE - 42, 24);
   mute.setBounds (14, 34, 25, 22); solo.setBounds (42, 34, 25, 22); ice.setBounds (70, 34, 25, 22);

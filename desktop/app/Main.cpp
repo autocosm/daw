@@ -10,7 +10,7 @@ namespace {
   class Check : private juce::Timer {
   public:
     /* With `brief`, it stops after the pictures of effects. */
-    Check (ui::Shell& s, const juce::File& f, bool brief, std::function<void (bool)> d) : shell (s), folder (f), done (std::move (d)), onlyEffects (brief) {}
+    Check (ui::Shell& s, const juce::File& f, bool brief, bool drums_, std::function<void (bool)> d) : shell (s), folder (f), done (std::move (d)), onlyEffects (brief), onlyDrums (drums_) {}
     void start() {
       auto& d = shell.desk();
       card = shell.audio.devices.getCurrentAudioDevice() != nullptr;
@@ -28,6 +28,7 @@ namespace {
       if (! d.pool.lost (daw::edit::soundsOf (d.song())).empty()) { finish ("Sounds of the example are missing."); return; }
       if (d.changed()) { finish ("The project counts as changed as soon as it is open."); return; }
       shell.tracks()->fitAll();
+      if (onlyDrums) { drums(); return; }
       if (! card) { told.add ("Nothing was played, since there is no sound card."); effects (0); return; }
       began = juce::Time::getMillisecondCounter();
       d.playPause();
@@ -147,7 +148,12 @@ namespace {
       told.add ("Notes were drawn, moved, copied and deleted, and all of it undone.");
       if (const auto wrong = tryMixer (shell, [this] (const String& n) { picture ("Mixer, " + n); }); wrong.isNotEmpty()) { finish (wrong); return; }
       told.add ("The Mixer, every effect and every kind of sound were tried, and all of it undone.");
-      if (card) record(); else bring();
+      drums();
+    }
+    void drums() {
+      if (const auto wrong = tryDrums (shell, [this] (const String& n) { picture ("Drums, " + n); }); wrong.isNotEmpty()) { finish (wrong); return; }
+      told.add ("Steps were played with, and every drum by itself, and all of it undone.");
+      if (onlyDrums) finish ({}); else if (card) record(); else bring();
     }
     /* Plays two notes on the piano while it records. */
     void record() {
@@ -346,7 +352,7 @@ namespace {
     juce::File song;
     daw::edit::Song wanted;
     bool card = false;
-    const bool onlyEffects;
+    const bool onlyEffects, onlyDrums;
     float loudest = 0;
     std::pair<double, String> slowest;
     juce::uint32 began = 0;
@@ -379,7 +385,7 @@ namespace {
       shell->begin();
       if (at < 0) return;
       if (const int size = args.indexOf ("--size"); size >= 0) window->setSize (args[size + 1].upToFirstOccurrenceOf ("x", false, false).getIntValue(), args[size + 1].fromFirstOccurrenceOf ("x", false, false).getIntValue()); // as on a small screen
-      check = std::make_unique<Check> (*shell, checking, args.contains ("--effects"), [this] (bool well) { setApplicationReturnValue (well ? 0 : 1); quit(); });
+      check = std::make_unique<Check> (*shell, checking, args.contains ("--effects"), args.contains ("--drums"), [this] (bool well) { setApplicationReturnValue (well ? 0 : 1); quit(); });
       check->start();
     }
     void shutdown() override {

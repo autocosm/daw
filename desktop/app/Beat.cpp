@@ -115,7 +115,7 @@ void Beat::edit (const std::function<void (drums::Steps&)>& f) {
   clip = k.id; sync();
 }
 void Beat::press() { from = *block(); held = true; rest (4000); host.desk().begin(); }
-void Beat::drag (const std::function<void (drums::Steps&)>& f) { if (! held) return; host.desk().keep ([&] (Song& s) { drums::change (s, track_, from, grid, alone, f); }); clip = from.id; }
+void Beat::drag (const std::function<void (drums::Steps&)>& f) { held = held && host.desk().holding(); if (! held) return; host.desk().keep ([&] (Song& s) { drums::change (s, track_, from, grid, alone, f); }); clip = from.id; }
 void Beat::release() { if (! std::exchange (held, false)) return; rest (4000); if (host.desk().holding()) host.desk().end(); sync(); }
 void Beat::hit (const std::string& strip, double velocity) {
   const Place at (strip);

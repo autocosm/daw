@@ -115,7 +115,10 @@ std::vector<Field> Effects::fields() const {
   if (! e) return {};
   auto out = fieldsOf (e->type, *e->data);
   const auto& s = host.desk().song();
-  for (auto& f : out) if (f.heeds) for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) if (t->id != strip) f.options.push_back ({ t->id, t->name });
+  for (auto& f : out) if (f.heeds) {
+    for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) if (t->id != Place (strip).track) f.options.push_back ({ t->id, t->name }); // a drum does not hear its own track, which it is a part of
+    for (const auto& t : s.tracks) if (! t->isFrozen()) for (const auto& id : drumStrips (*t)) if (id != strip) f.options.push_back ({ id, t->name + ": " + host.desk().at (id)->name });
+  }
   if (view) {
     std::erase_if (out, [&] (const Field& f) { return ! view->shows (f); });
     if (e->type == "eq" || e->type == "multiband" || e->type == "width") { // the picked band first

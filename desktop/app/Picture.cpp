@@ -376,7 +376,9 @@ TrackChoice::TrackChoice (Subject& s, const juce::String& title, const juce::Str
 void TrackChoice::sync (const std::string& now) {
   std::vector<std::string> all { "" }; juce::StringArray names { alone };
   const auto& s = fx.host.desk().song();
-  for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) if (t->id != fx.strip) { all.push_back (t->id); names.add (str (t->name)); }
+  const auto host_ = Place (fx.strip).track; // a drum does not hear its own track, which it is a part of
+  for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) if (t->id != host_) { all.push_back (t->id); names.add (str (t->name)); }
+  for (const auto& t : s.tracks) if (! t->isFrozen()) for (const auto& id : drumStrips (*t)) if (id != fx.strip) { all.push_back (id); names.add (str (t->name + ": " + fx.host.desk().at (id)->name)); }
   juce::StringArray had; for (int i = 0; i < getNumItems(); i++) had.add (getItemText (i));
   if (all != ids || names != had) { ids = all; clear (juce::dontSendNotification); addItemList (names, 1); }
   const auto it = std::ranges::find (ids, now);

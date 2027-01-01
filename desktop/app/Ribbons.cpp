@@ -144,7 +144,6 @@ void Controls::sync() {
   undo.setEnabled (d.canUndo()); redo.setEnabled (d.canRedo());
   for (auto [b, on_] : { std::pair { &loop, d.song().loop.on }, { &click, d.metronome }, { &count, d.countIn }, { &snap, d.snap } }) b->setToggleState (on_, juce::dontSendNotification);
   for (int i = 0; i < 3; i++) views[i].setToggleState ((int) host.main() == i, juce::dontSendNotification);
-  views[0].ink = t.faint;
   loop.fill = t.loop; loop.fillInk = t.loopInk;
   sign.ground = play.ground = stop.ground = record.ground = t.key;
   record.ink = t.record; record.fill = Colour (0xffd3222a); record.fillInk = WHITE;

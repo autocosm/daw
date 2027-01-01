@@ -110,6 +110,7 @@ bool Desk::change (const std::function<void (Step&)>& about, const Edit& f) {
   if (now == before) return false;
   auto& s = history.mark (before);
   if (about) about (s);
+  for (const auto& t : now.tracks) if (t->type == "drums") if (const auto* had = before.track (t->id); had && had != t.get() && had->drums() != t->drums()) s.sounds.push_back (t->id); // names, places and ways of single drums are kept with their sounds
   edited();
   return true;
 }

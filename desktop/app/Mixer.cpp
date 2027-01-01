@@ -204,7 +204,7 @@ struct Mixer::Channel : juce::Component {
         for (const auto& x : t->sends) { taps.push_back (std::make_unique<Tap> (mixer, id, x, str (song.stripName (x.to)))); sendList.addAndMakeVisible (*taps.back()); }
       }
       for (const auto& x : taps) x->set (x->bus == d.track(), ! d.audible (x->bus));
-      out.say (str (song.stripName (t->to))); out.setTitle (str (t->name) + " plays into " + out.getButtonText());
+      out.say (str (song.stripName (t->to.empty() && drum ? Place (id).track : t->to))); out.setTitle (str (t->name) + " plays into " + out.getButtonText());
       const auto m = modeOf (t->strip);
       const bool folds = t->type == "drums" && ! t->bus;
       moved = moved || split != (m == Mode::split) || close.isVisible() != t->bus || fold.isVisible() != folds || mode.isVisible() == drum;

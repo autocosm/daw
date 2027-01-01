@@ -339,6 +339,9 @@ void Sound::bus() {
   std::vector<const Track*> could, sending;
   size_t feeds = 0;
   for (const auto* list : { &all.tracks, &all.buses }) for (const auto& t : *list) { if (canSend (all, t->id, b.id)) could.push_back (t.get()); if (sendOf (*t, b.id)) sending.push_back (t.get()); feeds += t->to == b.id; }
+  std::vector<std::pair<const Track*, std::string>> single;
+  for (const auto& t : all.tracks) for (const auto& id : drumStrips (*t)) single.emplace_back (t.get(), id);
+  for (const auto& [t, id] : single) { const auto* x = host.desk().at (id); if (sendOf (*x, b.id)) sending.push_back (x); feeds += x->to == b.id; }
   const auto chips = [&] (const char* title_, bool sends) {
     auto& s = section (title_, could.empty() ? "There are no tracks yet." : "");
     for (const auto* t : could) {
@@ -350,6 +353,16 @@ void Sound::bus() {
         else if (is) host.routing().unsend (id, to);
         else host.desk().change ([&] (Song& x) { addSend (x, id, to); });
       };
+      page.addAndMakeVisible (*c);
+      const int w = c->wide();
+      s.parts.emplace_back (std::move (c), w);
+    }
+    for (const auto& [t, id] : single) { // drums that play here, or send here, by themselves: a press takes one away
+      const auto& x = *host.desk().at (id);
+      if (sends ? ! sendOf (x, b.id) : x.to != b.id) continue;
+      auto c = std::make_unique<Chip> (str (t->name + ": " + x.name), paperOf (*t));
+      c->setToggleState (true, juce::dontSendNotification);
+      c->onClick = [this, sends, id, to = b.id] { if (sends) host.routing().unsend (id, to); else host.routing().playInto (id, {}); };
       page.addAndMakeVisible (*c);
       const int w = c->wide();
       s.parts.emplace_back (std::move (c), w);

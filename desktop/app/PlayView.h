@@ -47,6 +47,7 @@ public:
   /* Where a step is, in this component. */
   juce::Rectangle<int> spotOf (int row, int column) const;
   juce::Component& grid();
+  juce::Component* head (int row); // what stands before the steps of a drum
 
 private:
   class Slim; class Song_; class Bars; class Grid; class Rows;
