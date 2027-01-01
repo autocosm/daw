@@ -25,7 +25,9 @@
 <link rel="stylesheet" href="mastering.css">
 <link rel="stylesheet" href="goal.css">
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="zoom.css">
 <script src="src/theme.js"></script>
+<script src="src/zoom.js"></script>
 </head>
 <body>
 <header>
@@ -86,6 +88,7 @@
       <label class="button" for="import">Import</label><input id="import" class="file" type="file" multiple accept="audio/*,.wav,.mp3,.mid,.midi">
       <button id="export-open">Export</button>
       <button id="install" class="main" hidden></button>
+      <button id="zoom" aria-label="Interface size" aria-expanded="false" popovertarget="zoom-box"><span aria-hidden="true">A</span><span aria-hidden="true">A</span></button>
       <button id="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2.5v2M12 19.5v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/><path class="moon" d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg></button>
       <button id="account-open" aria-haspopup="dialog"></button>
     </div>
@@ -178,6 +181,7 @@
   <p id="song-note" role="status"></p>
   <div class="ends"><button type="button" id="song-close">Close</button><button class="main" id="song-go">Write it</button></div>
 </form><ul id="song-list" aria-label="Your requests"></ul></dialog>
+<div id="zoom-box" class="join" popover="auto" role="dialog" aria-label="Interface size"><button type="button" aria-label="Smaller">−</button><button type="button"></button><button type="button" aria-label="Larger">+</button></div>
 <div id="load-box" popover="auto" role="dialog" aria-labelledby="load-title"></div>
 <dialog id="bring" aria-labelledby="bring-title"><div class="bring-top"><h2 id="bring-title"></h2><span id="bring-all"></span></div><div id="bring-tracks" role="group" aria-label="Tracks to import"></div><div id="bring-options"></div><p id="bring-note" role="status"></p><form method="dialog" class="ends"><button value="no">Cancel</button><button class="main" value="yes" id="bring-go" autofocus>Import</button></form></dialog>
 <dialog id="mixing" aria-labelledby="mixing-title"><div class="bring-top"><h2 id="mixing-title"></h2><span id="mixing-all"></span></div><p id="mixing-text"></p><div id="mixing-list"></div><p id="mixing-note" role="status"></p><form method="dialog" class="ends"><button value="no" id="mixing-no">Cancel</button><button class="main" value="yes" id="mixing-go" autofocus></button></form></dialog>

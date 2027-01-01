@@ -137,7 +137,7 @@
         g.globalAlpha = c.mute ? .4 : 1;
         g.fillStyle = on ? '#fff' : paint; g.beginPath(); g.roundRect(x, TOP, w, high, 5); g.fill();
         g.save(); g.clip();
-        g.fillStyle = on ? '#17161c' : ink; g.font = `700 14px ${DAW.FONT}`; if (w > 16) g.fillText(letter, x + 7, TOP + high / 2 + 5);
+        g.fillStyle = on ? '#17161c' : ink; g.font = `600 14px ${DAW.FONT}`; if (w > 16) g.fillText(letter, x + 7, TOP + high / 2 + 5);
         const from = x + 26, wide = w - 33, {pads} = view.source, each = (high - 8) / pads.length;
         if (wide > 20) for (const n of c.notes) { const r = pads.findIndex(p => p.note === n.note), t = n.t - c.offset; if (r >= 0 && t >= 0 && t < c.length) g.fillRect(from + t / c.length * wide, TOP + 4 + r * each, Math.max(1.5, wide / 90), Math.max(1.5, Math.min(3, each - .5))); }
         g.restore();

@@ -146,7 +146,7 @@
       if (talk()) {
         for (const [f1, f2] of [[p().f1a, p().f2a], [p().f1b, p().f2b]]) { g.fillStyle = '#ffffff0a'; g.fillRect(0, vy(f1) * H, w, 1); g.fillRect(vx(f2) * W, 0, 1, H); }
         g.textAlign = 'center'; g.textBaseline = 'middle';
-        for (const [name, f1, f2] of C.VOWELS) { g.font = `700 ${Math.round(clamp(H * .1, 16, 30))}px ${DAW.FONT}`; g.fillStyle = '#ffffff5c'; g.fillText(name, vx(f2) * W, vy(f1) * H); }
+        for (const [name, f1, f2] of C.VOWELS) { g.font = `600 ${Math.round(clamp(H * .1, 16, 30))}px ${DAW.FONT}`; g.fillStyle = '#ffffff5c'; g.fillText(name, vx(f2) * W, vy(f1) * H); }
         g.textBaseline = 'alphabetic'; g.textAlign = 'left';
         const X = v => (vx(P.f2a) + (vx(P.f2b) - vx(P.f2a)) * v) * W, Y = v => (vy(P.f1a) + (vy(P.f1b) - vy(P.f1a)) * v) * H;
         g.strokeStyle = '#ffffff60'; g.lineWidth = 2; g.setLineDash([2, 5]); g.beginPath(); g.moveTo(X(0), Y(0)); g.lineTo(X(1), Y(1)); g.stroke(); g.setLineDash([]);

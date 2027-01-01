@@ -9,10 +9,10 @@
 .goal-part.warm{background:color-mix(in srgb,var(--warm) 42%,var(--key))}.goal-part.warm>i{background:var(--warm)}
 .goal-part.hot{background:color-mix(in srgb,var(--hot) 42%,var(--key))}.goal-part.hot>i{background:var(--hot)}
 .goal-tail{left:100%;width:56px;background:linear-gradient(90deg,var(--line),transparent)}
-.goal-rail .goal-mark{top:63px;width:44px;min-height:0;height:30px;margin-left:-22px;padding:8px 0 0;border:0;border-radius:5px;background:none;color:var(--soft);font-size:16px;line-height:21px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.goal-rail .goal-mark{top:63px;width:44px;min-height:0;height:30px;margin-left:-22px;padding:8px 0 0;border:0;border-radius:5px;background:none;color:var(--soft);font-size:16px;line-height:21px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .goal-mark::before{content:"";position:absolute;left:21px;top:0;width:2px;height:7px;background:currentColor}
 .goal-rail .goal-mark.warm{color:light-dark(#c26c00,#ffb02e)}.goal-rail .goal-mark.hot{color:var(--hot)}
-.goal-now{top:-2px;width:120px;margin-left:-60px;text-align:center;font-size:34px;line-height:38px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;pointer-events:none}
+.goal-now{top:-2px;width:120px;margin-left:-60px;text-align:center;font-size:34px;line-height:38px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums;pointer-events:none}
 .warm .goal-now{color:var(--warm-big)}.hot .goal-now{color:var(--hot)}
 .goal-rail input{-webkit-appearance:none;appearance:none;left:-10px;top:37px;width:calc(100% + 20px);height:26px;margin:0;background:none;cursor:pointer}
 .goal-rail input::-webkit-slider-runnable-track{height:26px;background:none}.goal-rail input::-moz-range-track{height:26px;background:none}
@@ -24,8 +24,8 @@
 .goal-say{margin-top:9px;padding-top:10px;border-top:1.5px solid light-dark(#dfe0e5,#42444f);min-height:81px}
 .goal-say b{display:block;font-size:13px;margin-bottom:2px}.goal-slider .goal-say p{margin:0;font-size:12px;line-height:1.4;color:var(--soft);text-wrap:pretty}
 .warm .goal-say b{color:var(--warm-ink)}.hot .goal-say b{color:var(--hot)}.goal-slider:is(.warm,.hot) .goal-say p{color:var(--ink)}
-.goal-box{position:fixed;inset:auto;margin:0;width:min(436px,96vw);padding:0;border:0;border-radius:10px;background:var(--key);color:var(--ink);box-shadow:0 8px 28px #0006;overflow:visible}
-.goal-button{display:inline-flex;align-items:baseline;gap:6px;min-height:27px;padding:3px 9px}.goal-button b{font-size:14px;font-variant-numeric:tabular-nums}.goal-button span{font-size:12px;font-weight:500}
+.goal-box{position:fixed;inset:auto;margin:0;width:min(436px,96*var(--vw));padding:0;border:0;border-radius:10px;background:var(--key);color:var(--ink);box-shadow:0 8px 28px #0006;overflow:visible}
+.goal-button{display:inline-flex;align-items:baseline;gap:6px;min-height:27px;padding:3px 9px}.goal-button b{font-size:14px;font-variant-numeric:tabular-nums}.goal-button span{font-size:12px;font-weight:400}
 .goal-button.warm b{color:var(--warm-big)}.goal-button.hot b{color:var(--hot)}
 
 /* where they stand */

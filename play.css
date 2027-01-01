@@ -5,7 +5,7 @@
 .play-side h2,.beat-side h2{flex:none;height:34px;margin:0;padding:0 11px;display:flex;align-items:center;font-size:13px;font-weight:700;border-bottom:1.5px solid var(--line)}
 .play-list{flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin}
 .play-tabs{grid-area:1/2;display:flex;align-items:flex-end;gap:2px;padding:0 10px;border-bottom:1.5px solid #3a3848}
-.play-tabs button{min-height:28px;padding:3px 14px;border:0;border-radius:7px 7px 0 0;color:#c9c7d4;font-weight:600}
+.play-tabs button{min-height:28px;padding:3px 14px;border:0;border-radius:7px 7px 0 0;color:#c9c7d4;font-weight:500}
 .play-tabs button:hover{color:#fff}
 .play-tabs [aria-selected=true]{background:var(--tab,#dcdde1);color:#17161c}.play-tabs [aria-selected=true]:hover{color:#17161c}
 .play-stage{grid-area:2/2;position:relative;min-height:0;overflow:hidden}
@@ -15,12 +15,12 @@
 .slim-row{position:relative;display:flex;align-items:center;gap:4px;height:var(--row-high);padding:0 7px 0 16px;background:var(--case);color:var(--ink);border-bottom:1.5px solid var(--line)}
 .slim-row.on{background:var(--key)}
 .dab{position:absolute;inset:0 auto 0 0;width:8px}.slim-row.on .dab{width:10px}
-.slim-name{flex:1;width:0;min-width:0;height:100%;min-height:0!important;padding:0;border:0;background:none;cursor:default;text-align:left;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.slim-name{flex:1;width:0;min-width:0;height:100%;min-height:0!important;padding:0;border:0;background:none;cursor:default;text-align:left;font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .slim-row.silent .slim-name{opacity:.5}
-.slim-row .mute,.slim-row .solo{flex:none;width:23px;min-height:20px;height:20px;padding:0;border-color:var(--line);border-radius:5px;font-size:11.5px;font-weight:700;background:var(--case)}
+.slim-row .mute,.slim-row .solo{flex:none;width:23px;min-height:20px;height:20px;padding:0;border-color:var(--line);border-radius:5px;font-size:11.5px;font-weight:600;background:var(--case)}
 .slim-level{flex:none;position:relative;width:7px;height:calc(100% - 7px);border-radius:3px;background:var(--line);overflow:hidden}
 .slim-level i{position:absolute;inset:0;transform:scaleY(0);transform-origin:bottom;background:var(--ink)}
-#play-panel{flex:none;height:var(--play-panel,max(min(240px,34dvh),min(25dvh,320px)));overflow:auto;background:var(--paint);color:#17161c}
+#play-panel{flex:none;height:var(--play-panel,max(min(240px,34*var(--vh)),min(25*var(--vh),320px)));overflow:auto;background:var(--paint);color:#17161c}
 body #modules #tab-play#tab-play[aria-selected=true]{color:var(--play-on,#17161c)}
 .in-play .keybed{display:none}.in-play .dock{margin-bottom:0}
 .in-play .handy{display:none}

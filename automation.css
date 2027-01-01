@@ -9,7 +9,7 @@ body{--case-now:var(--case)}
 .auto-head{position:sticky;left:0;z-index:3;flex:0 0 var(--gutter);display:flex;align-items:center;gap:4px;padding:0 10px 0 11px;background:var(--case);border-right:1.5px solid var(--line);font-size:12.5px}
 .auto-head::before{content:"";position:absolute;inset:0 auto 0 0;width:8px;background:var(--paint)}
 .auto-head>span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.auto-head output{flex:none;font-variant-numeric:tabular-nums;font-weight:600}
+.auto-head output{flex:none;font-variant-numeric:tabular-nums;font-weight:500}
 .auto-head .close{flex:none}
 .auto-lane{position:relative;flex:1;background:var(--lane)}
 .auto-lane canvas{position:sticky;left:var(--gutter);display:block;height:100%;cursor:crosshair;touch-action:none;outline:0}
@@ -22,10 +22,10 @@ b+.auto-add{margin:0}
 
 .keybed{display:flex;gap:9px}.console-on .keybed{display:none}.keybed #piano{flex:1}
 #hands{flex:none;display:flex;gap:4px}
-#hands button,.wheel{position:relative;height:56px;border:1.5px solid var(--line);border-radius:6px;font-size:11.5px;line-height:1.3;font-weight:500}
+#hands button,.wheel{position:relative;height:56px;border:1.5px solid var(--line);border-radius:6px;font-size:11.5px;line-height:1.3;font-weight:400}
 #hands button{width:58px;min-height:0;padding:0 0 4px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;background:var(--key)}
 #hands button[aria-pressed=true]{background:var(--paint);color:var(--on)}
-#hands kbd{font-size:11.5px;font-weight:700}
+#hands kbd{font-size:11.5px;font-weight:600}
 .wheel{width:36px;overflow:hidden;background:var(--dark);color:#fff;cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:4px;border-color:var(--dark)}
 .wheel i{position:absolute;inset:0;background:repeating-linear-gradient(#fff0 0 5px,#ffffff24 5px 6px);background-position-y:calc(var(--at)*-60px)}
 .wheel i::after{content:"";position:absolute;left:3px;right:3px;height:4px;border-radius:2px;top:calc(4px + (1 - var(--at))*28px);background:#fff}

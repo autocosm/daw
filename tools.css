@@ -4,7 +4,7 @@
 #controls #tool-too{gap:2px;padding:1px 6px 2px;align-content:center}.handy #tool-too .icon{width:14px;height:12px}
 .handy small{font-size:9.5px;line-height:9px;color:var(--soft)}
 .handy .lit{background:var(--ink);color:var(--case);border-color:var(--ink)}
-@media(max-width:1095px){#controls #tool-too,#controls #split{display:none}#controls #tool{min-width:27px;padding:0 4px;border-radius:7px}}@media(max-width:1000px){#controls .edit button{min-width:26px;padding:0 4px}} /* the same can be done from the block menu and by keyboard */
+@media(max-width:1130px){#controls #tool-too,#controls #split{display:none}#controls #tool{min-width:27px;padding:0 4px;border-radius:7px}}@media(max-width:1000px){#controls .edit button{min-width:26px;padding:0 4px}} /* the same can be done from the block menu and by keyboard */
 .menu .command .icon{width:15px;height:15px;margin-right:-12px;flex:none}.menu .command .icon+span{margin-right:auto}
 
 /* while another tool than the pointer is in use, blocks are only something to use it on */
@@ -21,7 +21,7 @@
 .clip:is(:hover,[aria-pressed=true],:focus-visible) :is(.fade,.bow){opacity:1}
 .clip.tight :is(.fade,.bow),.frozen .clip :is(.fade,.bow),.clip .bow[hidden]{display:none}
 .clip .amount{position:absolute;inset:0;display:flex;align-items:flex-end;pointer-events:none;font-style:normal} /* the gain of a selected block of audio, clear of the first point of its line */
-.clip .loud{position:sticky;left:calc(var(--gutter) + 20px);margin:0 4px 4px 20px;padding:0 5px;border-radius:3px;background:#17161c;color:#fff;font-size:11px;font-weight:500;line-height:14px;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:auto;cursor:ns-resize;touch-action:none}
+.clip .loud{position:sticky;left:calc(var(--gutter) + 20px);margin:0 4px 4px 20px;padding:0 5px;border-radius:3px;background:#17161c;color:#fff;font-size:11px;font-weight:400;line-height:14px;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:auto;cursor:ns-resize;touch-action:none}
 .clip.hushed{box-shadow:inset 0 0 0 1.5px #17161c40}.clip.hushed span{opacity:.6}.clip.hushed[aria-pressed=true]{box-shadow:inset 0 0 0 3px light-dark(#17161c,#fff)}
 .clip .retitle{position:sticky;left:calc(var(--gutter) + 3px);width:min(180px,calc(100% - 6px));height:17px;margin:1px 3px;padding:0 4px;border:0;border-radius:3px;background:#fff;color:#17161c;font-size:11.5px}
 .clip span[hidden]{display:none}

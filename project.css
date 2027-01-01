@@ -2,14 +2,14 @@
 #project{justify-self:start;max-width:100%;display:flex;align-items:center;gap:8px;margin-left:-6px;padding:2px 6px;border:0;border-radius:6px}
 #project:is(:hover,[aria-expanded=true]){background:#ffffff1c}
 #project b{font-size:22px;line-height:1.25;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis}#project span{font-size:12px;color:#bdbac9}#project span:empty{display:none}#project .icon{width:15px;height:15px;color:#bdbac9}
-#project-box,#leave,#open-box,#trouble{width:min(430px,94vw);max-width:none}
+#project-box,#leave,#open-box,#trouble{width:min(430px,94*var(--vw));max-width:none}
 #project-form{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 #project-rows{display:grid;gap:9px}#project-rows>*{display:flex;align-items:center;gap:10px;min-height:29px}#project-rows>*>span{flex:0 0 74px}
 #project-rows :is(input,select){font:inherit;color:inherit;height:29px;padding:0 8px;border:1.5px solid var(--line);border-radius:7px;background:none}
 #project-name{flex:1}#project-bpm,#project-sign{width:88px}#project-rows output{flex:1;overflow-wrap:anywhere}#project-rows button{border-color:var(--line)}
 #project-rows .choice{margin:0;flex-wrap:nowrap}#project-rows .choice>span{font-size:inherit}#project-rows .choice>div{border-color:var(--line)}#project-rows .choice [aria-checked=true]{background:var(--ink);color:var(--case)}
 #project-rows>.tall{align-items:flex-start}#project-rows>.tall>span{padding-top:5px}#project-rows>[hidden]{display:none}#project-rows i{font-style:normal;margin-left:10px}
-#start-tracks{flex:1;min-width:0;display:grid;gap:7px;justify-items:start}#start-tracks ul{list-style:none;margin:0;padding:0;width:100%;max-height:min(233px,34dvh);overflow:auto;border:1.5px solid var(--line);border-radius:7px}#start-tracks ul:empty{display:none}
+#start-tracks{flex:1;min-width:0;display:grid;gap:7px;justify-items:start}#start-tracks ul{list-style:none;margin:0;padding:0;width:100%;max-height:min(233px,34*var(--vh));overflow:auto;border:1.5px solid var(--line);border-radius:7px}#start-tracks ul:empty{display:none}
 #start-tracks li{display:flex;align-items:center;gap:6px;padding:3px 7px 3px 4px}#start-tracks li+li{border-top:1px solid var(--line)}
 #start-tracks li :is(input,select){height:26px;border-color:transparent}#start-tracks li :is(input,select):hover{border-color:var(--line)}#start-tracks select{flex:0 0 128px}#start-tracks input{flex:1;min-width:0}#start-tracks input::placeholder{color:var(--soft);opacity:1}
 #start-tracks .close{align-self:center;flex:none}#start-tracks>button{min-height:26px;padding:2px 10px}
@@ -17,7 +17,7 @@
 #empty-song{display:grid;justify-items:center;gap:8px}#empty-song[hidden]{display:none}#empty-song progress{width:220px;height:7px;accent-color:var(--ink)}#empty:has(#empty-song:not([hidden]))>:is(p,#example){display:none}
 #project-note,#open-note{margin:0;color:var(--soft)}:is(#project-note,#open-note):empty{display:none}
 #leave p,#trouble p{margin:8px 0 16px;overflow-wrap:anywhere}#leave h2{overflow-wrap:anywhere}
-#open-box :is(#open-list,#open-demos){list-style:none;margin:12px 0;padding:0;max-height:min(330px,50dvh);overflow:auto;border:1.5px solid var(--line);border-radius:7px}#open-list:empty{display:none}
+#open-box :is(#open-list,#open-demos){list-style:none;margin:12px 0;padding:0;max-height:min(330px,50*var(--vh));overflow:auto;border:1.5px solid var(--line);border-radius:7px}#open-list:empty{display:none}
 #open-box li+li{border-top:1px solid var(--line)}
 #open-box li button{width:100%;border:0;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;text-align:left;padding:7px 10px}
 #open-box li button:hover{background:var(--case)}#open-box li button:focus-visible{outline-offset:-3px}

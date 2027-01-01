@@ -282,7 +282,7 @@
         const hot = this.drag?.which === side || (!this.drag && this.over?.which === side);
         g.globalAlpha = strip.stereo || hot ? 1 : .75;
         g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = strip.stereo || hot ? '#fff' : '#1c1a26'; g.fill(); g.strokeStyle = strip.stereo ? '#1c1a26' : '#fff'; g.lineWidth = 2; g.stroke();
-        g.fillStyle = strip.stereo || hot ? '#17161c' : '#fff'; g.font = `700 11px ${FONT}`; g.textAlign = 'center'; g.fillText(side === 'left' ? 'L' : 'R', x, y + 4); g.textAlign = 'left';
+        g.fillStyle = strip.stereo || hot ? '#17161c' : '#fff'; g.font = `600 11px ${FONT}`; g.textAlign = 'center'; g.fillText(side === 'left' ? 'L' : 'R', x, y + 4); g.textAlign = 'left';
         g.globalAlpha = 1;
         this.ends.push({side, x, y});
       }
@@ -308,7 +308,7 @@
       }
       for (const db of [-12, -6, 0, 6, 12]) { g.fillStyle = db ? '#ffffff1c' : '#ffffff73'; g.fillRect(Math.round(X(db)), this.up, 1, this.high); }
       // louder is to the right: a legend at the top, where a level would be written on an upright EQ
-      g.fillStyle = '#e4e2ec'; g.font = `700 18px ${FONT}`; g.textAlign = 'center';
+      g.fillStyle = '#e4e2ec'; g.font = `600 18px ${FONT}`; g.textAlign = 'center';
       g.fillText('\u2212', X(-9), this.up + 17); g.fillText('+', X(9), this.up + 17);
       const line = (part, color, width) => { g.strokeStyle = color; g.lineWidth = width; g.lineJoin = 'round'; g.beginPath(); for (let r = 0; r < ROWS; r += 1.5) g.lineTo(X(eq.totalDb(freqOf(r), null, part)), this.y(r)); g.stroke(); };
       const parts = [...(eq.splits('left', 'right') ? [['left', '#6fd3ff'], ['right', '#ff9a8f']] : []), ...(eq.splits('mid', 'side') ? [['mid', '#f4e9c8'], ['side', '#d9a2ff']] : [])];
@@ -323,7 +323,7 @@
         g.beginPath(); g.arc(n.x, n.y, i === picked ? 9 : 7.5, 0, 7);
         g.fillStyle = idle ? '#1c1a26' : hue; g.fill(); g.strokeStyle = i === picked || i === hover ? '#fff' : idle ? hue : '#1c1a26'; g.lineWidth = i === picked ? 2.5 : 1.5; g.stroke();
         g.fillStyle = idle ? hue : '#17161c'; 
-        if (DAW.effects.eq.numbered(i)) { const name = eq.label(i); g.font = `700 ${name.length > 1 ? 8 : 10.5}px ${FONT}`; g.fillText(name, n.x, n.y + (name.length > 1 ? 2.8 : 3.8)); }
+        if (DAW.effects.eq.numbered(i)) { const name = eq.label(i); g.font = `600 ${name.length > 1 ? 8 : 10.5}px ${FONT}`; g.fillText(name, n.x, n.y + (name.length > 1 ? 2.8 : 3.8)); }
         else { g.save(); g.translate(n.x - 5.5, n.y - 5.5); g.scale(11 / 24, 11 / 24); g.strokeStyle = g.fillStyle; g.lineWidth = 3.4; g.lineCap = g.lineJoin = 'round'; g.stroke(ICONS[b.type] ??= DAW.iconPath(b.type)); g.restore(); }
         g.globalAlpha = 1;
       });

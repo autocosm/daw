@@ -37,6 +37,7 @@ Paths are from the top of the repository.
 - `src/prints.js`: plays tracks nobody is working on from background recordings when a project is too heavy
 - `src/midifile.js`: reads .mid files: notes, instruments, volume, pan, pitch bend, sustain pedal and modulation wheel
 - `src/project-track.js`: the project track above the channels, with the time signature changes and the window that edits them
+- `src/theme.js`, `theme.css`: light and dark; `src/zoom.js`, `zoom.css`: the size of the interface, see [Interface size](../docs/development/interface.md#interface-size)
 - `src/timeline.js`: the rows, ruler, playhead, and selecting, moving and trimming blocks
 - `src/tools.js`, `tools.css`: the tools for blocks, the marquee, and the commands on blocks; `src/blocks.js`: what those edits do to a project, and fades, gain and mute
 - `src/piano-roll.js`: shows and edits the notes of one block

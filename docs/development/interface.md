@@ -4,7 +4,7 @@ Developer notes. The map of the code is in [`src/`](../../src/README.md).
 
 ## Screen density
 
-The interface is dense on purpose: 13 px text, 29 px buttons, no help text on hover. Standard commands are icon buttons
+The interface is dense on purpose: 12 px text at the normal size (13 px in the stylesheets, see [Interface size](#interface-size)), 27 px buttons, no help text on hover. Standard commands are icon buttons
 (`data-icon` in index.html, shapes in `ICONS` in src/controls.js) and always need an `aria-label`. Row height is `timeline.row`,
 set with `timeline.zoomRows`; below 54 px a track header folds into one line (`.slim`).
 Track and bus names are `DAW.nameField`: part of the surface that selects the track until a double-click (or Return) starts editing.
@@ -23,6 +23,16 @@ They read like the way of the sound: Sound, Piano roll, then a tab for each effe
 'effects' (or 'master') for all of them, `chosen` has the effect, and `adding` is true while + is open, which also shows when a chain is empty.
 When room runs out, all tabs first shrink from 144 px to their names. After that the effects scroll sideways between the other tabs, which stay put: the row fades where
 there is more, the wheel scrolls it, the open tab is brought into view, and an "All 12" button lists the chain (`edges`, `reveal`).
+
+## Interface size
+
+The **AA** button beside light/dark makes everything larger or smaller, from 75 to 150% (`src/zoom.js`, `zoom.css`). 100% is `zoom: 12/13` on the body, so that the 13 px of the
+stylesheets come out as 12 px; the old size is about 108%. The choice stays in that browser and is not part of a project.
+
+- Write sizes as if there were no zoom. `zoom.js` turns what the browser reports (pointer positions, `getBoundingClientRect`, `innerWidth`, `innerHeight`, `elementFromPoint`, `devicePixelRatio`) into the page's own pixels, so these fit `style.left` and `offsetWidth`.
+- In CSS, use `var(--vw)` and `var(--vh)` in place of `vw`, `vh` and `dvh`: `calc(50*var(--vh))`. Pixels in `@media` rules are adjusted by `zoom.js`, so a large size gives the layout of a small window.
+- Draw canvases at `devicePixelRatio`, read at the time of drawing, and they stay sharp. A change of size sends a `resize` event.
+- Weights: 430 for plain text, 400 for what matters less, 500 and 600 for names and values, 700 only for titles and the big display.
 
 ## Light and dark
 
