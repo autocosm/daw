@@ -296,6 +296,11 @@ namespace {
       if (auto* c = now.settings.find (fields.back().id)) { const juce::Point<float> p ((float) c->getWidth() / 2, 20); pull (c, p, p + juce::Point<float> (0, 50)); pull (c, p, p - juce::Point<float> (0, 25)); }
       want (params() != before, str (fields.back().label) + " of " + str (type) + " cannot be turned.");
     }, [&] { return strip (pluck).type == type; });
+    once ("The sample of an audio track", [&] {
+      d.change ([&] (Step& s) { s.sounds.push_back (pluck); }, [&] (Song& s) { auto& t = *s.edit (pluck); setKind (t, "audio"); t.name = "Tried"; for (const auto& k : s.track (left)->clips) if (! k.fileId.empty()) { setSample (t, {}, k.fileId, "Chords"); break; } });
+      d.turn ([&] (Song& s) { for (auto& [type, x] : s.edit (pluck)->sources) if (type == "audio") { setSetting (type, x.edit()["params"], "start", .2); setSetting (type, x.edit()["params"], "end", .7); } });
+      d.mark (pluck); panel.show (View::sound); d.tick(); picture ("the sample of a track");
+    }, [&] { return strip (pluck).source ("audio")->value ("fileId", std::string()) != ""; });
     d.show (room); panel.show (View::sound); d.tick(); picture ("a bus");
 
     // several tracks as one

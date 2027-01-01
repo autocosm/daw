@@ -350,7 +350,7 @@ OneOf::OneOf (const juce::String& name, const juce::StringArray& options, std::f
   before = label.isEmpty() ? 0 : (int) textWidth (font (12), label) + 8;
   int all = 0, widest = 0;
   for (const auto& o : options) { const int w = std::max (28, (int) textWidth (f, o) + 16); widths.push_back (w); all += w; widest = std::max (widest, w); }
-  if (all <= most && options.size() < 8) {
+  if (all <= most && (options.size() < 8 || most > 1000)) {
     natural = before + all;
     for (int i = 0; i < options.size(); i++) {
       auto* b = buttons.add (new Press (options[i]));

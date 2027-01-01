@@ -248,7 +248,7 @@ void Sound::bank() {
 void Sound::sample() {
   const auto id = text (*source(), "fileId");
   const auto* item_ = id.empty() ? nullptr : host.desk().pool.get (id);
-  auto& s = section ({}, item_ ? str (item_->name) : juce::String ("Drop an audio file on this track\u2019s row, or choose one here to play from the keys."_u));
+  auto& s = section();
   press (s, item_ ? "Change the sample" : "Choose a sample", [this, t = track()->id] { if (addSample) addSample (t, {}); });
 }
 void Sound::drums() {
