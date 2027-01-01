@@ -102,9 +102,8 @@ body{--loop:light-dark(#2f6fed,#8ab4ff);--bar:light-dark(#bfc1ca,#3d3f49);--beat
 .mute[aria-pressed=true]{background:var(--ink);color:var(--case)}
 .solo[aria-pressed=true]{background:#ffd23f;color:#17161c}
 
-.keys .ice .icon{width:14px;height:14px;margin:auto}.keys .ice:disabled{opacity:.35}.keys .ice[aria-pressed=true]{background:#bfe3f5;color:#17161c}.keys .ice.busy{animation:icing 1s infinite alternate}@keyframes icing{to{background:#bfe3f5;color:#17161c}}.slim .ice:not([aria-pressed=true],.busy){display:none}
+.keys .ice .icon{width:14px;height:14px;margin:auto}.keys .ice:disabled{opacity:.35}.keys .ice[aria-pressed=true]{background:#bfe3f5;color:#17161c}.keys .ice.busy{animation:icing 1s infinite alternate}@keyframes icing{to{background:#bfe3f5;color:#17161c}}.slim .ice[hidden]{display:block!important;visibility:hidden}
 .frozen .clip{cursor:default}.frozen .clip .edge{display:none}
-.keys .fx{width:27px;font-size:12px}.keys .lit{background:var(--ink);color:var(--case)}
 .both{position:relative;cursor:ns-resize}.strip .both{width:39px;height:37px;margin-bottom:-2px}
 .node{position:absolute;width:14px;height:14px;margin:-8.5px 0 0 -8.5px;border-radius:50%;display:grid;place-items:center;background:var(--key);border:1.5px solid var(--ink);color:var(--ink);font-size:10.5px;line-height:1;cursor:grab}
 .node.right{background:var(--ink);color:var(--case)}.swapped .val{stroke-dasharray:3 6}
