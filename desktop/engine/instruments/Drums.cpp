@@ -38,6 +38,7 @@ struct Drums::Pad {
     note ((int) number (d, "note", 36, 0, 127)), group ((int) number (d, "group", 0, 0, 3)), mute (flag (d, "mute")), solo (flag (d, "solo")), home (text (d, "out").empty()),
     volume (number (d, "volume", 0, -60, 6)), pan (number (d, "pan", 0, -1, 1)), tune (number (d, "tune", 0, -24, 24)), decay (number (d, "decay", LONG, .02, LONG)) {
     gate.connect (place).connect (level);
+    from = &gate;
     const auto& first = Schema::catalog().at ("sources").at ("drums").at ("sounds").at ("synth").at (0);
     Json data;
     if (kind == "synth") {
@@ -47,10 +48,14 @@ struct Drums::Pad {
       data["params"] = defaults;
       data["params"].update (s.contains ("params") && s["params"].is_object() ? s["params"] : first.at ("params"));
       source = make (h, "synth", data, clock, files);
+      const auto& q = data["params"];
+      const auto some = [&] (const char* k, double more = 0) { return number (q, k, 0) > more; };
+      mono = ! (some ("reverb") || some ("chorus") || some ("delay") || some ("unison", 1));
     } else if (kind == "file") {
       const auto f = part (d, "file");
       data = { { "fileId", text (f, "fileId") }, { "params", { { "mode", "once" }, { "pitch", true }, { "root", 60 }, { "start", number (f, "start", 0, 0, 1) }, { "end", number (f, "end", 1, 0, 1) }, { "fadeIn", .001 }, { "fadeOut", .005 }, { "level", 1 } } } };
       source = make (h, "audio", data, clock, files);
+      if (const auto x = files ? files (data["fileId"]) : nullptr) mono = x->sides.size() == 1;
     } else {
       const auto b = part (d, "bank");
       key = number (b, "key", 38, 0, 127);
@@ -61,12 +66,16 @@ struct Drums::Pad {
   }
   Gain &gate, &level;
   Panner& place;
+  bool mono = true;
   Gain *loud = nullptr, *soft = nullptr; // with the level of the machine in it, which its own output has otherwise
   const std::string id, kind;
   const int note, group;
   const bool mute, solo, home;
   double volume, pan, tune, decay, key = 60, drop = 0, dropTime = .05;
   bool changed = false; // its sound, by automation
+  bool eared = false;   // an effect reacts to it
+  Node* from = nullptr; // what its pan gets
+  audio::Zone zone {};  // its volume and pan
   std::unique_ptr<Instrument> source;
 };
 
@@ -81,6 +90,21 @@ void Drums::load (const Json& d) {
     if (pad.home) pad.level.connect (output);
   }
   Instrument::load (d);
+}
+
+Drums::Pad* Drums::find (std::string_view id) const { for (auto& x : pads) if (x->id == id) return x.get(); return nullptr; }
+/* A drum is heard unless it is muted, or others are soloed. */
+bool Drums::open (const Pad& x) const { return std::ranges::any_of (pads, [] (auto& o) { return o->solo; }) ? x.solo : ! x.mute; }
+Node* Drums::sound (const std::string& id) { auto* x = find (id); return x ? &x->gate : nullptr; }
+Node* Drums::out (const std::string& id) { auto* x = find (id); return x ? &x->level : nullptr; }
+bool Drums::mono (const std::string& id) const { const auto* x = find (id); return ! x || x->mono; }
+void Drums::place (const std::string& id, Node& last) { if (auto* x = find (id)) { x->from->disconnect (x->place); x->from = &last; if (! x->eared || open (*x)) last.connect (x->place); } }
+void Drums::listen (const std::string& id) { if (auto* x = find (id); x && ! x->eared) { x->eared = true; if (! open (*x)) x->from->disconnect (x->place); } }
+void Drums::strip (const std::string& id, const Strip& to, int64_t frame) {
+  auto* x = find (id);
+  if (! x || (to.volume.value_or (x->volume) == x->volume && to.pan.value_or (x->pan) == x->pan)) return;
+  x->volume = to.volume.value_or (x->volume); x->pan = to.pan.value_or (x->pan);
+  ctx.rush (x->zone, frame, [&] { aim (x->level.gain, gainOf (x->volume)); aim (x->place.pan, x->pan); });
 }
 
 Node* Drums::way (const std::string& id, bool pre) {
@@ -101,9 +125,11 @@ void Drums::apply (std::string_view id) {
   for (auto& x : pads) apply (*x);
 }
 void Drums::apply (Pad& x) {
+  auto* const was = std::exchange (ctx.zone, &x.zone); // so that somebody who turns it comes after this
   aim (x.level.gain, gainOf (x.volume));
-  for (auto* g : { x.loud, x.soft }) if (g) aim (g->gain, p["level"]);
   aim (x.place.pan, x.pan);
+  ctx.zone = was;
+  for (auto* g : { x.loud, x.soft }) if (g) aim (g->gain, p["level"]);
   if (x.kind == "bank") x.source->move (".tune", { x.tune * 100, {} });
   if (x.changed || x.kind == "bank") x.source->apply ({});
   x.changed = false;
@@ -132,7 +158,7 @@ VoicePtr Drums::start (int note, double velocity, double t, const How&) {
   const auto at = std::ranges::find_if (pads, [&] (auto& x) { return x->note == note; });
   if (at == pads.end()) return nullptr;
   auto& x = **at;
-  if (std::ranges::any_of (pads, [] (auto& o) { return o->solo; }) ? ! x.solo : x.mute) return nullptr;
+  if (! open (x) && ! x.eared) return nullptr;
   for (auto& v : voices) { // a drum cuts off its own last hit, and the others in its group
     auto& h = static_cast<Hit&> (*v);
     if (h.cut || ! (h.pad == x.id || (x.group && std::ranges::any_of (pads, [&] (auto& o) { return o->id == h.pad && o->group == x.group; })))) continue;

@@ -88,6 +88,10 @@ struct Chain {
   const Lane* lane (std::string_view laneId) const;
 };
 
+/* A single drum of a machine, with the effects that it has for itself, between its sound and its pan. Its id is that of the track and that of
+   the drum, "track/drum", so that effects elsewhere can react to it alone. Lanes that move its effects belong to the track, and `motions` has them by what is left of their names. */
+struct Drum : Chain { std::string pad; };
+
 struct Channel : Chain {
   enum class Kind { track, bus };
   Kind kind = Kind::track;
@@ -99,6 +103,7 @@ struct Channel : Chain {
   Json source;             // the settings of what plays them, as they are in the file
   std::vector<DrumWay> ways;
   std::vector<std::string> away; // the drums that are not heard in the machine
+  std::vector<Drum> drums;       // all of them, or none while it is frozen, since a recording does not have them one by one
   bool frozen = false;     // a recording plays in place of the notes
   std::vector<std::string> files() const; // the sounds that its instrument plays
   bool fx = false; // an effects bus: what is sent there is only heard while one of its effects works, see Bus in src/core.js
@@ -131,6 +136,9 @@ struct Project {
 
   double end() const; // seconds, where the last block ends
   int find (std::string_view id) const; // the place in `channels`, or -1
+  /* What an effect can react to: a strip, or with `drum` one of its drums. Of a frozen machine it is all of it. `channel` is -1 for nothing. */
+  struct Place { int channel = -1, drum = -1; bool operator== (const Place&) const = default; };
+  Place place (std::string_view id) const;
   /* What the engine leaves out for now, in sentences. */
   std::vector<std::string> missing() const;
 };

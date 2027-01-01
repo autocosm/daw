@@ -38,6 +38,7 @@ Project still (const Project& p, double t) {
     static_cast<Chain&> (y) = still (static_cast<const Chain&> (c), t);
     effects (y, c, t);
     y.kind = c.kind; y.to = c.to; y.color = c.color; y.type = c.type; y.strip = c.strip; y.sends = c.sends; y.ways = c.ways; y.away = c.away; y.fx = c.fx; y.level = c.level;
+    for (const auto& d : c.drums) { Drum e; static_cast<Chain&> (e) = still (static_cast<const Chain&> (d), t); effects (e, d, t); e.pad = d.pad; y.drums.push_back (std::move (e)); }
     std::vector<Line> mine;
     const auto begins = "snd." + c.type + ".";
     for (const auto& m : c.motions) if (m.id.starts_with (begins)) {
@@ -52,7 +53,7 @@ Project still (const Project& p, double t) {
 
 bool moves (const Project& p) {
   const auto some = [] (const Chain& c) { return ! c.lanes.empty() || ! c.motions.empty(); };
-  return some (p.master) || std::ranges::any_of (p.channels, some);
+  return some (p.master) || std::ranges::any_of (p.channels, [&] (const Channel& c) { return some (c) || std::ranges::any_of (c.drums, some); });
 }
 
 } // namespace daw

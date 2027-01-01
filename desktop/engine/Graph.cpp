@@ -146,6 +146,7 @@ struct Graph::Node {
   std::atomic<int> open { 0 }; // how many of them are not done yet
   bool master = false, passes = true; // `passes`: not muted
   Moves moves;
+  std::vector<std::string> pads; // the ids of its drums
   std::unique_ptr<Rack> rack; // what is made of audio blocks, which holds the sound back by itself. Otherwise `late` does
   Delay late, align;
   std::vector<Out> sends;
@@ -156,10 +157,13 @@ struct Graph::Node {
   Stereo in, aux, out;     // `aux`: what is sent to an effects bus
   bool heeded = false;     // an effect of another strip reacts to this one,
   Stereo tap, before;      // to what comes out of its effects now, or came out a quantum ago
+  struct Drum { int drum; Stereo tap, before; };
+  std::deque<Drum> drums;  // the same for those of its drums that effects elsewhere react to
   std::vector<float> gain, level; // scratch
   Turn ll, rl, lr, rr, fader, gate;
   Glass::Name name = 0;    // for a glass,
-  std::vector<Glass::Name> passed; // and the effects that the rack does not have, since they do nothing
+  std::vector<Glass::Name> passed; // and the effects that the rack does not have, since they do nothing,
+  std::vector<Glass::Name> hushed; // or since their drum plays nothing
   std::atomic<float> peaks[2] { 0, 0 };
   std::atomic<int64_t> worked { 0 }; // in high resolution ticks
 };
@@ -200,7 +204,7 @@ inst::Files filesOf (const SoundMap& sounds) {
 Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, double from, double until) : rate (r), maxBlock ((most + audio::QUANTUM - 1) / audio::QUANTUM * audio::QUANTUM), route (p, r), begun (from), bones (bonesOf (p)), gates (bones) {
   const size_t n = p.channels.size();
   const auto chain = [&] (size_t i) -> const Chain& { return i == n ? p.master : p.channels[i]; };
-  const auto way = [&] (size_t i) -> const Route::Way& { return i == n ? route.master : route.channels[i]; };
+  const auto way = [&] (size_t i) -> const Timing& { return i == n ? route.master : route.channels[i]; };
   const auto place = [&] (const std::string& id) { const int b = p.find (id); return b < 0 ? n : (size_t) b; }; // where there is none, it is the master
 
   /* Who plays into whom, and who has to be there: what comes through to the master, and what an effect of those reacts to. */
@@ -219,7 +223,9 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
     if (needed[i]) return;
     needed[i] = true;
     for (const auto& w : into[i]) need (w.from);
-    for (const auto& e : chain (i).effects) for (const auto& id : e.keys()) if (const int k = p.find (id); k >= 0) need ((size_t) k);
+    const auto hears = [&] (const Chain& c) { for (const auto& e : c.effects) for (const auto& id : e.keys()) if (const int k = p.place (id).channel; k >= 0) need ((size_t) k); };
+    hears (chain (i));
+    if (i < n) for (const auto& d : p.channels[i].drums) hears (d);
   };
   need (n);
 
@@ -228,17 +234,18 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
   for (size_t i = 0; i <= n; i++) {
     auto& x = *nodes.emplace_back (std::make_unique<Node>());
     x.in.size (maxBlock); x.out.size (maxBlock); x.level.resize ((size_t) maxBlock); x.gain.resize ((size_t) maxBlock);
-    x.late = Delay (way (i).held + way (i).latency);
+    x.late = Delay (way (i).lag + way (i).held + way (i).latency);
     if (! needed[i]) continue;
     const auto& c = chain (i);
     if (! c.effects.empty() || (i < n && ! p.channels[i].notes.empty() && ! p.channels[i].frozen)) {
-      auto rack = std::make_unique<Rack> (p, i == n ? -1 : (int) i, rate, way (i).held, clock, [&] (size_t e, const std::string& id) { const auto& w = way (i).waits[e]; const auto it = w.find (id); return it == w.end() ? 0 : it->second; }, files);
+      auto rack = std::make_unique<Rack> (p, i == n ? -1 : (int) i, rate, way (i), clock, files);
       if (! rack->idle) { rack->begin (from); built.push_back (rack.get()); x.rack = std::move (rack); }
       else if (i < n && p.channels[i].fx && ! rack->works()) std::erase_if (into[i], [] (auto& w) { return w.sent; });
     } else if (i < n && p.channels[i].fx) std::erase_if (into[i], [] (auto& w) { return w.sent; }); // an effects bus gets nothing while its effects do nothing
     x.name = Glass::of (c.id);
     if (! x.rack) x.passed.push_back (Glass::of (Glass::instrument (c.id)));
     for (const auto& e : c.effects) if (! x.rack || ! x.rack->has (Glass::of (e.id))) x.passed.push_back (Glass::of (e.id));
+    if (i < n) for (const auto& d : p.channels[i].drums) for (const auto& e : d.effects) if (! x.rack || ! x.rack->has (Glass::of (e.id))) x.hushed.push_back (Glass::of (e.id));
   }
   auto& master = *nodes.back();
   master.master = true;
@@ -247,6 +254,7 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
 
   for (size_t i = 0; i < n; i++) if (needed[i]) {
     const auto& c = p.channels[i];
+    for (const auto& d : c.drums) nodes[i]->pads.push_back (d.pad);
     const auto& gate = gates.channels[i];
     auto& x = *nodes[i];
     x.passes = gate.open;
@@ -293,16 +301,24 @@ Graph::Graph (const Project& p, const SoundMap& sounds, double r, int most, doub
   }
   const std::function<bool (const Node&, const Node&)> reaches = [&] (const Node& a, const Node& b) { return std::ranges::any_of (a.next, [&] (const Node* x) { return x == &b || reaches (*x, b); }); };
   for (auto& x : nodes) if (x->rack) for (const auto& ear : x->rack->ears) {
-    auto& other = *nodes[(size_t) p.find (ear.id)];
-    other.heeded = true;
+    auto& other = *nodes[(size_t) ear.place.channel];
     const bool turns = reaches (*x, other);
-    x->heard.push_back (turns ? &other.before : &other.tap);
+    if (ear.place.drum < 0) { other.heeded = true; x->heard.push_back (turns ? &other.before : &other.tap); }
+    else {
+      auto drum = std::ranges::find (other.drums, ear.place.drum, &Node::Drum::drum);
+      if (drum == other.drums.end()) {
+        other.drums.push_back ({ ear.place.drum, {}, {} }); drum = other.drums.end() - 1;
+        if (other.rack) { other.rack->ways.push_back (other.rack->tap ((size_t) ear.place.drum)); other.apart.push_back (&drum->tap); }
+      }
+      x->heard.push_back (turns ? &drum->before : &drum->tap);
+    }
     if (! turns) after (other, *x);
     else if (std::ranges::find (round, &other) == round.end()) round.push_back (&other);
   }
   if (! round.empty()) maxBlock = audio::QUANTUM;
   for (auto& x : nodes) {
     if (x->heeded) { x->tap.size (maxBlock); x->before.size (maxBlock); }
+    for (auto& d : x->drums) { d.tap.size (maxBlock); d.before.size (maxBlock); }
     if (x->rack) x->aux.size (maxBlock);
   }
 
@@ -318,7 +334,7 @@ const Stereo& Graph::channel (int i) const { return nodes[(size_t) i]->out; }
 
 void Graph::process (const Stretch* s, int howMany, int n, Crew* crew, bool mayWait) noexcept {
   stretches = s; count = howMany; size = n; wait = mayWait;
-  for (auto* x : round) std::swap (x->tap, x->before);
+  for (auto* x : round) { std::swap (x->tap, x->before); for (auto& d : x->drums) std::swap (d.tap, d.before); }
   for (auto* x : order) x->open.store (x->comers, std::memory_order_relaxed);
   next.store (0, std::memory_order_release);
   if (crew && order.size() > 3) crew->run (*this); else work();
@@ -380,6 +396,7 @@ void Graph::render (Node& x) noexcept {
   if (glass) {
     const float *const l = x.in.silent ? nullptr : x.in.l.data(), *const r = x.in.silent ? nullptr : x.in.r.data();
     for (const auto e : x.passed) if (glass->sees (e)) for (int at = 0; at < size; at += Glass::STEP) glass->add (l ? l + at : l, r ? r + at : r, l ? l + at : l, r ? r + at : r, {});
+    for (const auto e : x.hushed) if (glass->sees (e)) for (int at = 0; at < size; at += Glass::STEP) glass->add (nullptr, nullptr, nullptr, nullptr, {});
     if (x.name && glass->seesBeside (x.name)) glass->addBeside (l, r, size);
     glass->ears.add (x.name, l, r, size);
   }
@@ -491,7 +508,7 @@ bool Graph::steer (const Levels& levels, bool now) {
 }
 
 bool Graph::turn (const Turned& t, int64_t frame) {
-  const int i = t.strip.empty() ? (int) nodes.size() - 1 : bones.find (t.strip);
+  const int i = t.strip.empty() ? (int) nodes.size() - 1 : bones.find (std::string_view (t.strip).substr (0, t.strip.find ('/')));
   if (i < 0) return false;
   auto& x = *nodes[(size_t) i];
   if (std::ranges::find (order, &x) == order.end()) return true; // nobody hears it
@@ -502,9 +519,11 @@ void Graph::lend (std::string_view id, const Stereo& s) noexcept { if (const int
 void Graph::take() noexcept { for (auto& x : nodes) x->lent = nullptr; }
 
 std::pair<float, float> Graph::peak (std::string_view id) {
-  const int i = id.empty() ? (int) nodes.size() - 1 : bones.find (id);
+  const auto slash = id.find ('/');
+  const int i = id.empty() ? (int) nodes.size() - 1 : bones.find (id.substr (0, slash));
   if (i < 0) return {};
   auto& x = *nodes[(size_t) i];
+  if (slash != id.npos) { const auto at = std::ranges::find (x.pads, id.substr (slash + 1)); return x.rack && at != x.pads.end() ? x.rack->peak ((size_t) (at - x.pads.begin())) : std::pair<float, float>(); }
   return { x.peaks[0].exchange (0), x.peaks[1].exchange (0) };
 }
 

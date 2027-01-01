@@ -13,7 +13,15 @@ namespace {
 }
 
 Hands::Player::Player (const Project& p, const Channel& c, double rate, int maxBlock, const inst::Files& files) : track (c.id), type (c.type), source (c.source), ctx (rate), hand (ctx) {
-  instrument = inst::make (hand, type, source, { 60 / p.bpm, 0, 0 }, files);
+  const fx::Clock clock { 60 / p.bpm, 0, 0 };
+  Json mine = source;
+  if (type == "drums" && mine.is_object() && mine.contains ("pads") && mine["pads"].is_array()) for (auto& x : mine["pads"]) if (x.is_object()) x["out"] = ""; // all of it goes into the track
+  instrument = inst::make (hand, type, mine, clock, files);
+  if (auto* machine = dynamic_cast<inst::Drums*> (instrument.get()); machine && std::ranges::any_of (c.drums, [] (const auto& d) { return ! d.effects.empty(); })) {
+    std::map<std::string, std::vector<Line>> moving; // it stands still, see Still.h
+    kit = std::make_unique<Kit> (links, hand, *machine, c, clock, moving, [] (size_t) { return Kit::Timing(); },
+      [&] (Kit& now, size_t d, size_t, const std::string& id) -> audio::Node* { for (size_t i = 0; i < c.drums.size(); i++) if (i != d && c.drums[i].id == id) return now.tap (i); return nullptr; }, [] (const std::string&) { return false; });
+  }
   if (instrument) instrument->output.sides (2);
   int size = 1;
   while (size < 4 * maxBlock + 4096) size *= 2;

@@ -16,8 +16,19 @@ public:
   VoicePtr start (int note, double velocity, double t, const How&) override;
   /* Where a drum comes out by itself, after its volume or before it. */
   Node* way (const std::string& pad, bool pre);
+  // ----- for effects of single drums, see Kit.h. All before it plays, and nullptr for one that is not there
+  Node* sound (const std::string& pad);                // what it plays, before its pan. Nothing else may take that
+  bool mono (const std::string& pad) const;            // whether that is the same on both sides
+  void place (const std::string& pad, Node& last);     // its pan gets this instead of what it plays
+  void listen (const std::string& pad);                // somebody reacts to it, so it plays on unheard while it is muted
+  Node* out (const std::string& pad);                  // after its volume, for a meter
+  /* Turns what the strip of a drum has, at once where no automation moves it. */
+  struct Strip { std::optional<double> volume, pan; };
+  void strip (const std::string& pad, const Strip&, int64_t frame);
 private:
   struct Pad;
+  Pad* find (std::string_view id) const;
+  bool open (const Pad&) const;
   void apply (Pad&);
   const Files files;
   std::vector<std::unique_ptr<Pad>> pads;
