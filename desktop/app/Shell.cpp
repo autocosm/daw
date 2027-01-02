@@ -1,5 +1,6 @@
 #include "Shell.h"
 #include "../engine/Names.h"
+#include "../engine/instruments/Recordings.h"
 #include "DawDemos.h"
 
 #include <cmath>
@@ -89,7 +90,7 @@ Shell::~Shell() {
 }
 
 void Shell::begin() {
-  openBank (settings_);
+  openBank (settings_); openRecordings (settings_);
   const auto wrong = audio.open();
   if (! audio.devices.getCurrentAudioDevice()) say (wrong.isNotEmpty() ? wrong : juce::String ("No sound card was found, so nothing can be heard. Choose one under Sound card in the project menu."));
   if (const auto was = desk_.stuck(); ! was.empty()) {
@@ -223,6 +224,10 @@ void Shell::openDemo (const juce::String& id) {
   });
 }
 void Shell::missing() {
+  for (const auto& t : desk_.song().tracks) if (const auto* s = t->type == "sampler" && ! t->clips.empty() && ! t->isFrozen() ? t->source ("sampler") : nullptr) { // read before they are needed
+    const auto name = daw::edit::settingOf ("sampler", s->value ("params", daw::Json::object()), "instrument");
+    daw::inst::Recordings::current()->load (daw::inst::Recordings::kit (name.is_string() ? name.get<std::string>() : std::string()));
+  }
   const auto what = daw::Project::from (desk_.song().json()).missing();
   if (! what.empty() && ! sheet) ask (std::make_unique<MissingSheet> (str (desk_.song().name), what));
 }

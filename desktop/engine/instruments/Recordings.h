@@ -45,6 +45,8 @@ public:
   const Zone* zone (const Kit&, double note, int layer) const;
   /* Its sound. Waits while it is read. nullptr if it can't be. */
   SamplePtr sample (const Zone&) const;
+  /* The same, if it has been read already. */
+  SamplePtr held (const Zone&) const;
   /* Reads all of them in the background, the middle layer first. */
   void load (const Kit&) const;
   /* What is wrong with the files, or nothing. */

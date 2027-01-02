@@ -123,7 +123,7 @@ Recording::Recording (const Song& s, const std::string& strip, const Pool& pool,
   }
   song.tracks.push_back (std::move (t));
   if (const auto lost = Project::from (song.json()).missing(); ! lost.empty() && problem.empty())
-    problem = "This app can\u2019t play the sound of " + from.name + " yet. Freeze it in the Chrome version, and it plays here as well.";
+    problem = from.type == "sampler" ? "The recordings that " + from.name + " plays are not on this computer, so there is nothing to freeze." : "This app can\u2019t play the sound of " + from.name + " yet. Freeze it in the Chrome version, and it plays here as well.";
   for (const auto& x : soundsOf (song)) if (auto o = pool.opener (x)) openers[x] = std::move (o);
 }
 

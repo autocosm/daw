@@ -76,6 +76,8 @@ SamplePtr Recordings::sample (const Zone& z) const {
   return s->sound;
 }
 
+SamplePtr Recordings::held (const Zone& z) const { const auto* s = slot (z); return s && s->ready ? sample (z) : nullptr; }
+
 void Recordings::load (const Kit& k) const {
   const std::scoped_lock held (lock);
   if (! has (k) || ! asked.insert (&k).second) return;

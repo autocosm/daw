@@ -280,6 +280,7 @@ void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, S
     if (played) {
       Glass::Now told;
       if (player) player->show (told); else told.values[0] = -1;
+      if (glass->hand.there) { inst::Instrument::join (told, glass->hand.now); glass->hand.now.ear[0] = nullptr; }
       const auto& a = input.pull();
       const float *const l = a.silent ? nullptr : a.side (0), *const r = a.silent ? nullptr : a.side (a.count > 1 ? 1 : 0);
       glass->add (l, r, l, r, told);

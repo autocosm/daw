@@ -6,6 +6,8 @@
 #include "../engine/Player.h"
 #include "../engine/ProjectFile.h"
 #include "../engine/Render.h"
+#include "../engine/instruments/Instrument.h"
+#include "../engine/instruments/Recordings.h"
 
 namespace {
   using namespace daw;
@@ -74,9 +76,11 @@ namespace {
     void runTest() override {
       const auto only = juce::SystemStats::getEnvironmentVariable ("DAW_ONLY", {});
       const auto run = [&] (const char* which, void (EngineTests::*test)()) { if (only.isEmpty() || only == which) (this->*test)(); };
+      recordings();
 #define RUN(x) run (#x, &EngineTests::x)
       RUN (rooms); RUN (cores); RUN (live); RUN (instruments); RUN (loops); RUN (moves); RUN (steering); RUN (looking); RUN (goesOn); RUN (byHand); RUN (metronome); RUN (disk); RUN (rates); RUN (packed); RUN (writing); RUN (saving); RUN (older); RUN (broken); RUN (strange); RUN (demos);
 #undef RUN
+      inst::Recordings::use (std::make_shared<const inst::Recordings> (juce::File())); samples.deleteRecursively();
     }
 
   private:
@@ -167,6 +171,9 @@ namespace {
         player ("additive", "additive", preset ("additive", 7), notes (5, 57, 7, .4, .4), { { "effects", Json::array ({ effect ("b", "delay", { { "params", { { "mix", .4 } } } }) }) }, { "to", "room" } }),
         player ("wave", "waveform", preset ("waveform", 6), notes (4, 60, 4, .5, .6)),
         player ("midi", "midi", preset ("midi", 4), notes (8, 48, 3, .2, .3)),
+        player ("strings", "strings", preset ("strings", 1), notes (6, 45, 5, .25, .4)),
+        player ("bowed", "strings", { { "params", { { "kind", "bowed" }, { "exciter", "bow" }, { "body", "cello" }, { "strings", 2 } } } }, notes (3, 50, 7, .6, .5)),
+        player ("sampler", "sampler", { { "params", { { "instrument", "wurlitzer" }, { "tremolo", .6 }, { "tremPan", 1 }, { "endless", .5 } } } }, notes (8, 50, 7, .2, .3)),
         player ("drums", "drums", { { "pads", pads } }, notes (12, 36, 2, .15, .1), { { "effects", Json::array ({ effect ("c", "compressor", { { "key", "synth" }, { "params", { { "threshold", -30 } } } }) }) } }) }),
         { { "volume", .5 }, { "buses", Json::array ({ track ("room", Json::array(), { { "effects", Json::array ({ effect ("d", "reverb", Json::object()), effect ("e", "eq", { { "linear", "low" } }) }) } }) }) } });
     }
@@ -221,15 +228,56 @@ namespace {
       expectLessThan (apart (big.heard.l, first, big.heard.l, first + 4410 * 9, 4410 * 5), 1e-6f);
     }
 
+    /* Made-up recordings of the Wurlitzer, but not all of them. */
+    void recordings() {
+      const auto& kit = inst::Recordings::kit ("wurlitzer");
+      const auto at = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("daw-samples-" + juce::Uuid().toString()), to = at.getChildFile ("samples/wurlitzer");
+      to.createDirectory();
+      const auto file = [&] (const inst::Recordings::Zone& z) { return to.getChildFile (juce::String (z.key) + "-" + juce::String (z.layer) + ".mp3"); };
+      size_t n = 0;
+      for (const auto& z : kit.zones) if (z.layer == 1) {
+        WavWriter w (file (z), 44100, 16);
+        const auto length = (int) (44100 * (z.loop ? z.loop->second + .05 : 2));
+        std::vector<float> x ((size_t) length);
+        for (int i = 0; i < length; i++) x[(size_t) i] = .5f * (float) (std::sin (2 * std::numbers::pi * inst::hzOf (z.key) * i / 44100.) * std::pow (10, -z.fall * std::min (i / 44100., z.loop ? z.loop->first : 9.) / 20));
+        w.write (x.data(), x.data(), length); w.close(); n++;
+      }
+      beginTest ("Recordings are found, read and chosen");
+      for (const auto& place : { at, at.getChildFile ("samples"), to }) {
+        const inst::Recordings all (place);
+        expect (all.has (kit) && ! all.has (inst::Recordings::kit ("grand")) && std::abs (all.there (kit) - (double) n / (double) kit.zones.size()) < 1e-9 && all.loaded (kit) == 0, place.getFileName());
+        const auto* z = all.zone (kit, 60, 3);
+        expect (z && z->layer == 1 && std::abs (z->key - 60) < 4, "another layer plays what is missing");
+        expect (! all.trouble (kit).empty() && ! all.trouble (inst::Recordings::kit ("grand")).empty());
+        all.load (kit); for (int i = 0; i < 6000 && all.loaded (kit) < 1; i++) juce::Thread::sleep (5);
+        expect (all.loaded (kit) == 1); const auto s = z ? all.sample (*z) : nullptr;
+        expect (s && s->rate == 44100 && s == all.sample (*z));
+      }
+      const auto& first = *std::ranges::find (kit.zones, 1, &inst::Recordings::Zone::layer);
+      const auto had = file (first); had.replaceWithText ("no sound");
+      { const inst::Recordings all (at); expect (all.sample (first) == nullptr && juce::String (all.trouble (kit)).contains ("could not be read")); }
+      beginTest ("A Sampler without recordings is silent and says so");
+      const auto p = song (Json::array ({ player ("a", "sampler", { { "params", { { "instrument", "wurlitzer" } } } }, Json::array ({ { { "t", 0 }, { "d", 1 }, { "note", 60 }, { "vel", 90 } } })) }));
+      inst::Recordings::use (std::make_shared<const inst::Recordings> (juce::File()));
+      const auto quiet = whole (p, {});
+      expect (juce::FloatVectorOperations::findMaximum (quiet.l.data(), (int) quiet.l.size()) < 1e-6f && p.missing().size() == 1 && juce::String (p.missing()[0]).contains ("recordings"));
+      inst::Recordings::use (std::make_shared<const inst::Recordings> (at));
+      const auto loud = whole (p, {});
+      expect (juce::FloatVectorOperations::findMaximum (loud.l.data(), (int) loud.l.size()) > .01f && p.missing().empty());
+      samples = at;
+    }
+    juce::File samples; // the folder with them, until the tests are over
+
     /* What belongs to an effect that this version doesn't have, or doesn't know, must not get to anything else. */
     void strange() {
       beginTest ("Automation of an effect that is missing here changes nothing");
       const auto notes = Json::array ({ { { "id", "n" }, { "kind", "notes" }, { "start", 0 }, { "offset", 0 }, { "length", 2 }, { "notes", Json::array ({ { { "t", 0 }, { "d", 2 }, { "note", 57 }, { "vel", 100 } } }) } } });
       const auto line = [] (const std::string& id, double a, double b) { return Json { { "id", id }, { "points", Json::array ({ Json::array ({ 0, a }), Json::array ({ 2, b }) }) } }; };
-      for (const auto* type : { "waveform", "synth", "additive", "midi", "drums", "audio" }) for (const auto* lost : { "room", "from tomorrow" }) {
+      for (const auto* type : { "waveform", "synth", "additive", "strings", "sampler", "midi", "drums", "audio" }) for (const auto* lost : { "room", "from tomorrow" }) {
         const bool drums = type == std::string ("drums"), plain = type == std::string ("audio");
         const auto of = [&] (bool with) {
           Json one = track ("a", plain ? Json::array ({ block ("x", 0, 2) }) : notes, { { "type", type } });
+          if (type == std::string ("sampler")) one["sources"]["sampler"] = { { "params", { { "instrument", "wurlitzer" } } } };
           if (drums) one["sources"]["drums"] = { { "pads", Json::array ({ { { "id", "p" }, { "name", "Kick" }, { "note", 57 }, { "kind", "synth" }, { "effects", with ? Json::array ({ effect ("e2", lost, Json::object()) }) : Json::array() } } }) } };
           if (with) { one["effects"] = Json::array ({ effect ("e1", lost, Json::object()) }); one["lanes"] = Json::array ({ line ("fx.e1.pedal", 0, 1), line ("fx.e1.mix", 0, 1), line ("fx.e1.cutoff", 50, 9000), line ("fx.e1.level", 0, .1), line ("snd.drums.p.fx.e2.mix", 0, 1), line ("snd.drums.p.fx.e2.pedal", 0, 1) }); }
           return song (Json::array ({ one }));
@@ -513,6 +561,32 @@ namespace {
           player.glass.leave ("something else"); card.run (.1); expect (player.glass.count() > seen, "it goes on"); const auto there = player.glass.count();
           player.glass.leave (Glass::instrument ("lead")); card.run (.1); expect (player.glass.count() == there, "it ends");
         }
+      }
+      beginTest ("Shows which notes sound, and how a string stands");
+      for (const auto* type : { "sampler", "strings" }) {
+        const bool strings = type == std::string ("strings");
+        const auto list = Json::array ({ { { "t", .2 }, { "d", 1 }, { "note", 57 }, { "vel", 100 } }, { { "t", .4 }, { "d", 1.5 }, { "note", 64 }, { "vel", 30 } } });
+        const Json source { { "params", strings ? Json { { "kind", "fretted" }, { "release", .05 }, { "reverb", 0 } } : Json { { "instrument", "wurlitzer" }, { "release", .05 }, { "reverb", 0 } } } };
+        Player player; player.prepare (RATE, 256); player.open (std::make_shared<const Project> (song (Json::array ({ EngineTests::player ("lead", type, source, list) }))), {}); player.play();
+        player.glass.look (Glass::instrument ("lead"), "lead");
+        Card card (player); card.begin();
+        const auto now = [&] { const auto at = player.glass.count() - 1; std::vector<int> out; for (int k = 2; k < Glass::MANY; k++) if (const auto x = (int) player.glass.value (k, at)) out.push_back (x); return out; };
+        const auto until = [&] (double t) { while (player.position() < t) card.run (.02); };
+        until (.35); expect (now() == std::vector<int> { 57 * 128 + 100 }, juce::String (type) + ", the first");
+        until (.6); expect (now() == std::vector<int> { 64 * 128 + 30, 57 * 128 + 100 }, juce::String (type) + ", both, the newest first");
+        int shapes = 0; float far = 0;
+        for (int64_t at = player.glass.count() - Glass::STEP * 100; at < player.glass.count(); at += Glass::STEP) if (player.glass.value (1, at) > 0) { shapes++; for (int i = 0; i < 97; i++) far = std::max (far, std::abs (player.glass.at (Glass::earL, at - at % Glass::STEP + i))); }
+        expect (strings ? shapes > 5 && shapes < 40 && far > 1e-5f : shapes == 0, juce::String (type) + ": " + juce::String (shapes) + " shapes, up to " + juce::String (far, 6));
+        until (1.8); expect (now() == std::vector<int> { 64 * 128 + 30 }, juce::String (type) + ", the other one is over");
+        until (2.9); expect (now().empty(), juce::String (type) + ", both are over");
+        player.hands.on ("lead", 60, 90); // the same for a key that is pressed
+        bool seen_ = false; for (int i = 0; i < 200 && ! seen_; i++) { card.run (.02); seen_ = now() == std::vector<int> { 60 * 128 + 90 }; juce::Thread::sleep (2); }
+        expect (seen_, juce::String (type) + ", by hand");
+        bool stood = ! strings; for (int i = 0; i < 100 && ! stood; i++) { card.run (.02); for (int64_t at = player.glass.count() - Glass::STEP * 8; at < player.glass.count(); at += Glass::STEP) stood = stood || player.glass.value (1, at) > 0; }
+        expect (stood, "how its string stands");
+        player.hands.off ("lead", 60);
+        for (int i = 0; i < 200 && seen_; i++) { card.run (.05); seen_ = ! now().empty(); juce::Thread::sleep (2); }
+        expect (! seen_, juce::String (type) + ", and not any more once it is let go of");
       }
       beginTest ("Hears every strip at once, and how far others turn them down");
       {

@@ -34,7 +34,7 @@ void Instrument::on (int note, double velocity, double t, const How& how) {
   off (note, t, how);
   const auto v = start (note, velocity, t, how);
   if (! v) return;
-  v->slot = slot (note, how);
+  v->slot = slot (note, how); v->note = note; v->strength = velocity;
   lean (*v, t, how.wheels);
   track (v, t);
   keys.push_back (v);
@@ -44,25 +44,62 @@ void Instrument::off (int note, double t, const How& how) {
   if (! v) return;
   std::erase (keys, v);
   v->release (t);
+  tell (*v);
 }
 void Instrument::track (const VoicePtr& v, double t) {
-  begun[count++ % begun.size()].store (1 + (int64_t) std::llround (t * ctx.rate), std::memory_order_relaxed);
+  v->mark = count++;
+  tell (*v);
+  begun[v->mark % begun.size()].from.store (1 + (int64_t) std::llround (t * ctx.rate), std::memory_order_relaxed);
   voices.push_back (v);
   while (voices.size() > most) {
     const auto oldest = voices.front();
     oldest->kill (ctx.now());
+    tell (*oldest);
     std::erase (keys, oldest);
     voices.pop_front();
     dying.push_back (oldest);
   }
 }
 void Instrument::panic() {
-  for (auto& v : voices) v->kill (hand.now());
+  for (auto& v : voices) { v->kill (hand.now()); tell (*v); }
   dying.splice (dying.end(), voices);
   keys.clear();
 }
+void Instrument::tell (const Voice& v) {
+  if (count - v.mark > begun.size()) return; // a newer one has its place
+  auto& m = begun[v.mark % begun.size()];
+  const double ends = v.over();
+  m.what.store (v.note * 128 + std::clamp ((int) std::lround (v.strength), 1, 127), std::memory_order_relaxed);
+  m.to.store (ends >= FOREVER / 2 ? std::numeric_limits<int64_t>::max() : (int64_t) std::llround (ends * ctx.rate), std::memory_order_relaxed);
+}
+void Instrument::show (Glass::Now& now) noexcept {
+  const auto here = ctx.frame();
+  constexpr size_t MOST = Glass::MANY - NOTES;
+  std::array<std::pair<int64_t, int>, MOST> all {};
+  int64_t last = -1;
+  for (const auto& m : begun) {
+    const auto at = m.from.load (std::memory_order_relaxed) - 1;
+    if (at < 0 || at > here) continue;
+    last = std::max (last, at);
+    if (m.to.load (std::memory_order_relaxed) <= here) continue;
+    std::pair<int64_t, int> x { at + 1, m.what.load (std::memory_order_relaxed) };
+    for (auto& y : all) if (x.first > y.first) std::swap (x, y);
+  }
+  now.values[0] = last < 0 ? -1.f : (float) ((double) (here - last) / ctx.rate);
+  for (size_t i = 0; i < MOST; i++) now.values[NOTES + i] = (float) all[i].second;
+}
+void Instrument::join (Glass::Now& a, const Glass::Now& b) noexcept {
+  const bool first = b.values[0] >= 0 && (a.values[0] < 0 || b.values[0] < a.values[0]); // the newest note is of b
+  std::array<float, Glass::MANY - NOTES> all {};
+  size_t n = 0;
+  for (const auto* x : { first ? &b : &a, first ? &a : &b }) for (size_t i = NOTES; i < x->values.size() && n < all.size(); i++) if (x->values[i] > 0) all[n++] = x->values[i];
+  std::ranges::copy (all, a.values.begin() + NOTES);
+  if (first) a.values[0] = b.values[0];
+  if (b.ear[0] && (first || ! a.ear[0])) { a.ear[0] = b.ear[0]; a.values[1] = b.values[1]; }
+}
 void Instrument::sweep() {
   const double now = ctx.now() - .02;
+  for (const auto& v : voices) tell (*v); // one that slides is another note now
   for (auto* list : { &voices, &dying }) for (auto it = list->begin(); it != list->end(); ) {
     if ((*it)->over() > now) { ++it; continue; }
     std::erase (keys, *it);

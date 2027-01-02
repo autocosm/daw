@@ -1,12 +1,18 @@
 'use strict';
 /* Made-up songs that use most of the DAW at once: instruments, effects, buses, sends, automation. Each is a function that fills the open project. */
 const Songs = {
-  /* The beginning of the first demo song of the Chrome version, up to its first stunt, without its strings,
-     which the engine does not have yet. */
+  /* A demo song of the Chrome version, without its stunts, which the engine does not have yet. */
+  async demo(project, demo) {
+    await DAW.openDemo(project, demo);
+    project.stunts.load();
+    await Promise.all(project.clips.filter(k => k.fileId).map(k => project.pool.load(k.fileId)));
+  },
+
+  /* The beginning of the first one, up to its first stunt. */
   async example(project) {
     await DAW.openDemo(project, DAW.demos[0]);
     const end = project.beat * 4 * 20;
-    for (const c of [...project.channels]) if (c.type === 'strings') project.engine.removeChannel(c); else c.clips = c.clips.filter(k => k.start + k.length <= end + .01);
+    for (const c of [...project.channels]) c.clips = c.clips.filter(k => k.start + k.length <= end + .01);
     project.stunts.load();
     await Promise.all(project.clips.filter(k => k.fileId).map(k => project.pool.load(k.fileId)));
   },
@@ -118,6 +124,24 @@ const Songs = {
     pad.setLanes([{id: `fx.${opened.id}.start`, points: [[0, -50], [6, -20]]}, {id: `fx.${opened.id}.hold`, points: [[1, .02], [6, .3]]}, {id: `fx.${opened.id}.spread`, points: [[2, 0], [8, 1.5]]}]);
     bass.setLanes([{id: `fx.${wah.id}.pedal`, points: [[0, 0], [2, 1], [4, .2], [7, .9]]}, {id: `fx.${wah.id}.mode`, points: [[0, 'pedal'], [8, 'follow'], [10, 'trigger']]}, {id: `fx.${wah.id}.drive`, points: [[3, 0], [9, 24]]}]);
     four.setLanes([{id: `fx.${moved.id}.rate`, points: [[0, .5], [10, 6]]}, {id: `fx.${moved.id}.type`, points: [[0, 'peak'], [5, 'low'], [8, 'talk']]}]);
+  },
+
+  /* Strings of every kind and recorded pianos: strummed chords, slides, bends and the pedal, one note at a time, automation of what makes them up, and another
+     recording for the same keys. */
+  plucked(project) {
+    const {add, fx, notes} = Songs.tools(project, 'Plucked', 96), chords = [[50, 57, 62, 66], [47, 54, 59, 62], [43, 55, 59, 67], [45, 52, 61, 64]];
+    const strum = add('strings', 'Guitar', 'Steel-string guitar', {volume: -6, pan: -.3}, notes(chords.flatMap((c, i) => [0, 1.5, 2.5].flatMap(b => c.map(n => [i * 4 + b, 1.2, n, 70 + b * 14])))));
+    strum.source.set('strum', .03);
+    const cello = add('strings', 'Cello', 'Cello', {volume: -9}, notes([[0, 3.8, 50], [4, 3.8, 47], [8, 2, 55, 110], [10, 2, 54], [12, 4, 52]]));
+    const sitar = add('strings', 'Sitar', 'Sitar', {volume: -9, pan: .4}, notes([[2, 1, 62], [3, 1, 66], [6, 2, 71], [9, .5, 69], [9.5, .5, 67], [10, 2, 66], [14, 2, 61]]));
+    const keys = add('sampler', 'Lo-fi piano', 'Worn tape', {volume: -7}, notes(chords.flatMap((c, i) => c.map((n, k) => [i * 4 + k * .5, 3 - k * .5, n + 12, 60 + k * 15]))));
+    const wurli = add('sampler', 'Wurlitzer', 'Side-to-side tremolo', {volume: -8}, notes(Array.from({length: 32}, (_, i) => [i / 2, .45, chords[i >> 3][i % 4] + 12 * (i % 3 === 0), 30 + i * 3 % 97])));
+    strum.clips[0].ctl = {bend: [[0, 0], [1, 2], [1.6, 0]]}; keys.clips[0].ctl = {sustain: [[0, 1], [2.2, 0], [2.5, 1], [6, 0]], mod: [[3, 0], [5, 1]]};
+    sitar.source.set('mono', true); sitar.source.set('glide', .1);
+    strum.setLanes([{id: 'snd.strings.mute', points: [[0, 0], [4, .8], [6, 0]]}, {id: 'snd.strings.position', points: [[2, .1], [8, .4]]}]);
+    cello.setLanes([{id: 'snd.strings.force', points: [[0, .3], [4, .9]]}, {id: 'snd.strings.bodySize', points: [[3, .8], [8, 1.6]]}]);
+    keys.setLanes([{id: 'snd.sampler.cutoff', points: [[0, 900], [5, 12000]]}]); wurli.setLanes([{id: 'snd.sampler.tremolo', points: [[0, .1], [6, 1]]}, {id: 'snd.sampler.touch', points: [[0, -1], [8, 1]]}, {id: 'snd.sampler.endless', points: [[3, 0], [4, 1]]}]);
+    fx(wurli, 'chorus', 'Gentle'); fx(strum, 'eq');
   },
 
   /* What the songs above are made with. */

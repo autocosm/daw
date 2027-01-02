@@ -6,7 +6,7 @@ namespace daw::edit {
 
 // ---------- tracks
 /* What can play a track, in the order in which it is offered, and what each is called. */
-inline constexpr const char* KINDS[] { "audio", "midi", "drums", "waveform", "synth", "additive" };
+inline constexpr const char* KINDS[] { "audio", "midi", "drums", "waveform", "synth", "additive", "strings", "sampler" };
 std::string kindName (std::string_view type);
 
 /* Adds a track with the next color and a flat EQ, and gives back its id. Without a name it is "Channel n". `at` is its place, or -1 for the last one. */

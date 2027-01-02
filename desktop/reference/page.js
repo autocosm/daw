@@ -83,7 +83,8 @@
     /* One of the made-up songs of songs.js: its project as a zip, and the mix. */
     async song(name) {
       Math.seed(11);
-      await Songs[name](DAW.project);
+      const demo = DAW.demos.find(d => d.id === name);
+      await (demo ? Songs.demo(DAW.project, demo) : Songs[name](DAW.project));
       const d = DAW.project.toJSON(), {blob, lost} = await DAW.saveZip(DAW.project, d, quiet);
       if (lost.length) throw new Error('Lost: ' + lost);
       await send(`songs/${name}/project.zip`, await blob.arrayBuffer());

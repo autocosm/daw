@@ -12,7 +12,7 @@ namespace {
   constexpr double KEEP = 30, RING = .5; // seconds that an instrument stays after it was played last, and one that was replaced once it is silent
 }
 
-Hands::Player::Player (const Project& p, const Channel& c, double rate, int maxBlock, const inst::Files& files) : track (c.id), type (c.type), source (c.source), ctx (rate), hand (ctx) {
+Hands::Player::Player (const Project& p, const Channel& c, double rate, int maxBlock, const inst::Files& files) : track (c.id), type (c.type), source (c.source), name (Glass::of (Glass::instrument (c.id))), ctx (rate), hand (ctx) {
   const fx::Clock clock { 60 / p.bpm, 0, 0 };
   Json mine = source;
   if (type == "drums" && mine.is_object() && mine.contains ("pads") && mine["pads"].is_array()) for (auto& x : mine["pads"]) if (x.is_object()) x["out"] = ""; // all of it goes into the track
@@ -30,7 +30,7 @@ Hands::Player::Player (const Project& p, const Channel& c, double rate, int maxB
 }
 
 /* Makes sound up to a sample, counted from the first that ever went out. */
-void Hands::Player::produce (int64_t until) noexcept {
+void Hands::Player::produce (int64_t until, bool tell) noexcept {
   const auto size = ring[0].size();
   while (born + ctx.frame() < until) {
     ctx.begin();
@@ -41,6 +41,13 @@ void Hands::Player::produce (int64_t until) noexcept {
       for (int i = 0; i < QUANTUM; i++) ring[c][(size_t) (at + i) & (size - 1)] = bus.silent ? 0 : from[i];
     }
     if (! bus.silent) last = at + QUANTUM;
+    if (tell) {
+      const auto had = told.now.ear[0];
+      told.now = {}; told.there = true;
+      instrument->show (told.now);
+      if (told.now.ear[0]) std::copy_n (told.now.ear[0], QUANTUM, told.ear.begin());
+      if (told.now.ear[0] || had) { told.now.ear[0] = told.ear.data(); told.now.values[1] = 1; } // a shape waits until somebody takes it
+    }
     ctx.end();
   }
 }
@@ -240,7 +247,7 @@ void Hands::begin (int64_t out, int n) noexcept {
   bool any = false;
   for (auto& s : seats) if (auto* p = s.load()) {
     if (p->born < 0) { p->last = out; p->born = out; }
-    p->produce (out + n + QUANTUM);
+    p->produce (out + n + QUANTUM, glass && glass->sees (p->name));
     any = any || p->last > out;
   }
   for (auto& s : scraps) if (auto* g = s.load()) {
@@ -260,8 +267,17 @@ void Hands::lend (Graph& graph, int64_t from, int n, float gain, float rise) noe
     std::fill_n (x.sound.l.data(), n, 0.f); std::fill_n (x.sound.r.data(), n, 0.f);
     return &x.sound;
   };
+  auto* const seen = graph.glass;
+  if (seen) seen->hand.there = false;
   for (auto& s : seats) if (auto* p = s.load(); p && p->born >= 0) {
-    p->produce (from + n);
+    const bool tell = glass && glass->sees (p->name);
+    p->produce (from + n, tell);
+    if (seen && tell && p->told.there) {
+      auto& to = seen->hand;
+      if (to.there) inst::Instrument::join (to.now, p->told.now); else { to.now = p->told.now; to.there = true; }
+      if (to.now.ear[0] == p->told.ear.data()) { to.ear = p->told.ear; to.now.ear[0] = to.ear.data(); }
+      p->told.now.ear[0] = nullptr; p->told.now.values[1] = 0;
+    }
     if (p->last <= from) continue;
     auto* to = of (p->track);
     if (! to) continue;

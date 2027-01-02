@@ -52,6 +52,8 @@ int chosenPart (const std::string& source, const Json& settings);
 void useInstrument (const std::string& source, Json& settings, const Preset&);
 /* The name of what plays: a preset, a file, a kit. Empty for a sound of one's own. */
 std::string presetName (const std::string& source, const Json& settings);
+/* Has a Sampler play other recordings. A preset that nobody has turned anything of makes way for the first one of those. Otherwise only the recordings change. */
+void chooseRecordings (Json& settings, const std::string& instrument);
 std::string partName (const Json& part); // of an instrument on a MIDI track
 
 /* A file for an audio track to play from the keys, or for one of its drums, whose name is then the file's unless it has one of its own. */
