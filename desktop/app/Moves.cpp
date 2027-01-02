@@ -14,7 +14,6 @@ using Steer = daw::edit::Steering;
 
 namespace {
   constexpr float NEAR = 8, EDGE = 5; // pixels around a point that count as the point, and that a curve stays away from the top and the bottom
-  constexpr double SAME = 1e-4;
   double number (const Json& v) { return v.is_number() ? v.get<double>() : v.is_boolean() ? (double) v.get<bool>() : 0; }
   juce::String nameOf (const Song& s, const std::string& owner) { return owner.empty() ? juce::String ("the master") : str (s.stripName (owner)); }
   Colour paintOf (const Song& s, const std::string& owner) { const auto* t = s.strip (owner); return t ? paperOf (*t) : Colour (0xff8b8d99); }

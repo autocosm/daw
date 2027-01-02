@@ -29,6 +29,7 @@ class Learner {
 public:
   explicit Learner (Desk& d) : desk (d) {}
   ~Learner() { stop(); worker.finish(); }
+  void begin (const std::string& strip, const std::string& effect);
   /* Begins with an effect of a strip, or stops if that one is being done. */
   void press (const std::string& strip, const std::string& effect);
   void stop();

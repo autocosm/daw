@@ -1,4 +1,5 @@
 /* What the comparison with Chrome cannot tell: several cores, live playback, long files from the disk, and files that are read and written. */
+#include "../engine/effects/Ducker.h"
 #include "../engine/effects/Compare.h"
 #include "../engine/Catalog.h"
 #include "../engine/Names.h"
@@ -225,7 +226,7 @@ namespace {
       beginTest ("Automation of an effect that is missing here changes nothing");
       const auto notes = Json::array ({ { { "id", "n" }, { "kind", "notes" }, { "start", 0 }, { "offset", 0 }, { "length", 2 }, { "notes", Json::array ({ { { "t", 0 }, { "d", 2 }, { "note", 57 }, { "vel", 100 } } }) } } });
       const auto line = [] (const std::string& id, double a, double b) { return Json { { "id", id }, { "points", Json::array ({ Json::array ({ 0, a }), Json::array ({ 2, b }) }) } }; };
-      for (const auto* type : { "waveform", "synth", "additive", "midi", "drums", "audio" }) for (const auto* lost : { "envelope", "debleed", "from tomorrow" }) {
+      for (const auto* type : { "waveform", "synth", "additive", "midi", "drums", "audio" }) for (const auto* lost : { "room", "from tomorrow" }) {
         const bool drums = type == std::string ("drums"), plain = type == std::string ("audio");
         const auto of = [&] (bool with) {
           Json one = track ("a", plain ? Json::array ({ block ("x", 0, 2) }) : notes, { { "type", type } });
@@ -435,6 +436,7 @@ namespace {
       for (const auto& t : std::vector<Try> { { "a band of the EQ", made ("eq", Json::object(), { { "bands", bands }, { "gain", 0 } }), "5", 0, .25 }, { "a band of the EQ that is off", made ("eq", Json::object(), { { "bands", bands }, { "on", false } }), "5", 0, .25 },
                                               { "a band of the Multiband", made ("multiband", multi), "1", 0, .0625 }, { "what a band reacts to", made ("multiband", multi), "1 key", 0, .25 },
                                               { "what a gate reacts to", made ("gate", gate), "key", 0, .25 }, { "what a gate takes away", made ("gate", gate), "taken", .225, .225 },
+                                              { "what an Envelope Filter reacts to", made ("envelope", { { "low", 1000 }, { "mix", 0 } }), "key", 0, .25 },
                                               { "a band of the Width", made ("width", Json::object()), "3", 0, .25 }, { "the sides alone in Phase Control", made ("phase", { { "delay", 1 } }), "side", 0, 0 }, { "a neutral Phase Control in mono", made ("phase", Json::object()), "mono", .25, .25 },
                                               { "the same loudness of a Maximizer", made ("maximizer", { { "gain", 12 }, { "ceiling", 0 } }), "same", .25 * .5, .25 * .5 } }) {
         beginTest (juce::String ("Listens to ") + t.what);
@@ -461,6 +463,35 @@ namespace {
         const auto [c, d] = tones();
         expectWithinAbsoluteError (c, low, .002, "the low tone afterwards"); expectWithinAbsoluteError (d, high, .002, "the high tone afterwards");
         expectLessThan (step (card.heard.l, at), 1.2f, "clicks");
+      }
+      beginTest ("De-Bleed takes another track away, and can be heard without that, or only what it takes");
+      {
+        constexpr int TAPS = 8192, PRE = 882, LATE = 100; // what it has learned: the other track comes half as loud and 100 samples later
+        std::vector<uint8_t> bytes (TAPS * 2); bytes[(PRE + LATE) * 2] = 0xff; bytes[(PRE + LATE) * 2 + 1] = 0x7f;
+        const auto flat = [] (double v) { auto a = Json::array(); for (int i = 0; i < fx::BLEED_BANDS; i++) a.push_back (v); return a; };
+        const Json learned { { "rate", RATE }, { "refs", 1 }, { "sides", 1 }, { "first", flat (-6) }, { "left", flat (-40) }, { "fall", 30 }, { "clean", 5 }, { "level", -6 }, { "arrive", LATE / RATE }, { "high", .5 }, { "data", juce::Base64::toBase64 (bytes.data(), bytes.size()).toStdString() } };
+        const auto fx1 = [&] (bool knows) { auto e = made ("debleed", { { "duck", 0 } }, { { "key", "b" } }); if (knows) e["learned"] = learned; return e; };
+        const auto songOf = [&] (const Json& e) { return song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 30) }), { { "effects", Json::array ({ e }) } }), track ("b", Json::array ({ block ("y", 0, 30) }), { { "strip", { { "volume", -60 } } } }) })); };
+        const SoundMap two { { "x", sound (30, [a = sine (100, .25f), b = sine (700, .1f)] (int c, int64_t i) { return a (c, i) + (i >= LATE ? b (c, i - LATE) : 0); }) }, { "y", sound (30, sine (700, .2f)) } };
+        RenderOptions o; o.from = 1; o.to = 1.6;
+        const auto n = (size_t) (RATE / 5);
+        const auto tones = [&] (const std::vector<float>& x) { return std::pair (level (x, 100, x.size() - n, n), level (x, 700, x.size() - n, n)); };
+        const auto plain = whole (songOf (made ("gain", Json::object())), two, o), waits = whole (songOf (fx1 (false)), two, o);
+        double most = 0; for (size_t i = 0; i < plain.l.size(); i++) most = std::max (most, (double) std::abs (plain.l[i] - waits.l[i]));
+        expect (most < 1e-5, "It changes something before it has learned: " + juce::String (most, 6));
+        const auto p = std::make_shared<const Project> (songOf (fx1 (true)));
+        const auto with = [&] (const std::string& listen) { auto x = p->channels[0].effects[0]; x.data["listen"] = listen; return std::vector<Turned> { { "a", x } }; };
+        Player player; player.prepare (RATE, 256); player.open (p, two); player.play(); player.glass.look ("fx1");
+        Card card (player); card.begin(); card.run (1.2);
+        const auto [low, bleed] = tones (card.heard.l);
+        expectWithinAbsoluteError (low, .25, .003, "what this microphone has of its own"); expectLessThan (bleed, .003, "the bleed");
+        float ear = 0; const auto seen = player.glass.count(); for (int64_t i = seen - 2000; i < seen; i++) ear = std::max (ear, player.glass.at (Glass::earL, i)); expectWithinAbsoluteError (ear, .2f, .01f, "the other microphone");
+        for (const auto& [what, a, b] : { std::tuple ("taken", 0., .1), std::tuple ("point2", 0., .1), std::tuple ("aside", .25, .1), std::tuple ("", .25, 0.) }) {
+          auto now = with (what)[0]; if (what == std::string ("point2")) now.effect.data["params"]["freq2"] = 700;
+          player.tweak ({ now }, [p, e = now.effect] { auto x = std::make_shared<Project> (*p); x->channels[0].effects[0] = e; return x; });
+          std::pair<double, double> got; for (int i = 0; i < 60; i++) { card.run (.3); got = tones (card.heard.l); if (std::abs (got.first - a) < .01 && std::abs (got.second - b) < .01 && i > 2) break; juce::Thread::sleep (10 + 5 * i); }
+          expectWithinAbsoluteError (got.first, a, .01, juce::String ("its own sound, ") + what); expectWithinAbsoluteError (got.second, b, .01, juce::String ("the bleed, ") + what);
+        }
       }
       beginTest ("Shows what an instrument plays, and when its last note began");
       {

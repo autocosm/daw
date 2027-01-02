@@ -1,6 +1,7 @@
 #pragma once
 /* What the parts of the window ask of the whole. */
 #include "../edit/Freeze.h"
+#include "../edit/Learn.h"
 #include "../edit/Pen.h"
 #include "../edit/Touch.h"
 #include "Controls.h"
@@ -30,6 +31,8 @@ public:
   virtual daw::edit::Freezer& freezer() = 0;
   virtual void freeze (const std::string& track) = 0;
   virtual void acceptFreeze (const std::string& track) = 0;
+  /* What De-Bleed learns with. */
+  virtual daw::edit::Learner& learner() = 0;
   /* A line at the foot of the window. */
   virtual void say (const juce::String&) = 0;
   virtual void projectMenu (juce::Component& under) = 0;

@@ -97,7 +97,6 @@ namespace {
       if (id == "f1a" || id == "f2a" || id == "f1b" || id == "f2b") return talk;
       return id == "rate" ? ! tempo : id == "note" ? tempo : true;
     }
-    if (type == "debleed") return stem == "freq" || stem == "width" ? p.num ("amount" + k) != 0 : true;
     if (type == "distortion") return id != "mic" || ! p.is ("cab", "none");
     if (type == "phaser" || type == "flanger" || type == "chorus") return id == "rate" ? ! tempo : id == "note" ? tempo : true;
     if (type == "width") {

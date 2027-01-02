@@ -97,9 +97,10 @@ bool Learner::holds() const {
   return e && text (*e->data, "key") == run->key;
 }
 void Learner::press (const std::string& strip, const std::string& id) {
-  const bool same = run && run->id == id;
+  if (run && run->id == id) stop(); else begin (strip, id);
+}
+void Learner::begin (const std::string& strip, const std::string& id) {
   if (run) stop();
-  if (same) return;
   const auto& s = desk.song();
   const auto* e = effectOf (s, strip, id);
   if (! e || e->type != "debleed") return;
