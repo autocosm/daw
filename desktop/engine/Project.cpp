@@ -292,7 +292,7 @@ bool knowsEffect (std::string_view type) {
   return all.contains (type);
 }
 bool knowsSource (std::string_view type) {
-  static const std::set<std::string, std::less<>> all { "audio", "midi", "waveform", "synth", "additive", "drums" };
+  static const std::set<std::string, std::less<>> all { "audio", "midi", "waveform", "synth", "additive", "strings", "drums" };
   return all.contains (type);
 }
 std::vector<std::string> Project::missing() const {

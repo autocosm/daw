@@ -172,6 +172,7 @@ std::unique_ptr<Instrument> make (Hand& hand, std::string_view type, const Json&
   if (type == "waveform") x = makeWaveform (hand);
   else if (type == "synth") x = makeSubtractive (hand);
   else if (type == "additive") x = makeAdditive (hand);
+  else if (type == "strings") x = makeStrings (hand);
   else if (type == "midi") x = makeMidi (hand);
   else if (type == "audio") x = makeKeys (hand, files);
   else if (type == "drums") x = makeDrums (hand, files);

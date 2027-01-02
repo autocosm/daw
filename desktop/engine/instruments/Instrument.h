@@ -95,7 +95,7 @@ public:
   void sweep();
   size_t sounding() const { return voices.size(); }
   /* For whoever looks at it, from the sound's thread: the seconds since its newest note began, or -1. */
-  void show (Glass::Now& now) const noexcept {
+  virtual void show (Glass::Now& now) noexcept {
     const auto to = ctx.frame();
     int64_t last = -1;
     for (const auto& x : begun) if (const auto at = x.load (std::memory_order_relaxed) - 1; at <= to) last = std::max (last, at);
@@ -137,6 +137,7 @@ Json steady (std::string_view type, Json source, const std::vector<Line>&);
 std::unique_ptr<Instrument> makeWaveform (Hand&);
 std::unique_ptr<Instrument> makeSubtractive (Hand&);
 std::unique_ptr<Instrument> makeAdditive (Hand&);
+std::unique_ptr<Instrument> makeStrings (Hand&);
 std::unique_ptr<Instrument> makeMidi (Hand&);
 std::unique_ptr<Instrument> makeKeys (Hand&, const Files&);
 std::unique_ptr<Instrument> makeDrums (Hand&, const Files&);
