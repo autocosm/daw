@@ -671,7 +671,21 @@ namespace {
       now.look (Look::routing); d.tick(); picture ("the patch bay of the Sampler");
       const auto all = daw::inst::Recordings::current();
       daw::inst::Recordings::use (std::make_shared<const daw::inst::Recordings> (juce::File()));
-      now.look (Look::graph); d.tick(); picture ("a Sampler without recordings"); now.look (Look::knobs); d.tick(); picture ("its knobs");
+      now.look (Look::graph); d.tick(); picture ("a Sampler without recordings");
+      { // the button, without a connection
+        auto& fetch = shell.fetch(); const auto load = fetch.load;
+        fetch.load = [] (const juce::String&, const std::function<bool (int64_t)>&) -> juce::MemoryBlock { throw std::runtime_error ("No."); };
+        juce::Button* get = nullptr; if (auto* k = now.synth()->kits()) for (auto* c : k->getChildren()) if (auto* b = dynamic_cast<juce::Button*> (c); b && b->getButtonText() == "Get the recordings" && b->isVisible()) get = b;
+        want (get != nullptr, "There is no button to get the recordings.");
+        if (get) {
+          get->onClick(); want (fetch.busy() && get->getButtonText() == "Stop", "The recordings are not fetched."); shell.follow(); picture ("a Sampler that gets its recordings");
+          for (int i = 0; i < 4000 && fetch.busy(); i++) { juce::Thread::sleep (5); fetch.tick(); }
+          want (! fetch.busy() && shell.said().startsWith ("The recordings could not be downloaded"), "It does not say that there is no connection: " + shell.said());
+          shell.follow(); want (get->isVisible() && get->getButtonText() == "Get the recordings", "The recordings can't be asked for again.");
+        }
+        fetch.load = load;
+      }
+      now.look (Look::knobs); d.tick(); picture ("its knobs");
       daw::inst::Recordings::use (all);
     }, [&] { return true; });
     now.look (Look::knobs); d.tick();

@@ -54,7 +54,7 @@ For each: the sound itself, all its presets, and automation of every setting. Co
 - [x] 3 · Pitch bend with its range, mod wheel, sustain pedal
 - [x] 4 · Save an own preset of a sound
 - [x] 5 · String Model: strings modeled by physics (33 presets)
-- [x] 5 · Sampler: grand piano, lo-fi piano and Wurlitzer, from recordings that stay out of the repository (17)
+- [x] 5 · Sampler: grand piano, lo-fi piano and Wurlitzer, from recordings that stay out of the repository and that the app downloads when asked to (17)
 
 ## Effects
 

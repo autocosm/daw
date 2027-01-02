@@ -49,6 +49,7 @@ public:
   void main (Main) override;
   daw::edit::Freezer& freezer() override { return ice; }
   daw::edit::Learner& learner() override { return learner_; }
+  daw::edit::Fetch& fetch() override { return fetch_; }
   void freeze (const std::string& track) override;
   void acceptFreeze (const std::string& track) override;
   void say (const juce::String&) override;
@@ -162,6 +163,7 @@ private:
   daw::edit::Pen pen_ { desk_ };
   daw::edit::Freezer ice { desk_ };
   daw::edit::Learner learner_ { desk_ };
+  daw::edit::Fetch fetch_;
   daw::edit::Workload work;
   Hearing ears { *this };
   Main above = Main::arrange;
