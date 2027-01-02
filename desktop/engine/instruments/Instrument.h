@@ -138,6 +138,7 @@ std::unique_ptr<Instrument> makeWaveform (Hand&);
 std::unique_ptr<Instrument> makeSubtractive (Hand&);
 std::unique_ptr<Instrument> makeAdditive (Hand&);
 std::unique_ptr<Instrument> makeStrings (Hand&);
+std::unique_ptr<Instrument> makeSampler (Hand&);
 std::unique_ptr<Instrument> makeMidi (Hand&);
 std::unique_ptr<Instrument> makeKeys (Hand&, const Files&);
 std::unique_ptr<Instrument> makeDrums (Hand&, const Files&);

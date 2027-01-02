@@ -63,7 +63,7 @@ add_library(daw_engine STATIC
   engine/effects/Compare.cpp engine/effects/Bleed.cpp engine/effects/BleedLearn.cpp engine/effects/Debleed.cpp engine/effects/Ducker.cpp engine/effects/Envelope.cpp engine/effects/Gate.cpp engine/effects/Hand.cpp engine/effects/Maximizer.cpp engine/effects/Modulation.cpp engine/effects/Multiband.cpp engine/effects/Parts.cpp engine/effects/Phase.cpp engine/effects/Reverb.cpp engine/effects/Ring.cpp engine/effects/Rotary.cpp
   engine/effects/Saturation.cpp engine/effects/Space.cpp engine/effects/Width.cpp
   engine/instruments/Additive.cpp engine/instruments/Cables.cpp engine/instruments/Calm.cpp engine/instruments/Dls.cpp engine/instruments/Drums.cpp engine/instruments/Instrument.cpp engine/instruments/Keys.cpp
-  engine/instruments/Midi.cpp engine/instruments/StringModel.cpp engine/instruments/Strings.cpp engine/instruments/Synth.cpp engine/instruments/Tone.cpp engine/instruments/Waveform.cpp
+  engine/instruments/Midi.cpp engine/instruments/Recordings.cpp engine/instruments/Sampler.cpp engine/instruments/StringModel.cpp engine/instruments/Strings.cpp engine/instruments/Synth.cpp engine/instruments/Tone.cpp engine/instruments/Waveform.cpp
   engine/Automation.cpp engine/Catalog.cpp engine/Crew.cpp engine/Curve.cpp engine/Graph.cpp engine/Hands.cpp engine/Kit.cpp engine/Lanes.cpp engine/Limiter.cpp engine/Loudness.cpp engine/Mp3Writer.cpp engine/Names.cpp engine/Notes.cpp engine/Player.cpp
   engine/Project.cpp engine/ProjectFile.cpp engine/Rack.cpp engine/Render.cpp engine/Route.cpp engine/Show.cpp engine/Sounds.cpp engine/WindowsDecoder.cpp engine/Still.cpp engine/Upgrade.cpp)
 if(NOT MSVC)

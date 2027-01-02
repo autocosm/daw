@@ -1,6 +1,7 @@
 #include "Project.h"
 #include "Catalog.h"
 #include "Upgrade.h"
+#include "instruments/Recordings.h"
 
 #include <algorithm>
 #include <functional>
@@ -292,13 +293,13 @@ bool knowsEffect (std::string_view type) {
   return all.contains (type);
 }
 bool knowsSource (std::string_view type) {
-  static const std::set<std::string, std::less<>> all { "audio", "midi", "waveform", "synth", "additive", "strings", "drums" };
+  static const std::set<std::string, std::less<>> all { "audio", "midi", "waveform", "synth", "additive", "strings", "sampler", "drums" };
   return all.contains (type);
 }
 std::vector<std::string> Project::missing() const {
   using Names = std::vector<std::string>;
   std::vector<std::pair<std::string, Names>> silent; // the tracks of every kind that cannot be played
-  Names past;
+  Names past, bare; // `bare`: those whose recordings are not here
   const auto once = [] (Names& all, const std::string& x) { if (std::ranges::find (all, x) == all.end()) all.push_back (x); };
   const auto called = [] (const char* part, const std::string& type) { const auto& all = at (Schema::catalog(), part); return text (at (all, type.c_str()), "label", type.empty() ? "something unknown" : type); };
   const auto look = [&] (const Chain& c) { for (const auto& e : c.effects) if (e.on && ! knowsEffect (e.type)) once (past, called ("effects", e.type) + " on " + c.name); };
@@ -306,6 +307,7 @@ std::vector<std::string> Project::missing() const {
     look (c);
     for (const auto& d : c.drums) look (d);
     if (c.kind != Channel::Kind::track) continue;
+    if (c.type == "sampler" && ! c.notes.empty() && ! c.frozen && ! inst::Recordings::current()->has (inst::Recordings::kit (text (at (c.source, "params"), "instrument", "")))) bare.push_back (c.name);
     if (! c.notes.empty() && ! c.frozen && ! knowsSource (c.type)) {
       const auto kind = called ("sources", c.type);
       auto it = std::ranges::find (silent, kind, [] (const auto& x) { return x.first; });
@@ -317,6 +319,7 @@ std::vector<std::string> Project::missing() const {
   const auto list = [] (const Names& all) { std::string out; for (size_t i = 0; i < all.size(); i++) out += (i == 0 ? "" : i + 1 < all.size() ? ", " : all.size() > 2 ? ", and " : " and ") + all[i]; return out; };
   Names out;
   for (const auto& [kind, names] : silent) out.push_back ((names.size() == 1 ? "Silent, since it is played by the " : "Silent, since they are played by the ") + kind + ": " + list (names) + ".");
+  if (! bare.empty()) out.push_back ("Silent, since the recordings of the Sampler are not on this computer: " + list (bare) + ".");
   if (! past.empty()) out.push_back ("Effects that are skipped: " + list (past) + ".");
   if (! at (at (json, "stunts"), "list").empty()) out.push_back ("The stunts are skipped.");
   return out;

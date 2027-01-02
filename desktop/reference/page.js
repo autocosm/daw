@@ -113,6 +113,7 @@
         strip: {defaults: DAW.STRIP, volume: DAW.VOLUME, send: DAW.SEND, pan: DAW.PAN}, block: {gain: DAW.Blocks.GAIN},
         sources: Object.fromEntries(Object.values(DAW.types).map(C => [C.type, {label: C.label, settings: C.schema.map(setting), presets: C.presets,
           ...C === DAW.types.midi && {standIns: Array.from({length: 128}, (_, i) => DAW.standInPatch(i)).map(p => Object.fromEntries(Object.entries(p).filter(([k, v]) => v !== DAW.synthDefaults[k])))},
+          ...C.type === 'sampler' && {library: DAW.samplerLibrary},
           ...C === D && {knobs: {pad: DAW.drumKnobs.pad.map(setting), drop: DAW.drumKnobs.drop.map(setting), span: DAW.drumKnobs.span.map(setting)}},
           ...C === D && {kits: Object.fromEntries(D.kits.map(k => [k, D.inKit(k)])), sounds: D.sounds, names: D.NAMES}}])),
         effects: Object.fromEntries(Object.values(DAW.effects).map(C => [C.type, {label: C.label, ...C === EQ ? {bands: {flat: C.flat(), types: C.TYPES, places: C.PLACES, range: C.RANGE, duck: C.DUCK}, phases: C.PHASES} : {settings: C.schema.map(setting)}, presets: C.presets.map(([name, params, use]) => ({name, params, ...use && {use}}))}])),
