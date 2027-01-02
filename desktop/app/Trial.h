@@ -14,3 +14,5 @@ juce::String tryDrums (ui::Shell&, const std::function<void (const juce::String&
 juce::String tryMixer (ui::Shell&, const std::function<void (const juce::String&)>& picture);
 /* Writes two sounds and a MIDI file that can be brought in. */
 std::vector<juce::File> makeArrivals (const juce::File& folder);
+/* Made-up recordings for the Sampler in the place of real ones: plain tones that fade, or stand still where it goes round. */
+void makeRecordings (const juce::File& folder);
