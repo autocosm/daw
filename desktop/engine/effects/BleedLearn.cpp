@@ -47,7 +47,7 @@ public:
     /* How loud both are, moment by moment. From here on this sound stands `pre` later than it is, so that a filter can reach back. High frequencies count for more than their
        level, since the low ones are much louder in most sounds. */
     for (const bool mine : { true, false }) for (const auto* d : mine ? xs : rs) for (size_t b = 0; b < count; b++) {
-      const int64_t shift = mine ? pre : 0;
+      const int64_t shift = pre; // of both, so that the bleed stands beside what it comes from
       double s = 0;
       for (int64_t i = std::max<int64_t> (1, (int64_t) b * B - shift), z = (int64_t) (b + 1) * B - shift; i < z; i++) { const double v = (*d)[(size_t) i] - .9 * (*d)[(size_t) i - 1]; s += v * v; }
       (mine ? Ex : Er)[b] += s / (double) (mine ? X : R);
