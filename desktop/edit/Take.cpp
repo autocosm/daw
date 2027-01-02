@@ -12,22 +12,22 @@ namespace {
 Take::Take (Desk& d) : desk (d) {
   when = [this] (int64_t at) { return desk.player.heard (at, late); };
   ticks = [] { return juce::Time::getHighResolutionTicks(); };
-  desk.jumps = [this] { finish(); };
+  desk.jumps[this] = [this] { finish(); };
 }
-Take::~Take() { desk.player.setEndless (false); desk.also = nullptr; desk.jumps = nullptr; }
+Take::~Take() { desk.player.setEndless (false); desk.also = nullptr; desk.jumps.erase (this); }
 
 double Take::loopLength() const { const auto& l = desk.song().loop; return l.on && l.has() ? l.end - l.start : 0; }
 
-void Take::start (const std::string& track) {
+void Take::start (const std::string& track, bool steering) {
   if (on() || ! desk.song().track (track)) return;
-  id = track; block = newId();
+  id = track; block = newId(); only = steering;
   notes.clear(); open.clear(); played.clear(); closed = known = 0; round = 0;
   const auto& l = desk.song().loop;
   begun = desk.player.position();
   const bool playing = desk.player.playing();
   if (! playing && loopLength() > 0 && (begun < l.start || begun >= l.end - 1e-3)) begun = l.start; // where Play goes
   far = begun;
-  desk.player.setEndless (true);
+  if (! only) desk.player.setEndless (true);
   if (! playing) desk.playPause();
 }
 
@@ -71,7 +71,7 @@ void Take::close (int pitch, Spot s) {
   closed++;
 }
 void Take::note (bool down, int pitch, double velocity, int64_t at) {
-  if (! on()) return;
+  if (! on() || only) return;
   auto s = spot (at);
   if (! s || (round == 0 && s->t < begun - EARLY)) return;
   if (s->round == 0) s->t = std::max (s->t, begun);
@@ -202,12 +202,12 @@ void Take::finish() {
     id.clear();
     desk.again();
     if (some) { const auto* t = desk.song().track (track); say ("Recorded the pedal and wheels into the blocks on " + (t ? t->name : std::string()) + "."); }
-    else say ("Nothing was played, so nothing was recorded.");
+    else say (only ? "The pedal and the wheels are kept in blocks of notes, and there was none." : "Nothing was played, so nothing was recorded.");
   }
 }
 
 std::optional<Take::Shown> Take::shown() const {
-  if (! on()) return {};
+  if (! on() || only) return {};
   Shown x { begun, far, notes };
   for (auto& n : x.notes) { x.start = std::min (x.start, n.t); if (n.d <= 0) n.d = std::max (.02, (far >= n.t ? far : desk.song().loop.end) - n.t); x.far = std::max (x.far, n.t + n.d); }
   return x;

@@ -21,8 +21,12 @@ namespace {
     static const std::map<std::string, std::map<std::string, double, std::less<>>, std::less<>> coarse = [] {
       std::map<std::string, std::map<std::string, double, std::less<>>, std::less<>> all {
         { "reverb", { { "decay", .5 }, { "bright", .4 } } }, { "compressor", { { "color", .1 } } }, { "eq", { { "duck", .06 } } },
+        { "gate", { { "hold", .25 }, { "range", .04 }, { "ratio", .04 }, { "knee", .04 }, { "threshold", .03 } } }, { "debleed", { { "low", .1 }, { "high", .1 } } },
+        { "envelope", { { "hold", .25 }, { "start", .03 }, { "full", .03 }, { "dyn", .03 }, { "bend", .03 } } },
+        { "sampler", { { "reverbSize", .5 }, { "drive", .06 } } }, { "strings", { { "reverbSize", .5 }, { "drive", .06 }, { "bodySize", .4 }, { "bodyRing", .4 }, { "alongRoot", .4 } } },
         { "synth", { { "reverbSize", .5 }, { "drive", .06 } } }, { "additive", { { "reverbSize", .5 }, { "drive", .06 }, { "tilt", .06 }, { "odd", .06 }, { "morph", .04 } } } };
       for (const char* k : { "size", "decay", "distance", "density", "bright", "hold", "holdNote" }) all["space"][k] = .5;
+      for (const char* k : { "width", "depth", "height", "decay", "scatter", "micX", "micY", "micZ", "spread", "angle", "turn" }) all["room"][k] = .16;
       for (int n = 1; n <= 6; n++) {
         const auto i = std::to_string (n);
         for (const char* k : { "bandFreq", "band", "bandQ" }) all["space"][k + i] = .5;

@@ -155,7 +155,7 @@ void Controls::follow() {
   const auto& d = host.desk();
   const bool on_ = d.player.playing();
   if (play.getToggleState() != on_) { play.setToggleState (on_, juce::dontSendNotification); play.icon = on_ ? Icon::pause : Icon::play; play.name (on_ ? "Pause" : "Play"); play.repaint(); }
-  if (const bool r = host.take().on(); record.getToggleState() != r) { record.setToggleState (r, juce::dontSendNotification); record.name (r ? "Stop recording" : "Record notes"); }
+  if (const bool r = host.take().recording(); record.getToggleState() != r) { record.setToggleState (r, juce::dontSendNotification); record.name (r ? "Stop recording" : "Record notes"); }
   if (const auto s = str (d.song().bars().at (d.player.position()).text()); s != sign.getButtonText()) { sign.setButtonText (s); sign.setTitle ("Signature: " + s); if (const int w = (int) textWidth (font (15, Weight::bold), s); w != signWide) { signWide = w; resized(); } }
 }
 void Controls::resized() {

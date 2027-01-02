@@ -36,6 +36,7 @@ public:
   /* The fader and the pan of the track, as a controller has them, from 0 to 1 and from -1 to 1. */
   std::function<void (bool pan, double value)> strip;
   std::function<void()> changed;         // other notes, or wheels
+  std::function<bool()> writing;         // whether the pedal and the wheels are to be recorded, also while no notes are
   double range = 2;                      // semitones that the pitch wheel goes
   bool resting = false;                  // nothing can be played now
   std::function<juce::uint32()> clock = [] { return juce::Time::getMillisecondCounter(); }; // for the wheel that moves by itself

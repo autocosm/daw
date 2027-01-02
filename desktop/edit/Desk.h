@@ -80,7 +80,15 @@ public:
   /* Plays only one part of what an effect works on, such as one band, until it is told something else. Nothing for all of it again. It is not part of the song. */
   void listen (const std::string& strip, const std::string& effect, const std::string& part);
   const std::string& listening() const { return ear.part; }
-  std::function<void()> jumps;      // called before the song stops, or goes on somewhere else
+  std::map<const void*, std::function<void()>> jumps; // called before the song stops, or goes on somewhere else, by who wants to know
+  /* Called after an edit, with the song as it was, and whether that made a step for undo. Not for undo itself. */
+  std::function<void (const Song& before, bool step)> edits;
+  /* Whether somebody has something in hand that is not in the song yet, as while a knob is recorded, and what puts it there before the song is saved. */
+  std::function<bool()> midway;
+  std::function<void()> settled;
+  /* Has all edits with the same number be one step, whoever made them, as long as no other step comes between. Call it from `edits`, or before a `turn`. */
+  void gather (int number, const Song& before, bool step);
+  void ungather (int number); // forgets that step if nothing came of it
   void setBpm (double);
   void setLoop (double start, double end);
   void loopOn (bool);
@@ -140,6 +148,7 @@ private:
   void sync (std::optional<double> at = {});
   void edited();
   void tidy();
+  void leave();
   struct { std::string strip, effect, part; } ear;
   std::string shown, pad, anchor;
   std::vector<std::string> marks, picks;

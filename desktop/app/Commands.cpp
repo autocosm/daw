@@ -303,7 +303,8 @@ void Shell::notesMenu (double at) {
 
 // ---------- playing by hand
 void Shell::record() {
-  if (take_.on()) { take_.finish(); return; }
+  if (take_.recording()) { take_.finish(); return; }
+  take_.finish();
   const auto* t = desk_.current();
   if (! t || t->bus) { say (t ? "A bus has no sound of its own to play. Select a track first." : "Add a track first."); return; }
   if (t->isFrozen()) { say (str (t->name) + " is frozen, so it plays a recording of its notes. Unfreeze it to record more."); return; }

@@ -17,9 +17,10 @@ public:
   double late = 0; // seconds from when sound is made until it comes out of the speakers
 
   bool on() const { return ! id.empty(); }
+  bool recording() const { return on() && ! only; } // notes, too
   const std::string& track() const { return id; }
   /* Begins, and plays if that is not so yet. */
-  void start (const std::string& track);
+  void start (const std::string& track, bool steering = false); // with `steering` only the pedal and the wheels, into the blocks that are there
   void note (bool down, int pitch, double velocity, int64_t at);
   void turn (Steering::Kind, double value, int64_t at);
   /* Call this many times a second. It ends by itself when the song stops. */
@@ -44,6 +45,7 @@ private:
 
   Desk& desk;
   std::string id, block;
+  bool only = false; // the pedal and the wheels
   double begun = 0, far = 0;
   int round = 0;
   Notes notes;                            // in the time of the song. Those that are held have no length yet

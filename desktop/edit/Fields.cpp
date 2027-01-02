@@ -292,6 +292,12 @@ namespace {
   }
 }
 
+const Json* described (const std::string& type, const std::string& field, bool instrument) { const auto& all = shapeOf (instrument ? "sources" : "effects", type).by; const auto it = all.find (field); return it == all.end() ? nullptr : it->second; }
+std::pair<std::string, std::string> placed (const std::string& type, const Json& d, const Json& data) {
+  static const Json none;
+  return placeOf (type, d, Now { shapeOf (data.is_null() ? "sources" : "effects", type), data.is_object() && data.contains ("params") ? data["params"] : none });
+}
+
 // ---------- effects
 std::vector<Field> fieldsOf (const std::string& type, const Json& data) {
   if (type == "eq") return eqFields (data);
