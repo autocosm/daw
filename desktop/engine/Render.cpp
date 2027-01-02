@@ -28,7 +28,7 @@ std::vector<Rendered> render (const Project& given, const SoundMap& sounds, cons
   if (! o.effects) {
     dry = given;
     const auto off = [] (Chain& c) { for (auto& e : c.effects) e.on = false; std::erase_if (c.motions, [] (const Motion& m) { return m.id.starts_with ("fx."); }); };
-    for (auto& c : dry->channels) off (c);
+    for (auto& c : dry->channels) { off (c); for (auto& d : c.drums) off (d); }
     off (dry->master);
   }
   const Project& p = dry ? *dry : given;

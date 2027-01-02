@@ -19,6 +19,7 @@ namespace {
     void run();
     void notes();
     void mixer();
+    void drums();
     void tabs (const std::string& strip);
     void pictures (const std::string& strip);
     void synths (const std::string& strip);
@@ -27,7 +28,7 @@ namespace {
 
   private:
     struct Spot { double time; int row; double down = .5; }; // how far down in the row, or in pixels from the top above 1
-    juce::Point<float> at (Spot s) const { return { (float) view.at.x (s.time), (float) (s.row * view.at.row - view.at.top) + (float) (std::abs (s.down) > 1 ? s.down : s.down * view.at.row) }; }
+    juce::Point<float> at (Spot s) const { return { (float) view.at.x (s.time), (float) (view.yOf (s.row) - view.at.top) + (float) (std::abs (s.down) > 1 ? s.down : s.down * view.at.row) }; }
     void event (juce::Point<float> p, juce::Point<float> from, int mods, int clicks, bool dragged, void (juce::Component::*f) (const juce::MouseEvent&)) {
       auto source = juce::Desktop::getInstance().getMainMouseSource();
       const auto now = juce::Time::getCurrentTime();
@@ -49,18 +50,20 @@ namespace {
     std::vector<Clip> blocks (int i) const { auto out = row (i).clips; std::ranges::stable_sort (out, {}, &Clip::start); return out; }
     void want (bool so, const juce::String& what) { if (! so && wrong.isEmpty()) wrong = what; }
     static bool same (double a, double b, double by = 1e-6) { return std::abs (a - b) <= by; }
+    /* Without which drum is chosen, which is no step for undo. */
+    static Song plain (Song s) { for (const auto& t : std::vector (s.tracks)) if (t->type == "drums") for (auto& [type, x] : s.edit (t->id)->sources) if (type == "drums" && x->contains ("now")) x.edit().erase ("now"); return s; }
     /* Does something that is one step for undo, looks at it, and undoes it. */
     void once (const juce::String& what, const std::function<void()>& act, const std::function<bool()>& is, int steps = 1) {
       if (wrong.isNotEmpty()) return;
       for (int i = 0; i < 1500 && d.loading(); i++) { juce::Thread::sleep (20); d.tick(); } // undo may bring a sound back that has to be read again
-      const auto before = d.song();
+      const auto before = plain (d.song());
       act(); d.tick();
       want (! d.holding(), what + ": something is still held.");
       want (is(), what + " did not do what it should (" + shell.said() + ").");
-      if (steps) want (! (d.song() == before), what + ": nothing changed.");
+      if (steps) want (! (plain (d.song()) == before), what + ": nothing changed.");
       for (int i = 0; i < steps; i++) d.undo();
       d.tick();
-      want (d.song() == before, what + (steps ? ": undo does not bring it back." : ": the song changed."));
+      want (plain (d.song()) == before, what + (steps ? ": undo does not bring it back." : ": the song changed."));
       d.setArea ({}); d.pick ({});
     }
 
@@ -283,7 +286,8 @@ namespace {
     shell.sound()->look (ui::SynthView::Look::knobs);
     for (const auto* type : KINDS) once (str (kindName (type)), [&] {
       d.change ([&] (Step& s) { s.sounds.push_back (pluck); }, [&] (Song& s) { setKind (*s.edit (pluck), type); s.edit (pluck)->name = "Tried"; });
-      d.mark (pluck); panel.show (View::sound); d.tick();
+      d.mark (pluck); if (std::string_view (type) == "drums") d.show (drumStrips (strip (pluck))[0]); // its first drum has the settings
+      panel.show (View::sound); d.tick();
       auto& now = *shell.sound();
       const auto params = [&] { const auto& s = *strip (pluck).source (type); return s.dump(); };
       const auto fields = [&] { const auto& s = *strip (pluck).source (type); return std::string_view (type) == "midi" ? settingsOf (type, s["parts"][0]["params"]) : std::string_view (type) == "drums" ? drumFields (s["pads"][0]) : settingsOf (type, s["params"]); }();
@@ -313,6 +317,138 @@ namespace {
     want (d.song() == song, "The song is not what it was after the Mixer.");
     if (mixing) panel.showMixer (true); else panel.show (was);
     d.mark (piano); d.tick();
+  }
+
+  /* Play with a drum machine: its steps, its patterns, and its drums one by one, wherever they stand. */
+  void Trial::drums() {
+    namespace dr = daw::edit::drums;
+    using Main = ui::Host::Main;
+    using View = ui::Panel::View;
+    auto& stage = shell.stage()->drums;
+    auto& beat = shell.beat();
+    auto& panel = *shell.details();
+    auto& console = *shell.mixer();
+    const auto song = d.song();
+    const auto had = d.track();
+    const auto was = panel.shown();
+    const bool mixing = panel.mixing();
+    const auto key = [&] (int k, juce::juce_wchar c = 0) { shell.keyPressed ({ k, juce::ModifierKeys(), c }); };
+    const auto press = [&] (juce::Component& c, juce::Point<float> p, int mods = 0) { over = &c; down (p, mods); up (p, p, mods); };
+    const auto button = [&] (juce::Component& in, const char* text) { bool found = false; std::function<void (juce::Component&)> look = [&] (juce::Component& c) { for (auto* x : c.getChildren()) { if (auto* b = dynamic_cast<juce::Button*> (x); b && ! found && x->isVisible() && b->isEnabled() && (b->getButtonText() == text || b->getTitle() == text)) { found = true; b->onClick(); return; } look (*x); } }; look (in); want (found, "There is no button " + juce::String (text) + "."); };
+    const auto answer = [&] (const char* text) { if (auto* s = shell.asked()) button (*s, text); else want (false, "Nothing asks to " + juce::String (text).toLowerCase() + "."); };
+    const auto cell = [&] (int row, int col) { return stage.grid().getLocalArea (&stage, stage.spotOf (row, col)).toFloat().getCentre(); };
+    const auto hit = [&] (int row, int col, int mods = 0) { press (stage.grid(), cell (row, col), mods); d.tick(); };
+    const auto sweep = [&] (int row, int a, int b) { over = &stage.grid(); const auto p = cell (row, a), q = cell (row, b); down (p); move (p, q); up (p, q); d.tick(); };
+
+    shell.main (Main::play); d.tick(); picture ("of the example");
+    d.change ([&] (Song& s) { std::erase_if (s.tracks, [] (const auto& t) { return t->type == "drums"; }); }); d.tick(); picture ("none yet");
+    button (stage, "Add drums"); d.tick();
+    const auto* group = beat.group();
+    want (group && unfolded (*group) && d.strip() == group->id, "Add drums does not add any.");
+    if (wrong.isNotEmpty()) return;
+    const auto id = group->id;
+    const auto track = [&] () -> const Track& { return *d.song().track (id); };
+    const auto pads = [&] () -> const daw::Json& { return track().drums(); };
+    const auto note = [&] (int row) { return pads()[(size_t) row]["note"].get<int>(); };
+    const auto at = [&] (const Clip& k, int row, int step) { return dr::stepsOf (d.song(), track(), k, beat.grid).at (note (row), step); };
+    const auto clips = [&] { auto out = track().clips; std::ranges::stable_sort (out, {}, &Clip::start); return out; };
+    d.seek (0); d.tick();
+    once ("The first hit", [&] { want (track().clips.empty() && beat.draft(), "There is a block too early."); hit (0, 0); }, [&] { const auto all = clips(); return all.size() == 1 && at (all[0], 0, 0).size() == 1 && ! beat.draft(); });
+
+    // two blocks with one pattern, one with another, and a gap after them
+    const double bar = 4 * d.song().beat();
+    d.change ([&] (Song& s) {
+      for (int i = 0; i < 3; i++) {
+        auto k = dr::fresh (s, *s.track (id), 2 * i * bar); k.length = 2 * bar;
+        dr::Steps x (k, s.beat(), 4, 0);
+        for (int n = 0; n < 32; n += i == 2 ? 8 : 4) x.put (note (0), n, true);
+        for (int n = 4; n < 32; n += 8) x.put (note (1), n, true, 110);
+        for (int n = 0; n < 32; n += 2) x.put (note (2), n, true, n % 4 ? 60 : 90);
+        x.roll (note (2), 30, 31, 3, dr::Shape::up, 110);
+        s.edit (id)->clips.push_back (x.clip);
+      }
+    });
+    d.tick(); beat.go (id, clips()[0].id); stage.sync(); picture ("steps");
+    want (beat.letter() == "A" && beat.alike() == 2 && beat.patterns().size() == 3 && beat.patterns()[2].letter == "B", "The patterns have the wrong letters.");
+    once ("A step", [&] { hit (3, 2); }, [&] { return at (clips()[0], 3, 2) == std::vector<double> { 100 } && at (clips()[1], 3, 2).size() == 1 && at (clips()[2], 3, 2).empty(); });
+    once ("Taking a step away", [&] { hit (0, 4); }, [&] { return at (clips()[0], 0, 4).empty() && at (clips()[1], 0, 4).empty(); });
+    once ("Only this block", [&] { beat.alone = true; hit (3, 2); beat.alone = false; }, [&] { return at (clips()[0], 3, 2).size() == 1 && at (clips()[1], 3, 2).empty(); });
+    once ("Painting steps", [&] { sweep (4, 1, 6); }, [&] { for (int i = 1; i <= 6; i++) if (at (clips()[0], 4, i).size() != 1) return false; return at (clips()[0], 4, 7).empty(); });
+    once ("Wiping steps", [&] { sweep (2, 0, 7); }, [&] { for (int i = 0; i < 8; i++) if (! at (clips()[0], 2, i).empty()) return false; return at (clips()[0], 2, 8).size() == 1; });
+    once ("How hard a step is", [&] { over = &stage.grid(); const auto p = cell (1, 4), q = p + juce::Point<float> (1, 50); down (p); move (p, q); picture ("velocity"); up (p, q); }, [&] { return at (clips()[0], 1, 4) == std::vector<double> { 50 }; });
+    once ("A roll that gets louder", [&] { beat.brush = 4; beat.swell = dr::Shape::up; sweep (3, 8, 11); beat.brush = 0; beat.swell = dr::Shape::even; picture ("rolls"); }, [&] { const auto a = at (clips()[0], 3, 8), b = at (clips()[0], 3, 11); return a.size() == 4 && b.size() == 4 && a[0] < 50 && b[3] == 100; });
+    once ("A roll by a key", [&] { stage.grid().mouseMove ({ juce::Desktop::getInstance().getMainMouseSource(), cell (0, 8), {}, 0, 0, 0, 0, 0, &stage.grid(), &stage.grid(), juce::Time::getCurrentTime(), cell (0, 8), juce::Time::getCurrentTime(), 0, false }); key ('3', '3'); }, [&] { return at (clips()[0], 0, 8).size() == 3; });
+    once ("Letting go of steps with Escape", [&] { over = &stage.grid(); const auto p = cell (4, 1), q = cell (4, 6); down (p); move (p, q); key (juce::KeyPress::escapeKey); move (p, q); up (p, q); }, [&] { return true; }, 0);
+    once ("Swing", [&] { d.begin ([&] (Step& s) { s.sounds.push_back (id); }); d.keep ([&] (Song& s) { dr::setSwing (s, id, .6); }); d.end(); }, [&] { return dr::swingOf (track()) == .6 && at (clips()[0], 2, 30).size() == 3; });
+    once ("Twice as long", [&] { beat.go (id, clips()[2].id); stage.sync(); button (stage, "Double"); }, [&] { return same (clips()[2].length, 4 * bar) && at (clips()[2], 0, 32).size() == 1; });
+    once ("Clearing a pattern", [&] { beat.go (id, clips()[2].id); stage.sync(); button (stage, "Clear"); }, [&] { return clips()[2].notes->empty() && ! clips()[0].notes->empty(); });
+    once ("A new pattern", [&] { button (stage, "New pattern"); }, [&] { return clips().size() == 4 && same (clips()[3].start, 6 * bar) && beat.block()->id == clips()[3].id; });
+    beat.grid = 2; // so that four bars fit into any window
+    once ("A step between blocks", [&] {
+      d.change ([&] (Song& s) { s.edit (id)->clips.back().start += 2 * bar; }); // which leaves two bars free
+      beat.go (id, clips()[1].id); stage.sync();
+      if (const auto& all = stage.shown().part; std::ranges::find (all, -1) == all.end()) { beat.go (id, clips()[2].id); stage.sync(); }
+      const auto free = std::ranges::find (stage.shown().part, -1) - stage.shown().part.begin();
+      const bool some = free < stage.shown().columns;
+      want (some, "No free bars are on show."); picture ("between blocks");
+      if (some) hit (3, (int) free + 4);
+    }, [&] { const auto all = clips(); return all.size() == 4 && same (all[2].start, 4 * bar) && at (all[2], 3, 4).size() == 1 && beat.block()->id == all[2].id; }, 2);
+    beat.grid = 4;
+    if (wrong.isNotEmpty()) return;
+    beat.go (id, clips()[0].id); stage.sync();
+
+    // the song goes on, and the steps with it
+    if (shell.audio.devices.getCurrentAudioDevice()) {
+      const bool along = stage.chase();
+      stage.chase (true); d.seek (clips()[2].start + .01); d.playPause();
+      bool went = false;
+      for (int i = 0; i < 200 && ! went; i++) { juce::Thread::sleep (20); d.tick(); shell.follow(); went = d.player.playing() && beat.block()->id == clips()[2].id; }
+      picture ("following");
+      want (went, "The steps do not follow the song.");
+      if (d.player.playing()) d.playPause();
+      stage.chase (along); d.seek (0);
+    }
+
+    // drums
+    if (wrong.isNotEmpty()) return;
+    const auto many = pads().size();
+    const auto first = pads()[0]["id"].get<std::string>();
+    const auto strip = [&] (int row) { return id + "/" + pads()[(size_t) row]["id"].get<std::string>(); };
+    d.show (strip (1)); key (juce::KeyPress::downKey); want (d.strip() == strip (2), "The arrow keys do not choose another drum.");
+    once ("Another drum", [&] { button (stage, "Add a drum"); }, [&] { return pads().size() == many + 1; });
+    once ("Duplicating a drum", [&] { beat.twin (strip (1)); }, [&] { return at (clips()[0], 2, 4).size() == 1 && d.strip() == strip (2); });
+    once ("Deleting a drum", [&] { beat.remove (strip (2)); picture ("deleting one"); answer ("Delete"); }, [&] { return at (clips()[0], 2, 2).empty(); });
+    once ("Dragging a drum to another place", [&] { over = stage.head (0); const juce::Point<float> p (14, 14), q (14, 14 + 3 * 28); down (p); move (p, q); picture ("dragging one"); up (p, q); }, [&] { return pads()[0]["id"] != first && pads().size() == many && (pads()[2]["id"] == first || pads()[3]["id"] == first); });
+    d.turn ([&] (Song& s) { turnStrip (s, strip (1), [] (daw::Strip& x) { x.mute = true; }); }); picture ("one is quiet"); d.turn ([&] (Song& s) { turnStrip (s, strip (1), [] (daw::Strip& x) { x.mute = false; }); });
+
+    // kits
+    const auto two = dr::kits()[1];
+    once ("Another kit", [&] { beat.useKit (two); }, [&] { return beat.kit() == str (two); });
+    beat.keepKit(); picture ("saving a kit"); answer ("Save"); d.tick();
+    want (beat.ownKit() && beat.kits.names().size() == 1, "The kit was not saved.");
+    once ("A kit of one's own", [&] { d.change ([&] (Song& s) { dr::loadKit (s, id, two); }); beat.useKit (beat.kits.names()[0]); }, [&] { return beat.ownKit(); }, 2);
+    beat.forgetKit (beat.kits.names().empty() ? std::string() : beat.kits.names()[0]); answer ("Delete"); d.tick();
+    want (beat.kits.names().empty(), "The kit was not deleted.");
+
+    // one by one in the panel, the Mixer and Arrange
+    panel.show (View::sound); d.show (id); d.tick(); picture ("all in the panel");
+    d.show (strip (0)); d.tick(); picture ("one in the panel");
+    beat.menu (strip (0), {}, stage); picture ("the menu of one"); juce::PopupMenu::dismissAllActiveMenus();
+    once ("An effect on one drum", [&] { d.change ([&] (Song& s) { addEffect (s, strip (1), "compressor"); }); shell.routing().open (strip (1)); d.tick(); picture ("an effect on one"); }, [&] { return d.at (strip (1))->effects.size() == 1; });
+    d.pick ({ clips()[0].id }); d.show (strip (2)); panel.show (View::notes); d.tick(); picture ("one in the piano roll");
+    once ("A bus for one drum", [&] { shell.main (Main::arrange); panel.showMixer (true); beat.newBus (strip (1)); d.tick(); console.reveal (strip (0)); console.follow(); picture ("in the Mixer"); }, [&] { return d.song().buses.size() == song.buses.size() + 1 && d.at (strip (1))->to == d.song().buses.front()->id; });
+    if (wrong.isNotEmpty()) return;
+    console.follow(); auto* f = console.find (strip (1), "Volume"); want (f != nullptr, "The Mixer has no strip for a drum."); if (f) { over = f; const juce::Point<float> p (14, (float) f->getHeight() / 2), q = p - juce::Point<float> (0, 30); down (p); move (p, q); up (p, q); d.tick(); want (d.at (strip (1))->strip.volume > 0, "The fader of a drum does not follow the mouse."); d.turn ([&] (Song& s) { turnStrip (s, strip (1), [] (daw::Strip& x) { x.volume = 0; }); }); }
+    view.zoomRows (48, 0); d.tick(); view.scrollTo (0, view.yOf ((int) d.song().tracks.size() - 1)); d.tick(); picture ("in Arrange");
+    shell.routing().fold (id); d.tick(); picture ("folded"); want (! unfolded (track()), "The drums do not fold.");
+
+    shell.main (Main::arrange);
+    for (int i = 0; i < 60 && ! (plain (d.song()) == plain (song)); i++) d.undo();
+    d.tick();
+    want (plain (d.song()) == plain (song), "The song is not what it was before the drums.");
+    if (mixing) panel.showMixer (true); else panel.show (was);
+    d.mark (had); d.show (had); d.tick();
+    over = &view.lanes;
   }
 
   /* The tabs of the effects, the page of new ones, and what the whole panel can do. */
@@ -549,6 +685,7 @@ namespace {
 }
 
 juce::String tryField (ui::Shell& s, const std::string& strip, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.field (strip); return t.wrong; }
+juce::String tryDrums (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.drums(); return t.wrong; }
 juce::String tryMixer (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.mixer(); return t.wrong; }
 juce::String tryTools (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.run(); return t.wrong; }
 juce::String tryNotes (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.notes(); return t.wrong; }

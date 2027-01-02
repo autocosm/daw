@@ -80,6 +80,7 @@ namespace {
 
 // ---------- tracks
 std::string kindName (std::string_view type) {
+  if (type == "drum") return "Drum";
   const auto& all = Schema::catalog().at ("sources");
   const auto it = all.find (std::string (type));
   return it == all.end() ? std::string (type) : it->at ("label").get<std::string>();
@@ -151,11 +152,22 @@ std::string addCopy (Song& s, const Track& from, int at) {
   if (t.isFrozen()) for (auto& k : t.frozen.edit()) k["id"] = newId();
   std::map<std::string, std::string> now;
   for (auto& e : t.effects) { const auto had = e.id; now[had] = e.id = newId(); }
+  for (auto& [_, list] : t.kit) for (auto& e : list) {
+    const auto had = e.id;
+    now[had] = e.id = newId();
+    const auto other = [&] (const Json& x) { const auto it = x.find ("key"); return it != x.end() && it->is_string() && it->get<std::string>().starts_with (from.id + "/"); }; // one that reacts to another drum of its kit
+    const auto fix = [&] (Json& x) { x["key"] = t.id + x["key"].get<std::string>().substr (from.id.size()); };
+    if (e.data->is_object() && other (*e.data)) fix (e.data.edit());
+    if (const auto it = e.data->find ("bands"); it != e.data->end() && it->is_array()) for (size_t i = 0; i < it->size(); i++) if ((*e.data)["bands"][i].is_object() && other ((*e.data)["bands"][i])) fix (e.data.edit()["bands"][i]);
+  }
   if (t.lanes->is_array()) {
     auto lanes = Json::array();
     for (auto l : *t.lanes) {
       const auto id = idOf (l);
-      if (id.starts_with ("fx.")) { const auto dot = id.find ('.', 3); if (const auto it = now.find (id.substr (3, dot - 3)); it != now.end() && dot != std::string::npos) l["id"] = "fx." + it->second + id.substr (dot); }
+      if (const auto at_ = id.starts_with ("fx.") ? 0 : id.starts_with ("snd.drums.") ? id.find (".fx.") : id.npos; at_ != id.npos) {
+        const auto first = at_ ? at_ + 4 : 3, dot = id.find ('.', first);
+        if (const auto it = now.find (id.substr (first, dot - first)); it != now.end() && dot != id.npos) l["id"] = id.substr (0, first) + it->second + id.substr (dot);
+      }
       if (id.starts_with ("send.") && ! s.strip (id.substr (5))) continue;
       lanes.push_back (std::move (l));
     }

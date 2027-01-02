@@ -15,6 +15,7 @@ public:
   void paint (juce::Graphics&) override;
   bool keyPressed (const juce::KeyPress&) override;
   ~DarkTabs() override;
+  Colour color { 0xffdcdde1 }; // of the open one
 private:
   struct One;
   std::function<int()> now;

@@ -15,8 +15,8 @@ void Stereo::add (const Stereo& x, int n) {
   mix::add (r.data(), x.r.data(), n);
 }
 
-Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::Clock& c, const Waits& waits, const inst::Files& files)
-  : ctx (rate), hand (ctx), clock (c), main (ctx.make<audio::Inlet>()), input (ctx.make<audio::Gain>()), tap (ctx.make<audio::Gain>()) {
+Rack::Rack (const Project& p, int channel, double rate, const Timing& time, const fx::Clock& c, const inst::Files& files)
+  : ctx (rate), hand (ctx), clock (c), main (ctx.make<audio::Inlet>()), input (ctx.make<audio::Gain>()), end (ctx.make<audio::Gain>()) {
   const auto* strip = channel < 0 ? nullptr : &p.channels[(size_t) channel];
   const Chain& chain = strip ? *strip : p.master;
   hand.songTime = [this] (double t) -> std::optional<double> {
@@ -25,19 +25,31 @@ Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::
     for (const auto& x : passes) if ((double) x.clock / ctx.rate <= t + 1e-6) at = &x;
     return (double) at->song / ctx.rate + t - (double) at->clock / ctx.rate;
   };
-
-  /* What moves in each effect. */
-  std::map<std::string, std::vector<Line>> moving;
-  for (const auto& m : chain.motions) if (m.id.starts_with ("fx.")) for (const auto& e : chain.effects) {
-    const auto group = "fx." + e.id;
-    if (! m.id.starts_with (group + ".")) continue;
-    const auto key = m.id.substr (group.size() + 1);
-    if (const auto s = settingOf (e, key)) if (auto l = lineOf (m, group, key, *s, e.type)) moving[group].push_back (std::move (*l));
-  }
+  const auto hold = [&] (audio::Node& from, int64_t samples) -> audio::Node& {
+    if (samples <= 0) return from;
+    auto& late = ctx.make<audio::DelayLine> (1.);
+    late.sides (2); late.time.set ((double) samples / rate);
+    return from.connect (late);
+  };
+  auto moving = movesIn (chain);
+  /* The sound that an effect reacts to, in time with what comes out of it. */
+  const auto ear = [&] (const Timing::Waits& waits, const std::string& id) -> audio::Node* {
+    const auto at = p.place (id);
+    if (at.channel < 0) return nullptr;
+    const auto it = waits.find (id);
+    const auto wait = it == waits.end() ? 0 : it->second;
+    if (at.channel == channel) { // one of its own drums, or for one of those all of them together
+      auto* from = at.drum < 0 ? &end : tap ((size_t) at.drum);
+      return from ? &hold (*from, wait) : nullptr;
+    }
+    auto mine = std::ranges::find (ears, at, &Ear::place);
+    if (mine == ears.end()) { ears.push_back ({ at, &ctx.make<audio::Inlet>() }); mine = ears.end() - 1; }
+    return &hold (*mine->inlet, wait);
+  };
 
   if (strip) own = Glass::of (Glass::instrument (strip->id));
   input.sides (2);
-  main.connect (input);
+  hold (main, time.lag).connect (input);
   if (strip && strip->kind == Channel::Kind::track && ! strip->frozen && ! strip->notes.empty()) {
     type = strip->type;
     blocks = strip->notes;
@@ -52,59 +64,32 @@ Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::
     if (! notes.empty()) player = inst::make (hand, type, inst::steady (type, strip->source, mine), clock, files);
     if (player) {
       player->output.connect (input);
-      if (auto* drums = dynamic_cast<inst::Drums*> (player.get())) for (const auto& w : strip->ways) ways.push_back (drums->way (w.pad, w.pre));
       moving["snd"] = std::move (mine);
-    }
-  }
-  audio::Node* last = &input;
-  if (held > 0) { auto& hold = ctx.make<audio::DelayLine> (1.); hold.sides (2); hold.time.set ((double) held / rate); last = &last->connect (hold); }
-  auto& feed = ctx.make<audio::Gain>();
-  feed.sides (2);
-  last = &last->connect (feed);
-  for (size_t i = 0; i < chain.effects.size(); i++) {
-    const auto& mine = moving["fx." + chain.effects[i].id];
-    const auto saved = steady (chain.effects[i], mine);
-    fx::Moved moved;
-    fx::Walk walks;
-    if (! mine.empty()) {
-      moved.emplace();
-      for (const auto& l : mine) moved->insert (l.key);
-      std::vector<Line> pace;
-      for (const auto key : fx::paceOf (saved.type)) for (const auto& l : mine) if (l.key == key) pace.push_back (l);
-      if (! pace.empty()) {
-        Settings base (Schema::effect (saved.type));
-        if (const auto params = saved.data.find ("params"); params != saved.data.end()) base.read (*params);
-        walks = [base, pace] (double until, const std::function<void (const Settings&, double)>& step) { walk (base, pace, until, step); };
+      if (auto* drums = dynamic_cast<inst::Drums*> (player.get())) {
+        std::set<std::string> eared; // the drums that somebody reacts to
+        const auto look = [&] (const Chain& x) { for (const auto& e : x.effects) for (const auto& all : { e.heeds(), e.keys() }) eared.insert (all.begin(), all.end()); };
+        look (p.master);
+        for (const auto& x : p.channels) { look (x); for (const auto& d : x.drums) look (d); }
+        kit = std::make_unique<Kit> (links, hand, *drums, *strip, clock, moving, [&] (size_t d) { return d < time.drums.size() ? (Kit::Timing) time.drums[d] : Kit::Timing(); },
+          [&] (Kit& made, size_t d, size_t n, const std::string& id) -> audio::Node* {
+            const auto at = p.place (id);
+            const auto& waits = time.drums[d].waits[n];
+            if (at.channel == channel && at.drum >= 0) { const auto it = waits.find (id); return at.drum == (int) d ? nullptr : &hold (*made.tap ((size_t) at.drum), it == waits.end() ? 0 : it->second); }
+            return ear (waits, id);
+          }, [&] (const std::string& id) { return eared.contains (id); });
+        for (const auto& w : strip->ways) ways.push_back (drums->way (w.pad, w.pre));
+        for (const auto& d : strip->drums) { auto& m = meters.emplace_back(); m.node = drums->out (d.pad); }
       }
     }
-    parts.push_back ({ chain.effects[i] });
-    ctx.zone = &parts.back().zone;
-    auto e = fx::make (hand, saved, clock, std::move (moved), std::move (walks));
-    ctx.zone = nullptr;
-    if (! e) { parts.pop_back(); continue; } // from a newer version
-    e->listen ([&] (const std::string& id) -> audio::Node* {
-      const int k = p.find (id);
-      if (k < 0 || k == channel) return nullptr;
-      auto ear = std::ranges::find (ears, id, &Ear::id);
-      if (ear == ears.end()) { ears.push_back ({ id, &ctx.make<audio::Inlet>() }); ear = ears.end() - 1; }
-      const auto wait = waits (i, id);
-      if (wait <= 0) return ear->inlet;
-      auto& late = ctx.make<audio::DelayLine> (1.);
-      late.sides (2); late.time.set ((double) wait / rate);
-      return &ear->inlet->connect (late);
-    });
-    last->connect (e->input);
-    last = &e->output;
-    const auto& schema = Schema::effect (saved.type);
-    const int mix = schema.find ("mix");
-    adding.push_back (mix >= 0 && schema.all[(size_t) mix].standard.number < 1);
-    names.push_back (Glass::of (e->id));
-    effects.push_back (std::move (e));
   }
-  last->connect (tap);
+  first = links.size();
+  auto& feed = ctx.make<audio::Gain>();
+  feed.sides (2);
+  hold (input, time.held).connect (feed);
+  chainOf (links, hand, chain, moving, {}, clock, feed, [&] (size_t n, const std::string& id) { return ear (time.waits[n], id); }).connect (end);
   for (auto& [_, list] : moving) for (auto& l : list) lines.push_back (std::move (l));
 
-  idle = ! player && std::ranges::none_of (effects, [] (auto& e) { return e->engaged(); });
+  idle = ! player && std::ranges::none_of (links, [] (auto& x) { return x.effect->engaged(); });
   if (strip) {
     mono = ! strip->strip.stereo;
     wide = widens();
@@ -118,30 +103,34 @@ Rack::Rack (const Project& p, int channel, double rate, int64_t held, const fx::
   }
 }
 
-bool Rack::widens() const { return mono && std::ranges::any_of (effects, [] (auto& e) { return e->widens(); }); }
+bool Rack::widens() const { if (mono) for (size_t i = first; i < links.size(); i++) if (links[i].effect->widens()) return true; return false; }
 bool Rack::turn (const Effect& to, int64_t frame) {
-  for (size_t i = 0; i < effects.size(); i++) if (effects[i]->id == to.id) {
-    auto& e = *effects[i];
-    auto& part = parts[i];
-    auto& was = part.saved;
+  for (auto& x : links) if (x.effect->id == to.id) {
+    auto& e = *x.effect;
+    auto& was = x.saved;
     if (was.on == to.on && was.key == to.key && was.data == to.data) return true;
     if (was.type != to.type || ! e.still() || was.keys() != to.keys() || was.latency (ctx.rate) != to.latency (ctx.rate)) return false;
     was = to;
     hand.hurry ((double) frame / ctx.rate);
-    if (part.zone.last > frame) hand.hurry (0, &part.zone);
-    ctx.rush (part.zone, frame, [&] { e.turn (to); });
+    if (x.zone.last > frame) hand.hurry (0, &x.zone);
+    ctx.rush (x.zone, frame, [&] { e.turn (to); });
     ctx.rush (doors, frame, [&] { sense(); });
-    return widens() == wide;
+    return widens() == wide && (! kit || kit->fits (links));
   }
   return false;
 }
+void Rack::turn (const std::string& drum, double volume, double pan, int64_t frame) {
+  const auto still = [&] (const std::string& key) { return std::ranges::none_of (lines, [&] (const Line& l) { return l.group == "snd.drums." + drum && l.key == drum + "." + key; }); };
+  if (auto* drums = dynamic_cast<inst::Drums*> (player.get())) drums->strip (drum, { still ("volume") ? std::optional (volume) : std::nullopt, still ("pan") ? std::optional (pan) : std::nullopt }, frame);
+}
+std::pair<float, float> Rack::peak (size_t drum) { if (drum >= meters.size()) return {}; auto& p = meters[drum].peaks; return { p[0].exchange (0), p[1].exchange (0) }; }
 
-fx::Effect* Rack::effect (std::string_view group) { for (auto& e : effects) if (group.substr (3) == e->id) return e.get(); return nullptr; }
+Link* Rack::link (std::string_view group) { const auto it = std::ranges::find (links, group, &Link::group); return it == links.end() ? nullptr : &*it; }
 
 /* An echo, a reverb or a chorus counts for more than what only shapes the sound. */
 bool Rack::works() const {
   bool some = false, any = false, used = false;
-  for (size_t i = 0; i < effects.size(); i++) { any = any || effects[i]->on; if (adding[i]) { some = true; used = used || effects[i]->used(); } }
+  for (size_t i = first; i < links.size(); i++) { const auto& e = *links[i].effect; any = any || e.on; if (links[i].adding) { some = true; used = used || e.used(); } }
   return some ? used : any;
 }
 void Rack::sense() {
@@ -151,11 +140,11 @@ void Rack::sense() {
 }
 void Rack::move (const Line& l, const Value& v) {
   now[l.id] = v;
-  if (l.group.starts_with ("fx.")) { if (auto* e = effect (l.group)) e->move (l.key, v); }
+  if (auto* x = link (l.group)) x->effect->move (l.key, v);
   else if (player) player->move (l.key, v);
 }
 void Rack::apply (const Told& t) {
-  if (t.group.starts_with ("fx.")) { if (auto* e = effect (t.group)) { e->apply(); e->settle(); } }
+  if (auto* x = link (t.group)) { x->effect->apply(); x->effect->settle(); }
   else if (player) player->moved (std::string_view (t.group).substr (5 + type.size()), t.keys);
   sense();
 }
@@ -185,7 +174,7 @@ double Rack::when (double t) const {
 void Rack::begin (double from) {
   entered = from;
   place (from, {});
-  for (auto& e : effects) e->follow (clock); // at the speed that it has now
+  for (auto& x : links) x.effect->follow (clock); // at the speed that it has now
 }
 
 void Rack::enter (const Pass& pass) {
@@ -264,7 +253,7 @@ void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, S
     std::copy_n (bus.side (0), QUANTUM, to.l.data() + at); std::copy_n (bus.side (bus.count > 1 ? 1 : 0), QUANTUM, to.r.data() + at);
   };
   fx::Effect* seen = nullptr;
-  if (glass) for (size_t i = 0; i < effects.size(); i++) if (glass->sees (names[i])) seen = effects[i].get();
+  if (glass) for (auto& x : links) if (glass->sees (x.name)) seen = x.effect.get();
   const bool played = glass && glass->sees (own);
   bool silent = true;
   for (size_t i = 0; i < ways.size(); i++) apart[i]->silent = true;
@@ -273,10 +262,14 @@ void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, S
     give (main, &sound, at);
     if (aux) give (*aux, from, at);
     for (size_t i = 0; i < ears.size(); i++) give (*ears[i].inlet, heard[i], at);
-    const auto& out = tap.pull();
+    const auto& out = end.pull();
     if (out.silent) { std::fill_n (sound.l.data() + at, QUANTUM, 0.f); std::fill_n (sound.r.data() + at, QUANTUM, 0.f); }
     else { silent = false; std::copy_n (out.side (0), QUANTUM, sound.l.data() + at); std::copy_n (out.side (out.count > 1 ? 1 : 0), QUANTUM, sound.r.data() + at); }
     for (size_t i = 0; i < ways.size(); i++) if (ways[i]) take (*apart[i], ways[i]->pull(), at);
+    for (auto& m : meters) if (const auto& out_ = m.node->pull(); ! out_.silent) for (int c = 0; c < 2; c++) {
+      const auto range = juce::FloatVectorOperations::findMinAndMax (out_.side (std::min (c, out_.count - 1)), QUANTUM);
+      if (const float most = std::max (-range.getStart(), range.getEnd()); most > m.peaks[c].load (std::memory_order_relaxed)) m.peaks[c].store (most, std::memory_order_relaxed);
+    }
     if (seen) {
       Glass::Now told;
       seen->show (told);
@@ -291,9 +284,9 @@ void Rack::run (Stereo& sound, const Stereo* from, const Stereo* const* heard, S
       const float *const l = a.silent ? nullptr : a.side (0), *const r = a.silent ? nullptr : a.side (a.count > 1 ? 1 : 0);
       glass->add (l, r, l, r, told);
     }
-    if (glass && at + QUANTUM >= n && glass->ears.curious()) for (size_t i = 0; i < effects.size(); i++) if (auto* to = glass->ears.asks (names[i])) {
+    if (glass && at + QUANTUM >= n && glass->ears.curious()) for (auto& x : links) if (auto* to = glass->ears.asks (x.name)) {
       Glass::Now told;
-      effects[i]->show (told);
+      x.effect->show (told);
       for (size_t k = 0; k < to->values.size(); k++) to->values[k].store (told.values[k], std::memory_order_relaxed);
     }
     ctx.end();

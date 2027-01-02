@@ -21,24 +21,50 @@ namespace {
 
 Route::Route (const Project& p, double rate) {
   const int n = (int) p.channels.size();
-  std::vector<std::vector<int>> next, ways; // `ways`: with the drums that go their own way, which nothing holds up
+  /* Single drums are strips as well, with the numbers after those of the channels. */
+  std::vector<std::pair<int, int>> drums;
+  std::vector<int> begin;
+  for (int i = 0; i < n; i++) { begin.push_back (n + (int) drums.size()); for (size_t d = 0; d < p.channels[(size_t) i].drums.size(); d++) drums.emplace_back (i, (int) d); }
+  const auto place = [&] (const std::string& id) { const auto at = p.place (id); return at.channel < 0 ? -2 : at.drum < 0 ? at.channel : begin[(size_t) at.channel] + at.drum; };
+  const auto drum = [&] (int c) -> const Drum& { const auto [i, d] = drums[(size_t) (c - n)]; return p.channels[(size_t) i].drums[(size_t) d]; };
+
+  std::vector<std::vector<int>> next, ways; // `ways`: with the drums that go their own way, which nothing but their own effects holds up
   for (int i = 0; i < n; i++) { next.push_back (goes (p, i, false)); ways.push_back (goes (p, i)); }
-  const auto chain = [&] (int c) -> const Chain& { return c == MASTER ? p.master : p.channels[(size_t) c]; };
+  for (const auto& [i, d] : drums) { // a drum goes into its machine, or to buses
+    const auto& c = p.channels[(size_t) i];
+    const auto& pad = c.drums[(size_t) d].pad;
+    auto& to = ways.emplace_back();
+    if (std::ranges::find (c.away, pad) == c.away.end()) to.push_back (i);
+    for (const auto& w : c.ways) if (w.pad == pad) to.push_back (p.find (w.to));
+  }
+  const auto chain = [&] (int c) -> const Chain& { return c == MASTER ? p.master : c < n ? static_cast<const Chain&> (p.channels[(size_t) c]) : drum (c); };
   const auto effects = [&] (int c) { int64_t sum = 0; for (const auto& e : chain (c).effects) sum += e.latency (rate); return sum; };
   const std::function<bool (int, int)> reaches = [&] (int from, int to) { return std::ranges::any_of (ways[(size_t) from], [&] (int x) { return x == to || (x != MASTER && reaches (x, to)); }); };
 
-  std::map<int, int64_t> into, holds;
+  std::map<int, int64_t> into, holds, lags;
   std::function<int64_t (int)> through;
+  /* What the effects on single drums take. The drums without any wait for it, so that they all stay together. */
+  const std::function<int64_t (int)> lag = [&] (int c) {
+    if (! lags.contains (c)) {
+      int64_t most = lags[c] = 0;
+      for (size_t d = 0; d < p.channels[(size_t) c].drums.size(); d++) most = std::max (most, through (begin[(size_t) c] + (int) d));
+      lags[c] = most;
+    }
+    return lags[c];
+  };
   /* When sound arrives at a bus, or at the master. */
   const std::function<int64_t (int)> late = [&] (int c) {
     if (! into.contains (c)) {
       int64_t most = into[c] = 0;
-      for (int s = 0; s < n; s++) if (std::ranges::count (next[(size_t) s], c)) most = std::max (most, through (s));
+      for (int s = 0; s < n; s++) {
+        if (std::ranges::count (next[(size_t) s], c)) most = std::max (most, through (s));
+        if (std::ranges::any_of (p.channels[(size_t) s].ways, [&] (auto& w) { return p.find (w.to) == c; })) most = std::max (most, lag (s));
+      }
       into[c] = most;
     }
     return into[c];
   };
-  const auto start = [&] (int c) { return c == MASTER || p.channels[(size_t) c].kind == Channel::Kind::bus ? late (c) : 0; };
+  const auto start = [&] (int c) { return c >= n ? 0 : c == MASTER || p.channels[(size_t) c].kind == Channel::Kind::bus ? late (c) : lag (c); };
   /* An effect that reacts to a track must hear it in time. When that one is later, this one waits for it. Not if they wait for each
      other: the zero that is there first ends the round. */
   const std::function<int64_t (int)> held = [&] (int c) {
@@ -47,7 +73,7 @@ Route::Route (const Project& p, double rate) {
     int64_t at = start (c), need = 0;
     for (const auto& e : chain (c).effects) {
       at += e.latency (rate);
-      for (const auto& id : e.heeds()) if (const int k = p.find (id); k >= 0 && k != c && (c == MASTER || ! reaches (c, k))) need = std::max (need, through (k) - at);
+      for (const auto& id : e.heeds()) if (const int k = place (id); k >= 0 && k != c && (c == MASTER || ! reaches (c, k))) need = std::max (need, through (k) - at);
     }
     return holds[c] = need;
   };
@@ -55,24 +81,29 @@ Route::Route (const Project& p, double rate) {
 
   /* An effect hears another track in time with what comes out of it. */
   const auto waits = [&] (int c) {
-    std::vector<std::map<std::string, int64_t>> all;
+    std::vector<Timing::Waits> all;
     int64_t at = start (c) + held (c);
     for (const auto& e : chain (c).effects) {
       at += e.latency (rate);
       auto& mine = all.emplace_back();
-      for (const auto& id : e.keys()) if (const int k = p.find (id); k >= 0 && k != c) mine[id] = std::max<int64_t> (0, at - through (k));
+      for (const auto& id : e.keys()) if (const int k = place (id); k >= 0 && k != c) mine[id] = std::max<int64_t> (0, at - through (k));
     }
     return all;
   };
 
   for (int i = 0; i < n; i++) {
-    Way w;
+    Timing w;
+    w.lag = lag (i);
+    for (size_t d = 0; d < p.channels[(size_t) i].drums.size(); d++) {
+      const int k = begin[(size_t) i] + (int) d;
+      w.drums.push_back ({ { held (k), std::max<int64_t> (0, w.lag - through (k)) }, waits (k) });
+    }
     w.waits = waits (i);
     w.held = held (i); w.latency = effects (i);
     w.arrive = late (next[(size_t) i][0]);
     w.align = std::max<int64_t> (0, w.arrive - through (i));
     for (size_t s = 1; s < next[(size_t) i].size(); s++) w.sends.push_back (std::max<int64_t> (0, late (next[(size_t) i][s]) - through (i)));
-    for (const auto& d : p.channels[(size_t) i].ways) w.ways.push_back (late (p.find (d.to)));
+    for (const auto& d : p.channels[(size_t) i].ways) w.ways.push_back (std::max<int64_t> (0, late (p.find (d.to)) - w.lag));
     channels.push_back (std::move (w));
   }
   latency = through (MASTER);

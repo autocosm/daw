@@ -40,7 +40,7 @@ public:
   void listen (const std::string& part) { host.desk().listen (strip, id, part); }
   const std::string& listening() const { return host.desk().listening(); }
   /* The name of another track, or nothing if it is gone. */
-  const daw::edit::Track* track (const std::string& other) const { return other.empty() || other == strip ? nullptr : host.desk().song().strip (other); }
+  const daw::edit::Track* track (const std::string& other) const { return other.empty() || other == strip ? nullptr : host.desk().at (other); }
   double rate() const { return host.desk().cardRate(); }
   double beat() const { return host.desk().song().beat(); } // seconds
 protected:

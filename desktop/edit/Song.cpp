@@ -110,6 +110,10 @@ namespace {
     for (const auto& k : at (d, "clips")) if (k.is_object()) t.clips.push_back (clipFrom (k));
     if (at (d, "frozen").is_array() && ! at (d, "frozen").empty()) t.frozen = at (d, "frozen");
     if (at (d, "sources").is_object()) for (const auto& [type, s] : at (d, "sources").items()) t.sources.emplace_back (type, s);
+    for (auto& [type, s] : t.sources) if (type == "drums" && at (*s, "pads").is_array()) for (auto& p : s.edit()["pads"]) if (p.is_object() && p.contains ("effects")) { // they are changed like those of a track
+      if (auto list = effectsFrom (p["effects"]); ! list.empty()) t.kit[text (p, "id")] = std::move (list);
+      p.erase ("effects");
+    }
     if (std::ranges::find (kinds, t.type) == std::end (kinds) && ! t.source (t.type)) t.type = "synth";
     t.more = rest (d, { "id", "name", "color", "to", "type", "strip", "clips", "frozen", "effects", "sends", "sources", "lanes" });
     return t;
@@ -127,7 +131,10 @@ namespace {
     }
     d["effects"] = effectsTo (t.effects);
     if (! t.sends.empty()) { auto& list = d["sends"] = Json::array(); for (const auto& s : t.sends) list.push_back ({ { "to", s.to }, { "level", num (s.level) }, { "pre", s.pre } }); }
-    if (! t.bus) { auto& all = d["sources"] = Json::object(); for (const auto& [type, s] : t.sources) all[type] = *s; }
+    if (! t.bus) { auto& all = d["sources"] = Json::object(); for (const auto& [type, s] : t.sources) {
+      all[type] = *s;
+      if (type == "drums" && ! t.kit.empty() && at (*s, "pads").is_array()) for (auto& p : all[type]["pads"]) if (const auto it = t.kit.find (text (p, "id")); it != t.kit.end()) p["effects"] = effectsTo (it->second);
+    } }
     if (t.fx) d["fx"] = true;
     if (t.lanes->is_array() && ! t.lanes->empty()) d["lanes"] = *t.lanes;
     add (d, *t.more);
@@ -150,8 +157,15 @@ bool Track::lane (std::string_view laneId) const {
   if (! lanes->is_array()) return false;
   return std::ranges::any_of (*lanes, [&] (const Json& l) { return text (l, "id") == laneId && at (l, "points").is_array() && ! at (l, "points").empty(); });
 }
+const Json& Track::drums() const {
+  static const Json none = Json::array();
+  const auto* s = ! bus && type == "drums" ? source (type) : nullptr;
+  const auto& list = s ? at (*s, "pads") : none;
+  return list.is_array() ? list : none;
+}
+const Json* Track::drum (std::string_view x) const { for (const auto& p : drums()) if (text (p, "id") == x) return &p; return nullptr; }
 bool Track::operator== (const Track& x) const {
-  return id == x.id && name == x.name && to == x.to && type == x.type && bus == x.bus && fx == x.fx && color == x.color && strip == x.strip && clips == x.clips && effects == x.effects
+  return id == x.id && name == x.name && to == x.to && type == x.type && bus == x.bus && fx == x.fx && color == x.color && strip == x.strip && clips == x.clips && effects == x.effects && kit == x.kit
     && std::ranges::equal (sends, x.sends, [] (auto& a, auto& b) { return a.to == b.to && a.level == b.level && a.pre == b.pre; }) && sources == x.sources && isFrozen() == x.isFrozen() && (! isFrozen() || frozen == x.frozen) && lanes == x.lanes && more == x.more;
 }
 
@@ -206,9 +220,26 @@ bool Song::operator== (const Song& x) const {
 const Track* Song::track (std::string_view x) const { for (const auto& t : tracks) if (t->id == x) return t.get(); return nullptr; }
 const Track* Song::strip (std::string_view x) const { if (const auto* t = track (x)) return t; for (const auto& b : buses) if (b->id == x) return b.get(); return nullptr; }
 Track* Song::edit (std::string_view x) { for (auto* list : { &tracks, &buses }) for (auto& t : *list) if (t->id == x) return &t.edit(); return nullptr; }
+Json* Song::editDrum (const std::string& x) {
+  const Place at_ (x);
+  const auto* had = track (at_.track);
+  if (! had || ! had->drum (at_.drum)) return nullptr;
+  for (auto& [type, s] : edit (at_.track)->sources) if (type == "drums") for (auto& p : s.edit()["pads"]) if (text (p, "id") == at_.drum) return &p;
+  return nullptr;
+}
 int Song::place (std::string_view x) const { for (size_t i = 0; i < tracks.size(); i++) if (tracks[i]->id == x) return (int) i; return -1; }
 std::optional<Song::Found> Song::find (std::string_view clip) const { for (const auto& t : tracks) if (const auto* k = t->clip (clip)) return Found { t.get(), k }; return {}; }
-std::string Song::stripName (std::string_view x) const { const auto* t = strip (x); return t ? t->name : "Master"; }
+bool Song::has (std::string_view x) const { const Place p (x); const auto* t = strip (p.track); return t && (p.drum.empty() || t->drum (p.drum)); }
+std::string Song::stripName (std::string_view x) const {
+  const Place p (x);
+  const auto* t = strip (p.track);
+  const auto* d = t && ! p.drum.empty() ? t->drum (p.drum) : nullptr;
+  return d ? text (*d, "name") : t ? t->name : "Master";
+}
+
+std::vector<std::string> drumStrips (const Track& t) { std::vector<std::string> out; for (const auto& p : t.drums()) out.push_back (t.id + "/" + text (p, "id")); return out; }
+bool unfolded (const Track& t) { return ! t.bus && t.type == "drums" && flag (*t.more, "unfolded"); }
+void unfold (Track& t, bool open) { if (open == flag (*t.more, "unfolded")) return; auto& x = t.more.edit(); if (! x.is_object()) x = Json::object(); if (open) x["unfolded"] = true; else x.erase ("unfolded"); }
 
 int nthColor (int n) {
   static constexpr int order[] { 1, 2, 0, 3 }; // the rows: first the bright ones, then medium, light and dark

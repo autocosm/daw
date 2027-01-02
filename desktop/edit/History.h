@@ -9,7 +9,7 @@ namespace daw::edit {
 
 struct Step {
   Song song;
-  std::vector<std::string> levels, placed, sounds; // strips of which all levels, or only the pan, or the settings of their sounds go back too
+  std::vector<std::string> levels, placed, sounds; // strips of which all levels, or only the pan, or the settings of their sounds go back too. Of a drum machine these are its drums and what they play
   enum class Flag { none, mute, solo } flag = Flag::none; // what goes back on every strip
   bool master = false; // the master fader
   /* What came before it. An empty song has none. */

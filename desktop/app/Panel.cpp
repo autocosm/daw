@@ -130,9 +130,8 @@ void Panel::list() {
 }
 void Panel::sync() {
   const auto& d = host.desk();
-  const auto& song = d.song();
-  if (const auto now = d.track(); now != track) { track = now; if (main) view = View::effects; main = adding = false; }
-  const auto* t = main ? nullptr : song.strip (track);
+  if (const auto now = d.strip(); now != track) { track = now; if (main) view = View::effects; main = adding = false; }
+  const auto* t = main ? nullptr : d.at (track);
   if (t && t->bus && view == View::notes) view = View::sound;
   if (main) view = View::effects; else if (! t && view == View::effects) view = View::sound;
   paper = main ? MASTER : t ? paperOf (*t) : BUS;
@@ -190,7 +189,7 @@ void Panel::resized() {
   top.removeFromLeft (12);
   fold.setBounds (top.removeFromRight (27).withTrimmedBottom (5)); top.removeFromRight (12);
   const bool tabs_ = ! console && ! away;
-  const auto* t = main ? nullptr : host.desk().song().strip (track);
+  const auto* t = main ? nullptr : host.desk().at (track);
   sound->setVisible (tabs_ && ! main); notes->setVisible (tabs_ && ! main && ! (t && t->bus)); add->setVisible (tabs_ && (main || t)); chain->setVisible (tabs_ && ! tabs.empty());
   if (tabs_) {
     if (main) top.removeFromLeft ((int) std::ceil (textWidth (font (13.5f, Weight::bold), "Master")) + 14);

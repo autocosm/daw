@@ -25,7 +25,7 @@ public:
   juce::Component* find (const std::string& strip, const juce::String& title) const;
 
 private:
-  struct Slot; struct Tap; struct Lamps; struct Highest; struct Channel; struct Ghost;
+  struct Slot; struct Tap; struct Lamps; struct Highest; struct Channel; struct Ghost; struct Frame;
   /* What all strips have in common, so that their faders line up. */
   struct Plan { int slots = 2, sends = 1; bool low = false; bool operator== (const Plan&) const = default; };
   struct Shelf : juce::Viewport { Shelf() { setScrollBarsShown (false, true); setViewedComponent (&inside, false); } juce::Component inside; };
@@ -37,10 +37,12 @@ private:
   void put (Channel&);
   void place();
   std::vector<Channel*> all() const;
+  static Frame* frameOf (const std::vector<std::unique_ptr<Frame>>&, const Channel&); // the open group that it is in, if any
 
   Host& host;
   Shelf row, sums;
-  std::vector<std::unique_ptr<Channel>> tracks, buses;
+  std::vector<std::unique_ptr<Frame>> frames; // around the drums of a track, and that track
+  std::vector<std::unique_ptr<Channel>> tracks, buses; // the drums of an open group come before it
   std::unique_ptr<Channel> master;
   std::unique_ptr<Ghost> bus, fx;
   Plan plan;
