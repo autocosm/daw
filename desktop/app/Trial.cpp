@@ -822,14 +822,15 @@ namespace {
     d.turn ([&] (Song& s) { for (auto* list : { &s.tracks, &s.buses }) for (auto& t : *list) if (t->strip.solo || t->strip.mute) { auto& x = t.edit().strip; x.solo = x.mute = false; } });
     d.tick(); f.follow();
     want (f.find ("grip").has_value() || (f.setFocus (id), f.follow(), f.find ("grip").has_value()), "The Field has no handles.");
-    once ("Panning a sound", [&] { pull ("grip", { 90, 4 }); }, [&] { const auto s = strip(); return s.left > 0 && same (s.right - s.left, .4, .01) && bands() == daw::fx::flatBands(); });
-    once ("Moving a sound up", [&] { pull ("grip", { 2, -60 }); }, [&] { const auto b = bands(); return b[1].gain < -.5 && b[6].gain > .5 && same (b[1].gain, -b[6].gain, .02) && same (strip().left, -.2); });
-    once ("Panning and lifting a sound", [&] { pull ("grip", { -80, 50 }); }, [&] { const auto b = bands(); return b[1].gain > .5 && strip().right < .12; });
-    once ("Spreading a sound", [&] { pull ("R", { 60, 0 }); }, [&] { const auto s = strip(); return s.right > .25 && same (s.left, -s.right, .002); });
-    once ("Moving one side", [&] { pull ("L", { -60, 0 }, ALT); }, [&] { const auto s = strip(); return s.left < -.25 && same (s.right, .2); });
+    const float far = std::max (80.f, (float) f.getWidth() * .1f), high = std::max (60.f, (float) f.getHeight() * .1f); // a larger picture takes a longer way for the same change
+    once ("Panning a sound", [&] { pull ("grip", { far, 4 }); }, [&] { const auto s = strip(); return s.left > 0 && same (s.right - s.left, .4, .01) && bands() == daw::fx::flatBands(); });
+    once ("Moving a sound up", [&] { pull ("grip", { 2, -high }); }, [&] { const auto b = bands(); return b[1].gain < -.5 && b[6].gain > .5 && same (b[1].gain, -b[6].gain, .02) && same (strip().left, -.2); });
+    once ("Panning and lifting a sound", [&] { pull ("grip", { -far, high * .85f }); }, [&] { const auto b = bands(); return b[1].gain > .5 && strip().right < .12; });
+    once ("Spreading a sound", [&] { pull ("R", { far * .75f, 0 }); }, [&] { const auto s = strip(); return s.right > .25 && same (s.left, -s.right, .002); });
+    once ("Moving one side", [&] { pull ("L", { -far * .75f, 0 }, ALT); }, [&] { const auto s = strip(); return s.left < -.25 && same (s.right, .2); });
     once ("Pulling the edge of a sound", [&] { pull ("edge", { 30, 0 }); }, [&] { const auto b = bands(); return std::ranges::any_of (b, [] (const auto& x) { return x.on && same (x.gain, 30 / 4.5, .6); }); });
     d.change ([&] (Song& s) { addEffect (s, id, "eq"); }); d.tick();
-    once ("Dragging a band of the Field", [&] { pull ("3", { 27, -40 }); }, [&] { const auto b = bands()[3]; return same (b.gain, 6, .6) && b.freq > 1000; });
+    once ("Dragging a band of the Field", [&] { pull ("3", { 27, -high }); }, [&] { const auto b = bands()[3]; return same (b.gain, 6, .6) && b.freq > 1000; });
     once ("The arrow keys in the Field", [&] { f.setFocus (id); f.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); f.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); }, [&] { return same (strip().right, .24, .002); });
     d.undo(); d.undo(); d.tick();
     over = &view.lanes;
