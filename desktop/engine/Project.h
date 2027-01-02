@@ -67,6 +67,8 @@ struct Effect {
   Json data;
   /* Samples that it holds the sound back, on or off. */
   int64_t latency (double rate) const;
+  /* How much earlier than its own sound comes out it needs that of the track it reacts to. */
+  int64_t sooner (double rate) const;
   /* Whether it leaves the sound as it is. */
   bool idle() const;
   /* The tracks that it reacts to, which must arrive in time. */

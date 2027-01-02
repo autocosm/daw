@@ -25,8 +25,14 @@ namespace {
 
 std::vector<Rendered> render (const Project& given, const SoundMap& sounds, const RenderOptions& o, const std::function<void (int, const float*, const float*, int)>& sink) {
   std::optional<Project> dry;
+  const bool probing = ! o.probe.empty();
+  if (! o.effects || probing) dry = given;
+  if (probing) { // as if somebody heard a part of it, so that it is given all of its sound even while it does nothing
+    const auto look = [&] (Chain& c) { for (auto& e : c.effects) if (e.id == o.probe) e.data["listen"] = "aside"; };
+    for (auto& c : dry->channels) { look (c); for (auto& d : c.drums) look (d); }
+    look (dry->master);
+  }
   if (! o.effects) {
-    dry = given;
     const auto off = [] (Chain& c) { for (auto& e : c.effects) e.on = false; std::erase_if (c.motions, [] (const Motion& m) { return m.id.starts_with ("fx."); }); };
     for (auto& c : dry->channels) { off (c); for (auto& d : c.drums) off (d); }
     off (dry->master);
@@ -50,7 +56,9 @@ std::vector<Rendered> render (const Project& given, const SoundMap& sounds, cons
     x.most = o.to ? asked : std::min (all - lead - late, (int64_t) whole ((seconds - LEAD - .25) * rate));
     parts.push_back (std::move (x));
   };
-  if (o.parts.empty()) add ({}, graph.latency());
+  std::unique_ptr<Glass> glass;
+  if (probing) { glass = std::make_unique<Glass>(); glass->look (o.probe); graph.glass = glass.get(); add ({}, 0); add ({}, 0); }
+  else if (o.parts.empty()) add ({}, graph.latency());
   for (const auto& id : o.parts) {
     std::vector<int> channels;
     if (id == REST) { for (int i = 0; i < (int) p.channels.size(); i++) if (p.channels[(size_t) i].kind == Channel::Kind::track && p.find (p.channels[(size_t) i].to) < 0) channels.push_back (i); }
@@ -82,9 +90,14 @@ std::vector<Rendered> render (const Project& given, const SoundMap& sounds, cons
     s.from = show.song (show.made());
     while (show.ready() - show.made() < audio::QUANTUM) show.plan();
     s.n = (int) std::min<int64_t> (block, show.ready() - show.made());
+    const auto seen = glass ? glass->count() : 0;
     show.process (s.n, &crew, true);
     for (size_t i = 0; i < parts.size(); i++) {
-      if (parts[i].channels.empty() && o.parts.empty()) { sum.silent = true; sum.add (graph.mix(), s.n); }
+      if (glass) {
+        sum.silent = glass->count() != seen + s.n;
+        if (! sum.silent) for (int k = 0; k < s.n; k++) { sum.l[(size_t) k] = glass->at (i ? Glass::earL : Glass::inL, seen + k); sum.r[(size_t) k] = glass->at (i ? Glass::earR : Glass::inR, seen + k); }
+      }
+      else if (parts[i].channels.empty() && o.parts.empty()) { sum.silent = true; sum.add (graph.mix(), s.n); }
       else {
         sum.silent = true;
         for (int c : parts[i].channels) sum.add (graph.channel (c), s.n);
