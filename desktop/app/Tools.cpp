@@ -141,7 +141,7 @@ Tools::Part Tools::partAt (const Track& t, const Clip& k, juce::Point<float> p) 
 }
 std::optional<std::pair<Tools::Part, blocks::Corner>> Tools::lineAt (const Track& t, const Clip& k, juce::Point<float> p) const {
   const double wide = k.length * view.at.pps;
-  if (! k.sound || t.isFrozen() || wide < LINED) return {};
+  if (! k.sound || t.isFrozen() || wide < LINED || view.moves.open()) return {}; // the gain has a lane then
   const auto b = boxOf (t, k);
   const double x = p.x - view.at.x (k.start);
   const float y = p.y - b.getY();
@@ -154,7 +154,7 @@ std::optional<std::pair<Tools::Part, blocks::Corner>> Tools::lineAt (const Track
 }
 juce::Rectangle<float> Tools::amountOf (const Track& t, const Clip& k) const {
   const auto b = boxOf (t, k);
-  if (! k.sound || ! host.desk().isPicked (k.id) || host.desk().blocks().size() > 20 || b.getWidth() < 60 || b.getHeight() < 44 || now() != Tool::pointer) return {};
+  if (! k.sound || view.moves.open() || ! host.desk().isPicked (k.id) || host.desk().blocks().size() > 20 || b.getWidth() < 60 || b.getHeight() < 44 || now() != Tool::pointer) return {};
   const auto text = str (blocks::sayGain (k)) + (b.getWidth() < 84 ? "" : " dB");
   return { std::max (b.getX(), 0.f) + 5, b.getBottom() - 20, textWidth (font (11), text) + 10, 15 };
 }
@@ -707,7 +707,7 @@ void Tools::paint (juce::Graphics& g) {
   const auto& all = d.song().tracks;
   const auto ink = theme().dark ? WHITE : INK;
   const auto clip = g.getClipBounds();
-  for (const auto& row_ : view.plan()) if (row_.strip.empty()) {
+  for (const auto& row_ : view.plan()) if (row_.kind == Tracks::Row::Kind::track) {
     const auto& t = *all[(size_t) row_.track];
     const auto y = (float) (row_.y - view.at.top);
     if (y + (float) view.at.row < (float) clip.getY()) continue;

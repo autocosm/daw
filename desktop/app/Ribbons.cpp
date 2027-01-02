@@ -39,8 +39,8 @@ void Display::Load::paintButton (juce::Graphics& g, bool over, bool) {
   g.setColour (hot || load > .85 ? HOT : load > .6 ? SOLO : Colour (0xff8ecae6)); g.fillRoundedRectangle (bar_.withWidth ((float) std::clamp (load, 0., 1.) * bar_.getWidth()), 3);
 }
 
-double Display::Master::place() const { const double v = host.desk().song().volume; return v <= .001 ? 0 : Dial::volume.position (20 * std::log10 (v)); }
-void Display::Master::put (double x) { const double dB = Dial::volume.value (x); host.desk().turn ([&] (Song& s) { s.volume = dB <= -60 ? 0 : std::pow (10, dB / 20); }); repaint(); }
+double Display::Master::place() const { const double v = handle.get(); return v <= -60 ? 0 : Dial::volume.position (v); }
+void Display::Master::put (double x) { handle.set (Dial::volume.value (x)); repaint(); }
 void Display::Master::paint (juce::Graphics& g) {
   const auto r = getLocalBounds().toFloat();
   const auto bar_ = r.reduced (0, 6);
@@ -52,12 +52,14 @@ void Display::Master::paint (juce::Graphics& g) {
   g.setColour (WHITE); g.fillRoundedRectangle (cap, 4); g.setColour (INK); g.fillRect (cap.withSizeKeepingCentre (2, cap.getHeight()));
 }
 void Display::Master::mouseDown (const juce::MouseEvent& e) {
+  held = ! handle.locked();
+  if (! held) { handle.refused(); return; }
   const float x = 5.5f + (float) place() * ((float) getWidth() - 11);
   if (std::abs (e.position.x - x) > 8) put (std::clamp ((e.position.x - 5.5) / (getWidth() - 11.), 0., 1.));
   at = place(); last = e.position.x;
 }
-void Display::Master::mouseDrag (const juce::MouseEvent& e) { at += (e.position.x - last) / (getWidth() - 11.) * (e.mods.isShiftDown() ? .15 : 1); last = e.position.x; put (std::clamp (at, 0., 1.)); }
-void Display::Master::mouseDoubleClick (const juce::MouseEvent&) { put (Dial::volume.position (20 * std::log10 (.8))); at = place(); }
+void Display::Master::mouseDrag (const juce::MouseEvent& e) { if (! held) return; at += (e.position.x - last) / (getWidth() - 11.) * (e.mods.isShiftDown() ? .15 : 1); last = e.position.x; put (std::clamp (at, 0., 1.)); }
+void Display::Master::mouseDoubleClick (const juce::MouseEvent&) { if (! held) return; put (Dial::volume.position (20 * std::log10 (.8))); at = place(); }
 
 Display::Display (Host& h) : host (h), project (h), master (h) {
   for (juce::Component* c : std::initializer_list<juce::Component*> { &project, &load, &master }) addAndMakeVisible (c);
@@ -116,7 +118,7 @@ void Display::paint (juce::Graphics& g) {
 
 // ---------- the controls
 Controls::Controls (Host& h) : host (h), tempo ("Tempo", 20, 300, [this] { return host.desk().song().bpm; }, [this] (double v) { host.desk().setBpm (v); }) {
-  for (juce::Component* c : std::initializer_list<juce::Component*> { &tool, &too, &undo, &redo, &split, &copy, &paste, &remove, &bring, &out, &sign, &tempo, &play, &stop, &record, &loop, &click, &count, &snap, &size, &mode, &views[0], &views[1], &views[2] }) addAndMakeVisible (c);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &tool, &too, &undo, &redo, &split, &copy, &paste, &remove, &bring, &out, &sign, &tempo, &play, &stop, &record, &write, &loop, &click, &count, &snap, &size, &mode, &views[0], &views[1], &views[2] }) addAndMakeVisible (c);
   for (auto* b : { &undo, &redo, &split, &copy, &paste, &remove }) b->faint = true;
   for (int i = 0; i < 3; i++) { views[i].weight = Weight::bold; views[i].onClick = [this, i] { host.main ((Host::Main) i); }; }
   size.weight = Weight::bold; size.name ("Interface size"); size.onClick = [this] { host.sizes (size); };
@@ -135,6 +137,12 @@ Controls::Controls (Host& h) : host (h), tempo ("Tempo", 20, 300, [this] { retur
   mode.onClick = [this] { host.switchMode(); };
   sign.onClick = [this, &d] { const auto m = d.song().bars(); const auto& s = m.at (d.player.position()); host.signature (s.id, s.bar, signatureArea()); };
   record.iconSize = 19; record.onClick = [this] { host.record(); };
+  write.iconSize = 19; write.onClick = [this] {
+    auto& p = host.pen();
+    p.write (! p.writing());
+    follow();
+    host.say (p.writing() ? "Automation is written while the song plays: turn any knob, fader or point, and it goes into a lane." : "Automation is not written anymore. Settings with a lane follow it.");
+  };
   count.name ("Count-in");
   sync();
 }
@@ -145,7 +153,8 @@ void Controls::sync() {
   for (auto [b, on_] : { std::pair { &loop, d.song().loop.on }, { &click, d.metronome }, { &count, d.countIn }, { &snap, d.snap } }) b->setToggleState (on_, juce::dontSendNotification);
   for (int i = 0; i < 3; i++) views[i].setToggleState ((int) host.main() == i, juce::dontSendNotification);
   loop.fill = t.loop; loop.fillInk = t.loopInk;
-  sign.ground = play.ground = stop.ground = record.ground = t.key;
+  sign.ground = play.ground = stop.ground = record.ground = write.ground = t.key;
+  write.fill = Colour (0xffd3222a); write.fillInk = WHITE;
   record.ink = t.record; record.fill = Colour (0xffd3222a); record.fillInk = WHITE;
   mode.icon = t.dark ? Icon::sun : Icon::moon; mode.name (t.dark ? "Switch to light mode" : "Switch to dark mode");
   tempo.sync();
@@ -156,19 +165,20 @@ void Controls::follow() {
   const bool on_ = d.player.playing();
   if (play.getToggleState() != on_) { play.setToggleState (on_, juce::dontSendNotification); play.icon = on_ ? Icon::pause : Icon::play; play.name (on_ ? "Pause" : "Play"); play.repaint(); }
   if (const bool r = host.take().recording(); record.getToggleState() != r) { record.setToggleState (r, juce::dontSendNotification); record.name (r ? "Stop recording" : "Record notes"); }
+  if (const bool w = host.pen().writing(); write.getToggleState() != w) { write.setToggleState (w, juce::dontSendNotification); write.name (w ? "Stop writing automation" : "Write automation"); }
   if (const auto s = str (d.song().bars().at (d.player.position()).text()); s != sign.getButtonText()) { sign.setButtonText (s); sign.setTitle ("Signature: " + s); if (const int w = (int) textWidth (font (15, Weight::bold), s); w != signWide) { signWide = w; resized(); } }
 }
 void Controls::resized() {
   auto r = getLocalBounds().reduced (12, 0);
   const int y = (getHeight() - 29) / 2, sw = std::max (42, signWide + 18);
   // what stands in the middle from the signature to the magnet, and where its button for playing is in that
-  const auto middle = [&] (bool words) { return std::pair { (words ? 74 + 57 : 7) + sw + 78 + 14 + 119 + 14 + 142, (words ? 74 + 57 : 7) + sw + 78 + 14 }; };
+  const auto middle = [&] (bool words) { return std::pair { (words ? 74 + 57 : 7) + sw + 78 + 14 + 160 + 14 + 142, (words ? 74 + 57 : 7) + sw + 78 + 14 }; };
   const int begin = r.getX() + 150 + 10 + 88 + 10, end = r.getRight() - 29 - 5 - 29 - 10 - 114 - 10;
   few = middle (false).first > end - begin - 198 - 10;
   const int from = begin + (few ? 66 : 198) + 10;
   names = middle (true).first <= end - from;
   const auto [wide, before] = middle (names);
-  const int x = std::max (from, std::min (getWidth() / 2 - 60 - before, end - wide)); // the transport stands under the clock if it can
+  const int x = std::max (from, std::min (getWidth() / 2 - 80 - before, end - wide)); // the transport stands under the clock if it can
   views[0].setVisible (true);
   join ({ &views[0], &views[1], &views[2] }, { r.getX(), y, 150, 29 }, { 44, 64, 42 });
   join ({ &tool, &too }, { r.getX() + 160, y, 88, 29 }, { 34, 54 });
@@ -177,8 +187,8 @@ void Controls::resized() {
   sign.setBounds (x + (names ? 74 : 0), y, sw, 29);
   tempo.setBounds (sign.getRight() + (names ? 57 : 7), y, 78, 29);
   const int p = tempo.getRight() + 14;
-  play.setBounds (p, (getHeight() - 34) / 2, 37, 34); stop.setBounds (p + 41, play.getY(), 37, 34); record.setBounds (p + 82, play.getY(), 37, 34);
-  join ({ &loop, &click, &count, &snap }, { record.getRight() + 14, y, 142, 29 }, { 33, 33, 43, 33 });
+  play.setBounds (p, (getHeight() - 34) / 2, 37, 34); stop.setBounds (p + 41, play.getY(), 37, 34); record.setBounds (p + 82, play.getY(), 37, 34); write.setBounds (p + 123, play.getY(), 37, 34);
+  join ({ &loop, &click, &count, &snap }, { write.getRight() + 14, y, 142, 29 }, { 33, 33, 43, 33 });
   mode.setBounds (r.getRight() - 29, y, 29, 29); size.setBounds (mode.getX() - 34, y, 29, 29);
   join ({ &bring, &out }, { size.getX() - 10 - 114, y, 114, 29 });
 }

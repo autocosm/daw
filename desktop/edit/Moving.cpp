@@ -32,12 +32,12 @@ namespace {
   /* Whether the name of a group has to stand before those of its settings, as with one of two envelopes. */
   bool needed (const std::string& part) { for (const char* x : { "Oscillator", "Envelope", "Volume envelope", "Filter", "LFO", "Module", "Cable" }) if (part.starts_with (x)) return true; return false; }
   Spec made (const Json& d, const std::string& id, const std::string& group, const std::string& part, const std::string& label) {
-    Spec s { id, group, needed (part) ? both (part, label) : label, Dial::from (d), {}, part };
+    Spec s { id, group, needed (part) ? both (part, label) : label, Dial::from (d), {}, false, part };
     if (const auto it = d.find ("options"); it != d.end()) for (const auto& o : *it) s.options.push_back ({ o.at (0), o.at (1).get<std::string>() });
     s.dial.label = s.label;
     return s;
   }
-  Spec made (const Dial& d, const std::string& id, const std::string& group, const std::string& label) { Spec s { id, group, label, d, {}, {} }; s.dial.label = label; return s; }
+  Spec made (const Dial& d, const std::string& id, const std::string& group, const std::string& label) { Spec s { id, group, label, d, {}, false, {} }; s.dial.label = label; return s; }
   std::string busName (const Song& s, const std::string& id) { const auto* b = s.strip (id); return b ? b->name : "a bus"; }
 
   // ---------- effects
@@ -52,7 +52,7 @@ namespace {
     return "Band " + std::to_string (i > 7 ? i - HALF - 1 : i - 1) + (p == "left" ? ".L" : p == "right" ? ".R" : p == "mid" ? ".M" : p == "side" ? ".S" : "");
   }
   std::optional<Spec> effectSpec (const Fx& e, const std::string& name, const std::string& id, const std::string& key) {
-    if (key == "on") { Spec s { id, name, "On", {}, onOff(), {} }; return s; }
+    if (key == "on") { Spec s { id, name, "On", {}, onOff(), false, {} }; return s; }
     if (e.type != "eq") {
       const auto* d = described (e.type, key, false);
       if (! d || d->value ("fixed", false) || ! (d->contains ("options") || (d->contains ("min") && (*d)["min"].is_number()))) return {};
@@ -122,7 +122,7 @@ namespace {
       const auto all = drumFields (*s.pad);
       const auto f = std::ranges::find (all, s.key, &Field::id);
       if (f == all.end()) return {};
-      Spec x { id, name, needed (f->group) ? both (f->group, f->label) : f->label, f->dial, f->options, f->group };
+      Spec x { id, name, needed (f->group) ? both (f->group, f->label) : f->label, f->dial, f->options, false, f->group };
       x.dial.label = x.label;
       return x;
     }
@@ -153,11 +153,13 @@ namespace {
 // ---------- what can move
 double Spec::position (const Json& v) const {
   if (! options.empty()) { const auto it = std::ranges::find (options, v, &Option::value); return it == options.end() ? 0 : (double) (it - options.begin()) / std::max (1., (double) options.size() - 1); }
+  if (slope) { const double a = slopePlace (dial.min), b = slopePlace (dial.max); return std::clamp ((slopePlace (number (v)) - a) / (b - a), 0., 1.); }
   return std::clamp (dial.position (std::clamp (number (v, dial.standard), dial.min, dial.max)), 0., 1.);
 }
 Json Spec::value (double x) const {
   x = std::clamp (x, 0., 1.);
   if (! options.empty()) return options[(size_t) std::lround (x * (double) (options.size() - 1))].value;
+  if (slope) { const double a = slopePlace (dial.min), b = slopePlace (dial.max); return 6 * std::sinh (a + x * (b - a)); }
   return dial.value (x);
 }
 std::string Spec::say (const Json& v) const {

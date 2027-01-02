@@ -3,6 +3,7 @@
 #include "../edit/Moving.h"
 #include "../edit/Pen.h"
 #include "../edit/Routes.h"
+#include "../edit/Stretches.h"
 #include "../edit/Touch.h"
 
 #include <set>
@@ -71,6 +72,46 @@ struct MovingTests : juce::UnitTest {
     expect (list (pointsOf (again, t, id)) == "1.000 -20.000, 3.000 -40.000" && idsOf (again, {}).size() == 1 && idsOf (again, bus).size() == 1);
     put (s, t, id, {}); expect (idsOf (s, t) == std::vector<std::string> { "volume" }); put (s, {}, "volume", {}); expect (s.lanes->is_null());
     expect (specOf (s, t, "send.nowhere") == std::nullopt && ! specOf (s, t, "fx.none.mix") && ! specOf (s, {}, "pan") && ! specOf (s, "gone", "volume") && ! specOf (s, t, "") && ! specOf (s, t, "snd.synth.nothing"));
+
+    beginTest ("The pedal, the wheels and the gain have a stretch in each of their blocks");
+    {
+      Song x;
+      const auto keys = addTrack (x, "synth", "Keys"), voice = addTrack (x, "audio", "Voice");
+      Clip k; k.id = "k"; k.start = 4; k.offset = 1; k.length = 2;
+      Steering was; was.lists[Steering::sustain] = { { .5, 1 }, { 2, 0 }, { 4, 1 } }; was.lists[Steering::bend] = { { 1.5, -5.5 } };
+      was.put (k); x.edit (keys)->clips.push_back (k);
+      expect (rowsOf (x, keys) == std::vector<std::string> { "ctl.sustain", "ctl.bend" } && rowsOf (x, voice).empty());
+      auto all = stretchesOf (x, keys, "ctl.sustain");
+      expect (all.size() == 1 && all[0].clip == "k" && all[0].first == 1 && all[0].from == 4 && all[0].to == 6);
+      expectEquals (list (all[0].points, 2), juce::String ("5.00 0.00"));
+      const auto pedal = *rowSpec (x, keys, "ctl.sustain"), wheel = *rowSpec (x, keys, "ctl.bend");
+      expect (pedal.hold() && pedal.say (1) == "Down" && wheel.dial.max == 6 && wheel.dial.min == -6 && rowSpec (x, keys, "ctl.mod", 2)->text() == "Mod wheel", juce::String (wheel.dial.max));
+      expect (same (*at (x, keys, "ctl.sustain", pedal, all[0], 4.5), 1) && same (*at (x, keys, "ctl.sustain", pedal, all[0], 5.5), 0));
+      put (x, keys, "ctl.sustain", "k", { { 4, 0 }, { 5.5, 1 } }); // what lies outside of the block stays
+      const auto now_ = Steering::of (x.track (keys)->clips[0]).lists[Steering::sustain];
+      expect (now_ == Bend { { .5, 1 }, { 1, 0 }, { 2.5, 1 }, { 4, 1 } }, juce::String (now_.size()));
+      clear (x, keys, "ctl.sustain"); clear (x, keys, "ctl.bend");
+      expect (rowsOf (x, keys).empty() && (x.track (keys)->clips[0].more->is_null() || ! x.track (keys)->clips[0].more->contains ("ctl")));
+
+      Clip v; v.id = "v"; v.sound = true; v.start = 10; v.offset = 2; v.length = 4; v.gain = -6;
+      x.edit (voice)->clips.push_back (v);
+      expect (rowsOf (x, voice) == std::vector<std::string> { "block.gain" });
+      const auto gain = *rowSpec (x, voice, "block.gain");
+      all = stretchesOf (x, voice, "block.gain");
+      expectEquals (list (all[0].points, 1), juce::String ("10.0 -6.0, 14.0 -6.0"));
+      for (const double dB : { -36., -12., 0., 3., 24. }) expectWithinAbsoluteError (gain.value (gain.position (dB)).get<double>(), dB, 1e-9);
+      expectWithinAbsoluteError (gain.position (0.), daw::slopePlace (36) / (daw::slopePlace (36) + daw::slopePlace (24)), 1e-9);
+      put (x, voice, "block.gain", "v", { { 10, -6. }, { 12, 0. }, { 12, -3. }, { 14, -6. } });
+      all = stretchesOf (x, voice, "block.gain");
+      expectEquals (list (all[0].points), juce::String ("10.000 -6.000, 12.000 0.000, 12.005 -3.000, 14.000 -6.000"));
+      expect (same (*at (x, voice, "block.gain", gain, all[0], 12), 0));
+      put (x, voice, "block.gain", "v", { { 10, 0. }, { 14, 0. } });
+      expect (x.track (voice)->clips[0].curve.empty() && x.track (voice)->clips[0].gain == 0);
+      put (x, voice, "volume", { { 1, -3. } }); put (x, keys, "snd.synth.attack", { { 0, .1 } }); put (x, keys, "volume", { { 0, .1 } });
+      expect (rowsOf (x, voice) == std::vector<std::string> { "block.gain", "volume" } && rowsOf (x, keys).size() == 2);
+      x.edit (keys)->type = "midi"; // a lane of an instrument that the track does not use is kept, but not shown
+      expect (rowsOf (x, keys) == std::vector<std::string> { "volume" } && idsOf (x, keys).size() == 2);
+    }
 
     beginTest ("Names say what they belong to");
     const auto called = [&] (const std::string& x) { const auto y = specOf (s, t, x); return y ? y->text() : std::string ("none"); };

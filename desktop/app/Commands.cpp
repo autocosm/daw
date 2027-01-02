@@ -328,8 +328,8 @@ void Shell::strip (bool pan, double v) {
   const auto* t = desk_.current();
   if (! t) return;
   const auto id = t->id;
-  if (! pan) { if (! follows (*t, "volume")) desk_.turn ([&] (Song& s) { s.edit (id)->strip.volume = Dial::volume.value (v); }); return; }
-  if (follows (*t, t->strip.stereo ? "left" : "pan")) return;
+  if (! pan) { if (pen_.may (id, "volume")) desk_.turn ([&] (Song& s) { s.edit (id)->strip.volume = Dial::volume.value (v); }); return; }
+  if (t->strip.stereo) { if (! pen_.could (id, "left") || ! pen_.could (id, "right")) return; pen_.may (id, "left"); pen_.may (id, "right"); } else if (! pen_.may (id, "pan")) return;
   desk_.turn ([&] (Song& s) {
     auto& x = s.edit (id)->strip;
     if (! x.stereo) { x.pan = v; return; }

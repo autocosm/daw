@@ -19,6 +19,8 @@ public:
   bool on() const { return ! id.empty(); }
   bool recording() const { return on() && ! only; } // notes, too
   const std::string& track() const { return id; }
+  /* What the pedal or a wheel has done in this round, in the time of the song. */
+  const Bend* steered (Steering::Kind k) const { return played.empty() || played.back().lists[(size_t) k].empty() ? nullptr : &played.back().lists[(size_t) k]; }
   /* Begins, and plays if that is not so yet. */
   void start (const std::string& track, bool steering = false); // with `steering` only the pedal and the wheels, into the blocks that are there
   void note (bool down, int pitch, double velocity, int64_t at);

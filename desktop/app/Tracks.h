@@ -1,6 +1,7 @@
 #pragma once
 /* The Tracks view: a ruler, the time signatures, a row for each track with its controls on the left and its blocks on the right, and the
    playhead over all of it. As src/timeline.js and src/project-track.js of the Chrome version. */
+#include "Moves.h"
 #include "Tools.h"
 
 namespace ui {
@@ -170,20 +171,24 @@ public:
   void scrollTo (double left, int top);
   void nudge (int x); // while something is dragged past an edge
   void reveal (const std::string& id);
+  void bring (int y, int tall); // what lies there in the rows into view
   void rename (const std::string& id);
+  /* The lanes of automation, or not. */
+  void showMoves (bool);
   double snap (double t, const juce::ModifierKeys&) const;
   double position() const;
   int rowsTall() const;
-  /* One after the other from the top down: each track, and below it its drums if they are shown. `y` is from the top of the song, and `strip` a drum. */
-  struct Row { int track; std::string strip; int y, high; };
+  /* One after the other from the top down: each track, and below it its drums if they are shown, and its automation. Then come the lanes of the buses and the
+     master, which have no track, -1. `y` is from the top of the song, and `strip` a drum, or whose automation it is. */
+  struct Row { int track; std::string strip; int y, high; enum class Kind { track, drum, lane, more } kind = Kind::track; };
   std::vector<Row> plan() const;
-  int yOf (int track) const;      // where its row begins, or the end
+  int yOf (int track) const;      // where its row begins, or the end of the last one
   std::optional<Row> rowAt (int y) const;
   /* A drum is dragged by its head, among its own. */
   void dragDrum (const std::string& strip, int y, bool done);
   /* A track is dragged by its head: where it would go, or -1. */
   void dragTracks (int y, bool done);
-  void redraw() { lanes.repaint(); tools.repaint(); ruler.repaint(); signs.repaint(); repaint(); }
+  void redraw() { lanes.repaint(); tools.repaint(); moves.redraw(); ruler.repaint(); signs.repaint(); repaint(); }
   /* Something that can lie over the blocks, and whether it does. The heads stay beside it. */
   void cover (juce::Component*);
   void covered (bool);
@@ -201,6 +206,10 @@ public:
   Signs signs;
   Lanes lanes;
   Tools tools;
+private:
+  juce::Component left; // clips the heads
+public:
+  Moves moves;
 private:
   struct Line : juce::Component { // the playhead
     explicit Line (Tracks& t) : view (t) { setTitle ("Playhead"); }
@@ -225,10 +234,9 @@ private:
   int dropAt = -1; // pixels from the top of the song
   bool sides = false;          // the two that are marked could be left and right
   juce::Rectangle<int> marks;
-  Press add { Icon::add, "Add track" }, noMute { "M" }, noSolo { "S" }, fit { Icon::fit, "Fit the whole song" }, merge { "Consolidate" }, gather { "Bus" }; // the last two while several tracks are marked
+  Press add { Icon::add, "Add track" }, noMute { "M" }, noSolo { "S" }, auto_ { Icon::lanes, "Show automation" }, fit { Icon::fit, "Fit the whole song" }, merge { "Consolidate" }, gather { "Bus" }; // the last two while several tracks are marked
   ZoomSlider wide, high;
   Press fold { Icon::fold, "Project" }, more { Icon::add, "Change the time signature at the playhead" };
-  juce::Component left; // clips the heads
   std::vector<std::unique_ptr<Head>> heads;
   std::vector<std::unique_ptr<DrumHead>> drums;
   void placeHeads();

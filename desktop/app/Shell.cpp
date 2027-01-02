@@ -39,7 +39,7 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
   mixing = std::make_unique<MixView> (*this); rows->cover (mixing.get());
   rows->pressed = [this] (const std::string& id) { mixing->chose (id); };
   for (juce::Component* c : std::initializer_list<juce::Component*> { top.get(), ribbon.get(), rows.get(), panel.get(), bed.get() }) addAndMakeVisible (c);
-  touch_.changed = [this] { bed->light(); }; touch_.strip = [this] (bool pan, double v) { strip (pan, v); };
+  touch_.changed = [this] { bed->light(); }; touch_.strip = [this] (bool pan, double v) { strip (pan, v); }; touch_.writing = [this] { return pen_.writing(); };
   audio.hearKeys = false; // the test app's own tones
   audio.played = [this] (const std::string& from, const juce::MidiMessage& m, int64_t at) { if (const auto* d = m.getRawData(); m.getRawDataSize() > 1) touch_.midi (from, d[0], d[1], m.getRawDataSize() > 2 ? d[2] : 0, at); };
   audio.midiChanged = [this] { touch_.releaseNotes(); bed->midi (audio.midiDevices); };
@@ -48,7 +48,7 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
   desk_.arrived = [this] { missing(); };
   ice.changed = [this] { heard(); };
   desk_.trouble = [this] (const std::string& t) { trouble (t); };
-  audio.cardChanged = [this] { take_.finish(); take_.late = audio.late(); desk_.card (audio.sampleRate()); };
+  audio.cardChanged = [this] { take_.finish(); take_.late = pen_.late = audio.late(); desk_.card (audio.sampleRate()); };
   auto& r = *ribbon;
   r.undo.onClick = [this] { undo (false); }; r.redo.onClick = [this] { undo (true); };
   r.copy.onClick = [this] { duplicate(); }; r.paste.onClick = [this] { paste(); }; r.remove.onClick = [this] { remove(); };
@@ -101,6 +101,7 @@ void Shell::begin() {
 // ---------- what goes on
 void Shell::timerCallback() {
   touch_.tick();
+  pen_.tick (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown());
   desk_.tick();
   ice.tick();
   measure();
@@ -300,6 +301,7 @@ void Shell::trackMenu (const std::string& id) {
   item (m, t->bus ? "Show what plays into it" : "Show sound", {}, true, go (Panel::View::sound));
   if (! t->bus && t->type != "audio") item (m, "Show piano roll", {}, true, go (Panel::View::notes));
   item (m, "Show effects", {}, true, [this, id] { routes.open (id); });
+  if (above == Main::arrange) item (m, "Show automation", "A", true, [this] { rows->showMoves (! rows->moves.open()); }, rows->moves.open());
   m.addSeparator();
   if (t->bus) item (m, "New bus", {}, true, [this] { routes.newBus ({}); });
   else item (m, n > 1 ? "New bus for" + some : juce::String ("New bus for this track"), {}, true, [this, list] { routes.newBus (list); });
@@ -319,7 +321,7 @@ void Shell::colors (const std::string& id, juce::Component& under) {
   if (! t) return;
   auto* strip = panel->mixing() && ! panel->hidden() && &under == rows.get() ? console->find (id, {}) : nullptr;
   int y = View::RULER + 31 - rows->at.top, high = rows->at.row;
-  for (const auto& r : rows->plan()) if ((r.strip.empty() ? desk_.song().tracks[(size_t) r.track]->id : r.strip) == id) { y += r.y; high = r.high; }
+  for (const auto& r : rows->plan()) if (r.kind == Tracks::Row::Kind::track ? desk_.song().tracks[(size_t) r.track]->id == id : r.kind == Tracks::Row::Kind::drum && r.strip == id) { y += r.y; high = r.high; }
   const auto area = strip ? getLocalArea (strip, strip->getLocalBounds().removeFromTop (20)) : t->bus ? getLocalArea (panel.get(), juce::Rectangle<int> (160, 8, 130, 27)) : &under == rows.get() || ! under.isShowing() ? getLocalArea (rows.get(), juce::Rectangle<int> (0, y, 12, high)) : getLocalArea (&under, under.getLocalBounds().withWidth (12));
   callout = &juce::CallOutBox::launchAsynchronously (std::make_unique<Swatches> (t->color, [this, id, t_ = t->type] (int c) {
     if (callout) callout->dismiss();
@@ -434,6 +436,7 @@ bool Shell::keyPressed (const juce::KeyPress& k) {
   if (! m.isAnyModifierKeyDown()) {
     if (rows->tools.letter (k.getKeyCode())) return true;
     if (c == 'r') { record(); return true; }
+    if (c == 'a') { rows->showMoves (! rows->moves.open()); return true; }
     if (c == 't') { rows->tools.menu (ribbon->tool); return true; }
     if (c == 'x') { panel->showMixer (! panel->mixing()); if (panel->mixing()) console->reveal (d.track()); return true; }
   }

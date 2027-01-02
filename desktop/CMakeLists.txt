@@ -75,7 +75,7 @@ if(WIN32)
 endif()
 
 # ---------- a project as it is edited, without any window
-add_library(daw_edit STATIC edit/Bench.cpp edit/Blocks.cpp edit/Desk.cpp edit/Dial.cpp edit/Drums.cpp edit/Kits.cpp edit/Edits.cpp edit/Export.cpp edit/Fields.cpp edit/Freeze.cpp edit/History.cpp edit/Import.cpp edit/Load.cpp edit/Meter.cpp edit/MidiFile.cpp edit/Moving.cpp edit/Pen.cpp edit/Patching.cpp edit/Placement.cpp edit/Pool.cpp edit/Roll.cpp edit/Routes.cpp edit/Song.cpp edit/Steering.cpp edit/Store.cpp edit/Take.cpp edit/Touch.cpp)
+add_library(daw_edit STATIC edit/Bench.cpp edit/Blocks.cpp edit/Desk.cpp edit/Dial.cpp edit/Drums.cpp edit/Kits.cpp edit/Edits.cpp edit/Export.cpp edit/Fields.cpp edit/Freeze.cpp edit/History.cpp edit/Import.cpp edit/Load.cpp edit/Meter.cpp edit/MidiFile.cpp edit/Moving.cpp edit/Pen.cpp edit/Patching.cpp edit/Placement.cpp edit/Pool.cpp edit/Roll.cpp edit/Routes.cpp edit/Song.cpp edit/Steering.cpp edit/Store.cpp edit/Stretches.cpp edit/Take.cpp edit/Touch.cpp)
 target_link_libraries(daw_edit PUBLIC daw_engine PRIVATE daw_warnings)
 
 add_executable(daw-render cli/main.cpp)

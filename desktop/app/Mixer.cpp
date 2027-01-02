@@ -61,8 +61,8 @@ struct Mixer::Slot : juce::Component {
 struct Mixer::Tap : juce::Component, private juce::Timer {
   Tap (Mixer& m, const std::string& s, const daw::Send& x, const juce::String& to) : mixer (m), strip (s), bus (x.to), lane ("send." + x.to), name (to), knob (Dial::send, {
       [this] { const auto& d = mixer.host.desk(); const auto* t = d.at (strip); const auto* x_ = t ? sendOf (*t, bus) : nullptr; return x_ ? heard (d, *t, lane.c_str(), x_->level) : 0; },
-      [this] (double v) { mixer.host.desk().turn ([&] (Song& all) { setSend (all, strip, bus, v); }); level = str (Dial::send.say (v)).upToLastOccurrenceOf (" dB", false, false); startTimer (1200); repaint(); },
-      [this] { const auto* t = mixer.host.desk().at (strip); return t && t->lane (lane); },
+      [this] (double v) { if (! mixer.host.pen().may (strip, lane)) return; mixer.host.desk().turn ([&] (Song& all) { setSend (all, strip, bus, v); }); level = str (Dial::send.say (v)).upToLastOccurrenceOf (" dB", false, false); startTimer (1200); repaint(); },
+      [this] { return ! mixer.host.pen().could (strip, lane); },
       [this] { mixer.host.say ("The send to " + name + " follows its automation."); } }) {
     knob.plain = true; knob.dial = SLOT; knob.title = false;
     if (x.pre) knob.letter = "P";
@@ -139,7 +139,7 @@ struct Mixer::Channel : juce::Component {
     fader (Dial::volume, main ? masterOf (host) : handleOf (host, id, "volume")), faderL (Dial::volume, sideOf (host, id, false)), faderR (Dial::volume, sideOf (host, id, true)),
     level (figure(), main ? masterOf (host) : handleOf (host, id, "volume")), levelL (figure(), sideOf (host, id, false)), levelR (figure(), sideOf (host, id, true)),
     sides ([this] { const auto* t = track(); return t ? std::pair { heard (host.desk(), *t, "left", t->strip.left), heard (host.desk(), *t, "right", t->strip.right) } : std::pair { -1., 1. }; },
-           [this] (double l, double r) { host.desk().turn ([&] (Song& s) { if (auto* t = s.edit (id)) { t->strip.left = l; t->strip.right = r; } }); }),
+           [this] (double l, double r) { for (const char* x : { "left", "right" }) if (! host.pen().may (id, x)) return; host.desk().turn ([&] (Song& s) { if (auto* t = s.edit (id)) { t->strip.left = l; t->strip.right = r; } }); }),
     name (main ? "Name" : drum ? "Drum name" : "Track name", [this] { return str (host.desk().song().stripName (id)); }, [this] (juce::String s) { if (! main) host.desk().change ([&] (Song& x) { nameStrip (x, id, s.toStdString()); }); }) {
     for (auto* v : { &slots, &sends }) { v->setScrollBarsShown (false, false, true, false); v->setViewedComponent (v == &slots ? &slotList : &sendList, false); }
     for (juce::Component* c : std::initializer_list<juce::Component*> { &slots, &fader, &level, &lamps, &highest, &name }) addAndMakeVisible (c);
@@ -154,7 +154,7 @@ struct Mixer::Channel : juce::Component {
     for (auto* k : { &pan, &panL, &panR }) { k->title = false; k->dial = 36; }
     panL.letter = "L"; panR.letter = "R"; panL.setTitle ("Left pan"); panR.setTitle ("Right pan"); faderL.setTitle ("Left volume"); faderR.setTitle ("Right volume");
     sides.title = false; sides.dial = 37;
-    sides.locked = [this] { const auto* t = track(); return t && (follows (*t, "left") || follows (*t, "right")); }; sides.refused = [this] { host.say ("The pan of " + str (track()->name) + " follows its automation."); };
+    sides.locked = [this] { return ! host.pen().could (id, "left") || ! host.pen().could (id, "right"); }; sides.refused = [this] { host.say ("The pan of " + str (track()->name) + " follows its automation."); };
     close.framed = false; close.iconSize = 12; close.onClick = [this] { host.routing().removeBus (id); };
     for (auto* b : { &mute, &solo }) { b->weight = Weight::bold; }
     for (auto* b : { &mute, &solo, &mode }) b->round = 5;

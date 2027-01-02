@@ -14,6 +14,7 @@ struct Spec {
   std::string id, group, label;
   Dial dial;
   std::vector<Option> options; // a list, in place of a knob
+  bool slope = false;          // the gain of blocks, whose line has more room for small changes
   std::string part;            // what of an effect or an instrument it belongs to, such as one band, where those are many
   bool hold() const { return ! options.empty() || ! dial.names.empty() || dial.step > 0; } // it stays put from point to point
   bool middle() const { return options.empty() && (dial.bipolar || dial.curve == Dial::Curve::fader); } // it has a zero that counts

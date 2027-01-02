@@ -6,6 +6,10 @@ namespace ui {
 using namespace daw::edit;
 using daw::Json;
 
+std::optional<daw::Json> led (Host& h, const std::string& strip, const std::string& lane) {
+  const auto [owner, id] = moving::laneFor (strip, lane);
+  return moving::now (h.desk().song(), owner, id, h.desk().player.position());
+}
 namespace { constexpr int SIDE = 216, HEAD = 26, LINE = 27, COLUMN = 148, BETWEEN = 20; }
 
 std::optional<double> moving (const Desk& d, const std::string& strip, const std::string& id, const Dial& dial) {
@@ -95,8 +99,9 @@ struct Effects::Power : juce::Button {
 Effects::Effects (Host& h) : settings ({
     [this] (const std::string& id) { const auto* e = now(); return e ? valueOf (e->type, *e->data, id) : Json(); },
     [this] (const std::string& id, const Json& v) { host.desk().adjust (open + "." + id, [&] (Song& s) { if (auto* e = effectOf (s, strip, open)) setField (e->type, e->data.edit(), id, v); }); },
-    [this] (const Field& f) { return moving (host.desk(), strip, "fx." + open + "." + f.id, f.dial); },
-    [this] (const juce::String& label) { host.say (label + " follows its automation."); } }),
+    [this] (const Field& f) { return led (host, strip, "fx." + open + "." + f.id); },
+    [this] (const Field& f, bool now) { const auto lane = "fx." + open + "." + f.id; return now ? may (host, strip, lane, str (f.label)) : ! stuck (host, strip, lane, str (f.label)); },
+    [this] (const Field& f) { return ! host.pen().could (strip, "fx." + open + "." + f.id); } }),
   host (h), kinds (std::make_unique<Kinds> (*this)), power (std::make_unique<Power>()) {
   setTitle ("Effect"); setOpaque (true); presets.setTitle ("Presets");
   for (auto* v : { &left, &right, &all }) { v->setScrollBarsShown (true, false); addAndMakeVisible (*v); }
