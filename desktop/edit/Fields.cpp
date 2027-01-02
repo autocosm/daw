@@ -69,6 +69,7 @@ namespace {
   /* Its value from what somebody set, or from a file. */
   Json clean (const Json& d, const Json& v) {
     if (const auto it = d.find ("options"); it != d.end()) { for (const auto& o : *it) if (o.at (0) == v) return v; return d.at ("def"); }
+    if (const auto it = d.find ("def"); it != d.end() && it->is_string()) return v.is_string() ? v : *it; // any text at all
     const auto dial = Dial::from (d);
     if (! v.is_number() || ! std::isfinite (v.get<double>())) return d.value ("def", Json (0));
     double x = std::clamp (v.get<double>(), dial.min, dial.max);
@@ -318,6 +319,11 @@ Dial dialOf (const std::string& type, const std::string& field) {
   const auto it = shape.by.find (field);
   return it == shape.by.end() ? Dial() : Dial::from (*it->second);
 }
+std::vector<Option> optionsOf (const std::string& type, const std::string& field) {
+  const auto& shape = shapeOf ("effects", type);
+  const auto it = shape.by.find (field);
+  return it == shape.by.end() ? std::vector<Option>() : fieldOf (*it->second, {}, {}).options;
+}
 Json valueOf (const std::string& type, const Json& data, const std::string& field) {
   if (type == "eq") return eqValue (data, field);
   if (field == "key") return text (data, "key");
@@ -360,6 +366,13 @@ void usePreset (Fx& e, const Preset& p, bool onBus) {
 }
 
 // ---------- instruments
+Dial dialIn (const std::string& type, const std::string& id) { const auto& all = shapeOf ("sources", type).by; const auto it = all.find (id); return it == all.end() ? Dial() : Dial::from (*it->second); }
+std::vector<Option> optionsIn (const std::string& type, const std::string& id) {
+  std::vector<Option> out;
+  const auto& all = shapeOf ("sources", type).by;
+  if (const auto it = all.find (id); it != all.end() && it->second->contains ("options")) for (const auto& o : it->second->at ("options")) out.push_back ({ o.at (0), o.at (1).get<std::string>() });
+  return out;
+}
 std::vector<Field> settingsOf (const std::string& type, const Json& params) { return listOf ("sources", type, params); }
 Json settingOf (const std::string& type, const Json& params, const std::string& field) { return get ("sources", type, params, field); }
 void setSetting (const std::string& type, Json& params, const std::string& field, Json v) { put ("sources", type, params, field, v); }
@@ -372,15 +385,30 @@ namespace {
     for (const auto& [which, before] : { std::pair { "pad", "" }, { "drop", "synth." }, { "span", "file." } }) for (const auto& d : drumKnobs (which)) if (id == before + d.at ("id").get<std::string>()) return &d;
     return nullptr;
   }
+  /* The other settings of a drum that is a synth are those of the Subtractive one, but for its cables and its second LFO. */
+  const Json* drumSynth (const std::string& id) {
+    if (! id.starts_with ("synth.")) return nullptr;
+    const auto& all = shapeOf ("sources", "synth").by;
+    const auto it = all.find (id.substr (6));
+    return it == all.end() || it->second->value ("late", false) || (text (*it->second, "group") == "Playing" && it->first != "level") ? nullptr : it->second;
+  }
+  const Json& synthOf (const Json& pad) { static const Json none = Json::object(); return pad.is_object() && pad.contains ("synth") && pad["synth"].is_object() && pad["synth"].contains ("params") ? pad["synth"]["params"] : none; }
 }
 std::vector<Field> drumFields (const Json& pad) {
   std::vector<Field> out;
   const auto add = [&] (const char* which, const std::string& before) { for (const auto& d : drumKnobs (which)) { auto f = fieldOf (d, "Drum", d.at ("label").get<std::string>()); f.id = f.dial.id = before + f.id; out.push_back (std::move (f)); } };
   add ("pad", "");
-  if (*extra (pad)) add (std::string_view (extra (pad)) == "synth" ? "drop" : "span", std::string (extra (pad)) + ".");
+  const std::string_view more = extra (pad);
+  if (! more.empty()) add (more == "synth" ? "drop" : "span", std::string (more) + ".");
+  if (more == "synth") for (auto& f : settingsOf ("synth", synthOf (pad))) if (drumSynth ("synth." + f.id)) {
+    f.group = f.group == "Envelope 2" ? "Filter envelope" : f.group == "LFO 1" ? "LFO" : f.group == "Playing" ? "Loudness" : f.group;
+    f.id = f.dial.id = "synth." + f.id;
+    out.push_back (std::move (f));
+  }
   return out;
 }
 Json drumValue (const Json& pad, const std::string& field) {
+  if (drumSynth (field)) return settingOf ("synth", synthOf (pad), field.substr (6));
   const auto* d = drumKnob (field);
   if (! d) return {};
   const auto dot = field.find ('.');
@@ -390,10 +418,17 @@ Json drumValue (const Json& pad, const std::string& field) {
   return clean (*d, in.is_object() && in.contains (id) ? in[id] : d->at ("def"));
 }
 void setDrum (Json& pad, const std::string& field, Json v) {
+  if (drumSynth (field)) { setSetting ("synth", pad["synth"]["params"], field.substr (6), v); return; }
   const auto* d = drumKnob (field);
   if (! d) return;
   const auto dot = field.find ('.');
-  (dot == std::string::npos ? pad : pad[field.substr (0, dot)])[d->at ("id").get<std::string>()] = clean (*d, v);
+  auto& in = dot == std::string::npos ? pad : pad[field.substr (0, dot)];
+  const auto id = d->at ("id").get<std::string>();
+  in[id] = clean (*d, v);
+  if (field == "file.start" || field == "file.end") { // the two push each other
+    const double at = number (in, id);
+    if (id == "start") in["end"] = std::max (number (in, "end", 1), std::min (1., at + .001)); else in["start"] = std::min (number (in, "start"), std::max (0., at - .001));
+  }
 }
 
 namespace {

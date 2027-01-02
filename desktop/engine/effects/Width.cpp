@@ -7,6 +7,7 @@
    M and S travel as the two sides of one signal through a set of crossovers of 24 dB per octave, and D through another just like it. The
    parts of a crossover add up to an allpass filter, and each part goes through the ones of the crossovers it does not meet, so all bands stay
    in step. Bands that are not in use do what the last one does. */
+#include "Curves.h"
 #include "Kinds.h"
 
 #include <array>
@@ -43,9 +44,9 @@ public:
     for (size_t i = 0; i < 4; i++) {
       auto& each = ctx.make<Splitter>();
       auto& g = parts[i];
-      g = { &gain (1), &gain (0), &gain (0) };
+      g = { &gain (1), &gain (1), &gain (0), &gain (0) };
       all[i]->connect (each);
-      each.connect (mids, 0); each.connect (*g.width, 1); each.connect (*g.pan, 0); spreads[i]->connect (*g.spread);
+      each.connect (*g.open, 0); g.open->connect (mids); each.connect (*g.width, 1); each.connect (*g.pan, 0); spreads[i]->connect (*g.spread);
       for (auto* x : { g.width, g.pan, g.spread }) x->connect (sides);
     }
     low = { &cut (T::allpass, NEVER), &cut (T::highpass, NEVER), &cut (T::highpass, NEVER) };
@@ -59,6 +60,7 @@ public:
   }
   bool active() const override {
     if (! on) return false;
+    if (! listening.empty()) return true;
     if (p["under"] > 20.5) return true;
     for (int n = 1; n <= count(); n++) { const auto d = does (n); if (std::abs (d.width - 1) > 1e-6 || d.spread > 1e-6 || std::abs (d.pan) > 1e-6) return true; }
     return false;
@@ -73,10 +75,14 @@ public:
 
   void apply() override {
     bool spreads = false;
+    const int only = listening.empty() ? 0 : std::atoi (listening.c_str()); // one band of it, and
+    const bool mono = listening.ends_with ("mono");                          // what a single speaker makes of it
     for (int i = 1; i <= 4; i++) {
-      const auto d = does (std::min (i, count()));
+      const int n = std::min (i, count());
+      const auto d = does (n);
       const auto& g = parts[(size_t) i - 1];
-      aimNew (g.width->gain, d.width); aimNew (g.pan->gain, -d.pan); aimNew (g.spread->gain, d.spread * DEEP);
+      const double open = only && only != n ? 0 : 1, wide = mono ? 0 : open;
+      aimNew (g.open->gain, open); aimNew (g.width->gain, d.width * wide); aimNew (g.pan->gain, -d.pan * wide); aimNew (g.spread->gain, d.spread * DEEP * wide);
       spreads = spreads || d.spread > 0 || moves ({ "spread" + std::to_string (i) });
     }
     std::vector<double> at;
@@ -89,9 +95,12 @@ public:
     aimNew (late.time, p["delay"]);
   }
 
+protected:
+  bool instead() const override { return false; }
+
 private:
   struct Does { double width, spread, pan; };
-  struct Part { Gain *width, *pan, *spread; };
+  struct Part { Gain *open, *width, *pan, *spread; };
   int count() const { return (int) p["bands"]; }
   /* What a band does, with All in it. */
   Does does (int band) const {
@@ -118,5 +127,14 @@ private:
 };
 
 } // namespace
+WideBand wideBand (const Settings& p, int n) {
+  const int count = (int) p["bands"];
+  std::vector<double> at;
+  for (int i = 1; i < count; i++) at.push_back (p["split" + std::to_string (i)]);
+  std::ranges::sort (at);
+  const auto k = std::to_string (n);
+  const bool on = ! p.is ("on" + k, "off");
+  return { n > 1 ? at[(size_t) n - 2] : 20, n < count ? at[(size_t) n - 1] : 20000, on ? p["width" + k] * p["all"] : 1, on ? p["spread" + k] * p["all"] : 0, on ? p["pan" + k] : 0 };
+}
 std::unique_ptr<Effect> makeWidth (Hand& h, const daw::Effect& e) { return std::make_unique<Width> (h, e); }
 } // namespace daw::fx

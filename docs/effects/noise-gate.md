@@ -102,4 +102,4 @@ An open gate changes nothing: every sample comes out as it went in.
 
 Thresholds depend on how loud the track is, so press **Set threshold** after choosing a preset. Look-ahead can't be automated, because it changes how late the sound is. The presets in the last group do nothing useful until you pick the other track.
 
-The Noise Gate is in the Chrome version. The desktop app doesn't have it yet: it keeps the effect in the song, and plays the track without it.
+The Noise Gate sounds the same in the Chrome version and in the desktop app.

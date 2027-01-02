@@ -19,14 +19,17 @@ struct Field {
 
 /* Of an effect. `data` is what a project keeps of it. */
 std::vector<Field> fieldsOf (const std::string& type, const Json& data);
-/* How a setting of an effect is turned, whether or not it does anything now. */
+/* How a setting of an effect is turned, whether or not it does anything now, and what there is to choose from if it is a list. */
 Dial dialOf (const std::string& type, const std::string& field);
+std::vector<Option> optionsOf (const std::string& type, const std::string& field);
 Json valueOf (const std::string& type, const Json& data, const std::string& field);
 /* A setting that somebody turned: it is brought into its range, and the preset is no longer that one. */
 void setField (const std::string& type, Json& data, const std::string& field, Json value);
 
 /* Of an instrument, whose settings are `params`. */
 std::vector<Field> settingsOf (const std::string& type, const Json& params);
+Dial dialIn (const std::string& type, const std::string& field); // of any of them, also of those that are drawn
+std::vector<Option> optionsIn (const std::string& type, const std::string& field);
 Json settingOf (const std::string& type, const Json& params, const std::string& field);
 void setSetting (const std::string& type, Json& params, const std::string& field, Json value);
 /* Of one drum: the knobs that belong to how it is made. */

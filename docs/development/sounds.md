@@ -49,7 +49,7 @@ A group is still one channel with the source `drums`, so files from before are r
 - Soloing a drum solos the group as well. A muted drum that an effect listens to goes on playing silently (`eared`, `shut`).
 - Lanes of its effects are called `snd.drums.<drum>.fx.<effect>.<setting>`, and belong to the channel.
 - `channel.unfolded`: whether the drums have rows and strips to see. It is saved, and no undo step.
-- The desktop app keeps all of this in the file, but does not play a drum's own effects yet.
+- The desktop app does the same: `desktop/engine/Kit`, `desktop/edit/Drums`.
 
 The steps are `DAW.DrumView`, one for the app (`DAW.drums`). The Drums module of Play (src/play-drums.js) shows them with `heads` for the drums' names, and the
 Sound panel shows its `panel`. Blocks with the same notes and length are one pattern: `patterns` gives each a letter, and `edit` writes a change to all of them

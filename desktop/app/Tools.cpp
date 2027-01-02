@@ -113,7 +113,7 @@ double Tools::snap (double t, const juce::MouseEvent& e) const { return view.sna
 double Tools::seconds (const std::string& sound) const { return host.desk().pool.length (sound); }
 juce::Rectangle<float> Tools::boxOf (const Track& t, const Clip& k) const {
   const int i = host.desk().song().place (t.id);
-  return { (float) view.at.x (k.start), (float) (i * view.at.row - view.at.top + 3), std::max (4.f, (float) (k.length * view.at.pps)), (float) view.at.row - 7 };
+  return { (float) view.at.x (k.start), (float) (view.yOf (i) - view.at.top + 3), std::max (4.f, (float) (k.length * view.at.pps)), (float) view.at.row - 7 };
 }
 /* One where each fade ends, and one on its curve that bends it. */
 std::vector<Tools::Handle> Tools::handles (const Track& t, const Clip& k) const {
@@ -295,7 +295,7 @@ std::optional<Tools::Act> Tools::frameAct (const juce::MouseEvent& e, double t0)
       frame = juce::Rectangle<float>::leftTopRightBottom ((float) view.at.x (a), top - (float) view.at.top, (float) view.at.x (b), low - (float) view.at.top);
       auto ids = had;
       const auto& all = host.desk().song().tracks;
-      for (size_t i = 0; i < all.size(); i++) if ((float) ((int) i * view.at.row) < low && (float) (((int) i + 1) * view.at.row) > top)
+      for (size_t i = 0; i < all.size(); i++) if (const auto y1 = (float) view.yOf ((int) i); y1 < low && y1 + (float) view.at.row > top)
         for (const auto& k : all[i]->clips) if (k.start < b && k.end() > a && std::ranges::find (ids, k.id) == ids.end()) ids.push_back (k.id);
       host.desk().pick (ids);
     },
@@ -707,9 +707,10 @@ void Tools::paint (juce::Graphics& g) {
   const auto& all = d.song().tracks;
   const auto ink = theme().dark ? WHITE : INK;
   const auto clip = g.getClipBounds();
-  for (int i = std::max (0, (clip.getY() + view.at.top) / view.at.row); i < (int) all.size(); i++) {
-    const auto& t = *all[(size_t) i];
-    const auto y = (float) (i * view.at.row - view.at.top);
+  for (const auto& row_ : view.plan()) if (row_.strip.empty()) {
+    const auto& t = *all[(size_t) row_.track];
+    const auto y = (float) (row_.y - view.at.top);
+    if (y + (float) view.at.row < (float) clip.getY()) continue;
     if (y > (float) clip.getBottom()) break;
     if (d.area() && std::ranges::find (d.area()->ids, t.id) != d.area()->ids.end()) {
       const auto r = juce::Rectangle<float>::leftTopRightBottom ((float) view.at.x (d.area()->from), y, (float) view.at.x (d.area()->to), y + (float) view.at.row - 1);

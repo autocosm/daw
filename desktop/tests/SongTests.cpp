@@ -43,7 +43,8 @@ namespace {
     }
     void runTest() override {
       const auto home = juce::File (DAW_TESTS).getSiblingFile ("reference/out/songs");
-      for (const auto* song : { "example", "band", "machine", "sloped" }) try {
+      for (const auto* song : { "example", "band", "machine", "sloped", "drums" }) try {
+        if (! juce::String (song).contains (juce::SystemStats::getEnvironmentVariable ("DAW_ONLY", {}))) continue;
         beginTest (juce::String ("The song \"") + song + "\"");
         const auto from = home.getChildFile (song);
         const Room room;

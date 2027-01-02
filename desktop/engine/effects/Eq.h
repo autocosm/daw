@@ -19,6 +19,7 @@ struct Band {
   bool hasGain() const { return type == Type::bell || type == Type::lowshelf || type == Type::highshelf; }
   bool dips() const { return duck > 0 && ! key.empty() && hasGain(); } // whether it is set to turn down when a track plays
   static Band read (const nlohmann::ordered_json&, const Band& standard);
+  bool operator== (const Band&) const = default;
 };
 
 /* Bands 0, 1, 6 and 7 are the low cut, the shelves and the high cut. Bands 2 to 5 are the numbered nodes, each a bell or a notch. A node can
@@ -26,6 +27,8 @@ struct Band {
 constexpr int BANDS = 12;
 using Bands = std::array<Band, BANDS>;
 const Bands& flatBands();
+/* Whether there is such a band: a second half only while its node is split. */
+inline bool bandThere (const Bands& all, int i) { return i < 8 || all[(size_t) i - 6].place != Band::Place::both; }
 /* All bands of a saved EQ, with anything missing or impossible as in a flat one. */
 Bands readBands (const nlohmann::ordered_json& eq);
 

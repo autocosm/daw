@@ -1,3 +1,4 @@
+#include "Field.h"
 #include "Picture.h"
 #include "Effects.h"
 
@@ -9,6 +10,7 @@ using namespace pic;
 
 // ---------- the effect
 Subject::Subject (Host& h, std::string s, std::string i) : host (h), strip (std::move (s)), id (std::move (i)), type ([&] { const auto* e = effectOf (h.desk().song(), strip, id); return e ? e->type : std::string(); }()), p (daw::Schema::effect (type)), bands (daw::fx::flatBands()) { refresh(); }
+Subject::Subject (Host& h, std::string s, const std::string& kind, const daw::Schema& all) : host (h), strip (std::move (s)), type (kind), p (all), bands (daw::fx::flatBands()) {}
 const Dial& Subject::dial (const std::string& f) const { const auto it = dials.find (f); return it != dials.end() ? it->second : dials.emplace (f, dialOf (type, f)).first->second; }
 double Subject::value (const std::string& f) const {
   if (const auto v = moving (host.desk(), strip, "fx." + id + "." + f, dial (f))) return *v;
@@ -20,7 +22,7 @@ bool Subject::refresh() {
   const auto& song = host.desk().song();
   const auto* e = effectOf (song, strip, id);
   if (! e) return false;
-  const auto* t = strip.empty() ? nullptr : song.strip (strip);
+  const auto* t = strip.empty() ? nullptr : host.desk().at (strip);
   const auto& lanes = t ? t->lanes : song.lanes;
   const auto mine = "fx." + id + ".";
   bool led = false;
@@ -30,18 +32,11 @@ bool Subject::refresh() {
   const bool eq = type == "eq";
   if (eq) { bands = daw::fx::readBands (*had); gain = had->value ("gain", 0.); }
   else { p = daw::Settings (daw::Schema::effect (type)); if (had->is_object() && had->contains ("params")) p.read ((*had)["params"]); }
+  if (led && eq) { moveBands (host.desk(), strip, id, bands, gain); return true; }
   if (led) for (const auto& l : *lanes) if (l.is_object()) if (const auto lane = l.value ("id", std::string()); lane.starts_with (mine)) {
     const auto f = lane.substr (mine.size());
     if (f == "on") continue;
-    const auto v = moving (host.desk(), strip, lane, dial (f));
-    if (! v) continue;
-    if (! eq) { if (p.has (f) && p.at (f).text.empty()) p.set (f, *v); continue; }
-    if (f == "gain") { gain = *v; continue; }
-    const auto dot = f.find ('.');
-    const int i = f.size() > 1 ? std::atoi (f.c_str() + 1) : -1;
-    if (dot == std::string::npos || i < 0 || i >= daw::fx::BANDS) continue;
-    auto& b = bands[(size_t) i]; const auto what = f.substr (dot + 1);
-    for (const auto& [name, to] : std::initializer_list<std::pair<const char*, double*>> { { "freq", &b.freq }, { "gain", &b.gain }, { "q", &b.q }, { "duck", &b.duck }, { "threshold", &b.threshold } }) if (what == name) *to = *v;
+    if (const auto v = moving (host.desk(), strip, lane, dial (f)); v && p.has (f) && p.at (f).text.empty()) p.set (f, *v);
   }
   return true;
 }
@@ -116,7 +111,7 @@ double Spectrum::level (double f, double to, double rate) const {
 }
 
 // ---------- drawing
-juce::String pic::number (double v, int digits) { const auto s = juce::String (std::abs (v), digits); return (v < 0 && s.containsAnyOf ("123456789") ? "−"_u : juce::String()) + s; }
+juce::String pic::number (double v, int digits) { const auto s = digits > 0 ? juce::String (std::abs (v), digits) : juce::String (juce::roundToInt (std::abs (v))); return (v < 0 && s.containsAnyOf ("123456789") ? "−"_u : juce::String()) + s; }
 juce::String pic::hertz (double f) { return f >= 1000 ? juce::String (juce::roundToInt (f / 1000)) + "k" : juce::String (juce::roundToInt (f)); }
 void Pen::line (Colour c, double wide, const juce::Path& p, std::initializer_list<float> dash) const {
   g.setColour (c.withMultipliedAlpha (bright));
@@ -290,6 +285,7 @@ void Picture::follow() {
   const double t = juce::Time::getMillisecondCounterHiRes(), ms = std::clamp (t - before, 1., 500.);
   before = t;
   if (fx.refresh()) { synced(); place(); moved = true; }
+  if (deaf) { if (std::exchange (moved, false)) repaint(); return; }
   scope.pull (ms, fx.rate());
   measure (ms);
   if (finding) {
@@ -380,12 +376,51 @@ TrackChoice::TrackChoice (Subject& s, const juce::String& title, const juce::Str
 void TrackChoice::sync (const std::string& now) {
   std::vector<std::string> all { "" }; juce::StringArray names { alone };
   const auto& s = fx.host.desk().song();
-  for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) if (t->id != fx.strip) { all.push_back (t->id); names.add (str (t->name)); }
+  const auto host_ = Place (fx.strip).track; // a drum does not hear its own track, which it is a part of
+  for (const auto* list : { &s.tracks, &s.buses }) for (const auto& t : *list) if (t->id != host_) { all.push_back (t->id); names.add (str (t->name)); }
+  for (const auto& t : s.tracks) if (! t->isFrozen()) for (const auto& id : drumStrips (*t)) if (id != fx.strip) { all.push_back (id); names.add (str (t->name + ": " + fx.host.desk().at (id)->name)); }
   juce::StringArray had; for (int i = 0; i < getNumItems(); i++) had.add (getItemText (i));
   if (all != ids || names != had) { ids = all; clear (juce::dontSendNotification); addItemList (names, 1); }
   const auto it = std::ranges::find (ids, now);
   setSelectedItemIndex (it == ids.end() ? 0 : (int) (it - ids.begin()), juce::dontSendNotification);
   setVisible (ids.size() > 1);
+}
+
+void Numbers::show (const juce::String& name, Colour c, const std::vector<std::string>& ids) {
+  if (ids == now && name == title) { sync(); return; }
+  now = ids; title = name; hue = c; parts.clear();
+  for (const auto& id : ids) {
+    if (! fx.p.has (id)) continue;
+    Part p { id, {}, {}, daw::edit::optionsOf (fx.type, id) };
+    if (p.options.empty()) {
+      p.number = std::make_unique<Readout> (fx.dial (id), Handle { [this, id] { return fx[id]; }, [this, id] (double v) { put ({ { id, v } }, id); }, {}, {} });
+      p.number->setColour (ui::on, WHITE); addAndMakeVisible (*p.number);
+      if (str (fx.dial (id).label).endsWith ("Q") || id.find ('Q') != std::string::npos || id[0] == 'q') p.q = 13;
+    } else {
+      juce::StringArray names; for (const auto& o : p.options) names.add (str (o.label));
+      p.list = std::make_unique<Choice> (str (fx.dial (id).label), names, [this, id, options = p.options] (int i) { if (i >= 0 && i < (int) options.size()) put ({ { id, options[(size_t) i].value } }, id); });
+      p.list->setColour (ui::on, GREY); p.list->setColour (ui::edge, GREY.withAlpha (.5f)); addAndMakeVisible (*p.list);
+    }
+    parts.push_back (std::move (p));
+  }
+  arrange (getX(), getY()); sync(); repaint();
+}
+void Numbers::sync() { for (auto& p : parts) if (p.number) p.number->sync(); else for (size_t i = 0; i < p.options.size(); i++) if (daw::edit::valueOf (fx.type, fx.data(), p.id) == p.options[i].value) p.list->setSelectedItemIndex ((int) i, juce::dontSendNotification); }
+void Numbers::arrange (int left, int y) {
+  int x = 20 + (title.isEmpty() ? 0 : (int) textWidth (font (11.5f, Weight::bold), title) + 4);
+  for (auto& p : parts) {
+    x += p.q;
+    const int w = p.list ? 84 : p.q ? 30 : 56;
+    if (p.list) p.list->setBounds (x + 2, 0, w, 22); else p.number->setBounds (x, 0, w, 22);
+    x += w + 2;
+  }
+  setBounds (left, y, x + 4, 22);
+}
+void Numbers::paint (juce::Graphics& g) {
+  g.setColour (DARK.withAlpha (.8f)); g.fillRoundedRectangle (getLocalBounds().toFloat(), 6);
+  g.setColour (hue); g.fillEllipse (6, 6, 10, 10);
+  g.setColour (WHITE); g.setFont (font (11.5f, Weight::bold)); g.drawText (title, 20, 0, 200, 22, juce::Justification::centredLeft, false);
+  g.setColour (GREY); for (const auto& p : parts) if (p.q) g.drawText ("Q", p.number->getX() - p.q, 0, p.q, 22, juce::Justification::centredRight, false);
 }
 
 void Rows::row (std::vector<std::pair<juce::Component*, int>> r) { for (auto& [c, w] : r) addAndMakeVisible (*c); rows.push_back (std::move (r)); }

@@ -4,6 +4,7 @@
 #include "Frozen.h"
 #include "Routing.h"
 #include "Settings.h"
+#include "Synths.h"
 
 namespace ui {
 
@@ -49,6 +50,10 @@ public:
   void save();                                                      // the sound under the name that is typed
   Settings settings;
   juce::TextEditor name;
+  /* What of a synth is shown: its pictures, its knobs, its patch bay or its modules. */
+  void look (SynthView::Look);
+  SynthView* synth() const { return view.get(); }
+  void visibilityChanged() override;
 
 private:
   using Json = daw::Json;
@@ -58,21 +63,23 @@ private:
   const daw::edit::Track* track() const { return host.desk().current(); }
   const Json* source() const { const auto* t = track(); return t && ! t->bus ? t->source (t->type) : nullptr; }
   /* The settings that the knobs are about, in the source of the track: those of an instrument, or a drum. */
-  static Json* paramsIn (const std::string& type, Json& source);
+  Json* paramsIn (const std::string& type, Json& source) const;
+  bool single() const { return ! host.desk().drum().empty(); } // one drum of the track, and not all of them
+  int part (const daw::edit::Track&, const Json& source) const; // the instrument or the drum that is chosen, or -1
   std::string lane (const std::string& field) const;
   void edit (const std::function<void (const std::string& type, Json&)>&);   // a knob
   void change (const std::function<void (daw::edit::Track&, Json&)>&);       // and what undo brings back
   void build();
   void instruments();
   void drums();
+  void drum();
   void bus();
   void sample();
   void bank();
-  void padMenu (const std::string& pad);
-  void hit (int note);
   Section& section (const juce::String& title = {}, const juce::String& text = {});
   void press (Section&, const juce::String&, std::function<void()>, bool can = true);
   void arrange();
+  SynthView::Look looks() const;
   void use (const daw::edit::Preset&);
   Host& host;
   daw::edit::Shelf shelf;
@@ -85,9 +92,12 @@ private:
   std::string said, shown; // what the sections were made of, and which track and instrument the knobs are about
   juce::String title, about;
   FrozenCard cold { host };
+  OneOf views;
+  Oscilloscope wave;
+  SamplePicture sampled;
+  std::unique_ptr<SynthView> view;
   Colour paper;
   std::unique_ptr<juce::FileChooser> chooser;
-  struct Hush : juce::Timer { std::function<void()> f; void timerCallback() override { stopTimer(); f(); } } hush;
 };
 
 /* The instruments that MIDI tracks play: those of the app, those that come with the computer, or a file. */

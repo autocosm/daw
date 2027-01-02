@@ -28,10 +28,16 @@ namespace {
     for (auto* list : { &s.tracks, &s.buses }) for (auto& shared : *list) {
       const auto& t = *shared;
       Track x;
-      x.id = t.id; x.to = t.to; x.type = t.type; x.bus = t.bus; x.fx = t.fx; x.clips = t.clips; x.effects = t.effects; x.sends = t.sends; x.frozen = t.frozen; x.lanes = t.lanes;
+      x.id = t.id; x.to = t.to; x.type = t.type; x.bus = t.bus; x.fx = t.fx; x.clips = t.clips; x.effects = t.effects; x.kit = t.kit; x.sends = t.sends; x.frozen = t.frozen; x.lanes = t.lanes;
       for (auto& k : x.clips) k.name.clear();
       for (auto& d : x.sends) d.level = 0;
-      if (! t.isFrozen()) for (const auto& d : t.sources) if (d.first == t.type) { x.sources.push_back (d); if (d.second->contains ("now")) x.sources.back().second.edit().erase ("now"); }
+      if (t.isFrozen()) x.kit.clear();
+      else for (const auto& d : t.sources) if (d.first == t.type) {
+        x.sources.push_back (d);
+        if (d.second->contains ("now")) x.sources.back().second.edit().erase ("now");
+        if (t.type == "drums" && d.second->contains ("pads")) for (auto& p : x.sources.back().second.edit()["pads"]) if (p.is_object()) for (const char* looks : { "name", "color", "hue" }) p.erase (looks);
+        if (t.type == "drums" && d.second->contains ("pads")) { auto& pads = x.sources.back().second.edit()["pads"]; std::sort (pads.begin(), pads.end(), [] (const Json& a, const Json& b) { return a.is_object() && b.is_object() && a.value ("id", std::string()) < b.value ("id", std::string()); }); } // and so is theirs
+      }
       shared = Shared<Track> (std::move (x));
     }
     for (auto* list : { &s.tracks, &s.buses }) std::ranges::sort (*list, {}, [] (const auto& t) { return t->id; }); // the order is only for the eye
@@ -56,6 +62,22 @@ namespace {
       auto& y = (*b)[i].edit();
       if (x.id != y.id) return {};
       chain (y.id, x.effects, y.effects);
+      for (auto& [drum, list] : y.kit) if (const auto had = x.kit.find (drum); had != x.kit.end()) chain (y.id + "/" + drum, had->second, list);
+      if (x.type == "drums" && y.type == "drums" && x.drums().size() == y.drums().size() && x.sources.size() == 1 && y.sources.size() == 1 && ! (x.sources == y.sources)) { // the strips of single drums
+        std::vector<Turned> turned;
+        Json next = *y.sources[0].second;
+        for (size_t k = 0; k < x.drums().size(); k++) {
+          const auto& had = x.drums()[k];
+          auto& pad = next["pads"][k];
+          if (! had.is_object() || ! pad.is_object() || had.value ("id", Json()) != pad.value ("id", Json())) continue;
+          const auto at = [] (const Json& p, const char* key) { const auto it = p.find (key); return it != p.end() && it->is_number() ? it->get<double>() : 0.; };
+          const std::pair now_ { at (pad, "volume"), at (pad, "pan") };
+          if (now_ == std::pair { at (had, "volume"), at (had, "pan") }) continue;
+          turned.push_back ({ y.id + "/" + pad.value ("id", std::string()), {}, now_ });
+          for (const char* key : { "volume", "pan" }) if (had.contains (key)) pad[key] = had[key]; else pad.erase (key);
+        }
+        if (next == *x.sources[0].second) { y.sources = x.sources; out.effects.insert (out.effects.end(), turned.begin(), turned.end()); }
+      }
       if (x.type == y.type && x.sources != y.sources) { out.instruments = true; y.sources = x.sources; }
     }
     return now == was ? std::optional (std::move (out)) : std::nullopt;
@@ -88,12 +110,15 @@ bool Desk::change (const std::function<void (Step&)>& about, const Edit& f) {
   if (now == before) return false;
   auto& s = history.mark (before);
   if (about) about (s);
+  for (const auto& t : now.tracks) if (t->type == "drums") if (const auto* had = before.track (t->id); had && had != t.get() && had->drums() != t->drums()) s.sounds.push_back (t->id); // names, places and ways of single drums are kept with their sounds
   edited();
   return true;
 }
-void Desk::adjust (const std::string& key, const Edit& f) {
+void Desk::adjust (const std::string& key, const Edit& f) { adjust (key, {}, f); }
+void Desk::adjust (const std::string& key, const std::function<void (Step&)>& about, const Edit& f, bool whole) {
   const auto at = juce::Time::getMillisecondCounter();
-  if (key == turned.key && at - turned.at < PAUSE) turn (f); else if (! change (f)) return;
+  if (key == turned.key && (whole || at - turned.at < PAUSE)) { if (auto* s = history.last(); about && s) about (*s); turn (f); }
+  else if (! change (about, f)) return;
   turned = { key, at };
 }
 void Desk::turn (const Edit& f) { const Song before = now; f (now); if (! (now == before)) edited(); }
@@ -146,10 +171,20 @@ void Desk::step (bool back) {
 void Desk::undo() { step (true); }
 void Desk::redo() { step (false); }
 
-void Desk::show (const std::string& id) { if (id != shown && now.strip (id)) { shown = id; notify(); } }
+void Desk::show (const std::string& id) {
+  if (! now.has (id)) return;
+  const Place at (id);
+  if (! at.drum.empty()) turn ([&] (Song& s) { for (auto& [type, d] : s.edit (at.track)->sources) if (type == "drums" && (! d->contains ("now") || (*d)["now"] != at.drum)) d.edit()["now"] = at.drum; });
+  if (at.track == shown && at.drum == pad) return;
+  shown = at.track; pad = at.drum;
+  notify();
+}
 void Desk::mark (const std::string& id, bool add, bool range) {
   std::vector<std::string> all;
-  for (const auto* list : { &now.tracks, &now.buses }) for (const auto& t : *list) all.push_back (t->id);
+  for (const auto* list : { &now.tracks, &now.buses }) for (const auto& t : *list) {
+    all.push_back (t->id);
+    if (unfolded (*t)) for (const auto& p : t->drums()) all.push_back (t->id + "/" + p.value ("id", std::string()));
+  }
   const auto from = std::ranges::find (all, anchor), to = std::ranges::find (all, id);
   if (range && from != all.end() && to != all.end()) marks.assign (std::min (from, to), std::max (from, to) + 1);
   else {
@@ -165,7 +200,7 @@ void Desk::pick (std::vector<std::string> ids) {
   if (ids.empty() && picks.empty()) return;
   if (! ids.empty()) part.reset();
   picks = std::move (ids);
-  if (! picks.empty()) { marks.clear(); if (const auto f = now.find (picks.back())) shown = f->track->id; }
+  if (! picks.empty()) { marks.clear(); if (const auto f = now.find (picks.back()); f) { shown = f->track->id; pad.clear(); } }
   notify();
 }
 void Desk::setArea (std::optional<Area> a) {
@@ -174,7 +209,24 @@ void Desk::setArea (std::optional<Area> a) {
   part = std::move (a);
   notify();
 }
-bool Desk::audible (const std::string& id) const {
+const Track* Desk::at (const std::string& id) const {
+  const Place place (id);
+  if (place.drum.empty()) return now.strip (id);
+  const auto host = std::ranges::find (now.tracks, place.track, [] (const auto& t) -> const std::string& { return t->id; });
+  if (host == now.tracks.end() || ! (*host)->drum (place.drum)) return nullptr;
+  const auto it = single.find (id);
+  if (it == single.end()) return &single.emplace (id, std::pair { *host, drumStrip (**host, place.drum) }).first->second.second;
+  if (! it->second.first.same (*host)) it->second = { *host, drumStrip (**host, place.drum) };
+  return &it->second.second;
+}
+bool Desk::audible (const std::string& strip) const {
+  const Place at (strip);
+  if (! at.drum.empty()) if (const auto* t = now.track (at.track)) if (const auto* mine = t->drum (at.drum)) {
+    const auto is = [] (const Json& p, const char* key) { const auto it = p.find (key); return it != p.end() && it->is_boolean() && it->get<bool>(); };
+    const bool any = std::ranges::any_of (t->drums(), [&] (const auto& p) { return is (p, "solo"); });
+    if (! (any ? is (*mine, "solo") : ! is (*mine, "mute"))) return false;
+  }
+  const auto& id = at.track;
   if (! silent) {
     silent.emplace();
     const auto quiet = [] (const auto& t) { return t->strip.mute || t->strip.solo; };
@@ -191,10 +243,12 @@ bool Desk::audible (const std::string& id) const {
 /* What is chosen may be gone after an edit. */
 void Desk::tidy() {
   silent.reset();
-  std::erase_if (marks, [&] (const auto& id) { return ! now.strip (id); });
+  std::erase_if (single, [&] (const auto& x) { return ! now.has (x.first); });
+  std::erase_if (marks, [&] (const auto& id) { return ! now.has (id); });
   if (! picks.empty()) { std::set<std::string_view> all; for (const auto& t : now.tracks) for (const auto& k : t->clips) all.insert (k.id); std::erase_if (picks, [&] (const auto& id) { return ! all.contains (id); }); }
   if (part) { std::erase_if (part->ids, [&] (const auto& id) { return ! now.track (id); }); if (part->ids.empty()) part.reset(); }
-  if (! now.strip (shown)) shown = now.tracks.empty() ? std::string() : now.tracks.front()->id;
+  if (! now.strip (shown)) { shown = now.tracks.empty() ? std::string() : now.tracks.front()->id; pad.clear(); }
+  if (! pad.empty() && ! now.has (strip())) pad.clear();
 }
 
 // ---------- the player

@@ -32,6 +32,7 @@ public:
   bool glide();
   double value (Steering::Kind) const;
   std::set<int> down() const;            // the notes that are held
+  std::optional<double> since (const std::string& track) const; // seconds since the last one was pressed
   /* The fader and the pan of the track, as a controller has them, from 0 to 1 and from -1 to 1. */
   std::function<void (bool pan, double value)> strip;
   std::function<void()> changed;         // other notes, or wheels
@@ -54,6 +55,7 @@ private:
   std::array<double, 3> wheels {};
   struct Held { std::string track, part; int note; };
   std::map<std::string, Held> held;
+  std::map<std::string, int64_t> struck; // when the last note of each track was pressed
   std::vector<Event> events;
   struct { double from = 0, to = 0; juce::uint32 since = 0; bool on = false; } going;
 };

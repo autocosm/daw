@@ -60,6 +60,8 @@ private:
     audio::Context ctx;
     fx::Hand hand;
     std::unique_ptr<inst::Instrument> instrument;
+    Links links;                    // the effects of single drums
+    std::unique_ptr<Kit> kit;
     bool pedal = false, old = false;
     double wheels[2] { 0, 0 };
     struct Hung { std::string slot; int note; inst::How how; };

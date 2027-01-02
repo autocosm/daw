@@ -90,7 +90,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [x] 5 · A small button that hides and shows the whole lower area
 - [x] 5 · A tab for each effect, in the order of the sound: lamp, dragging, names that give way, all of them in a menu; "+" with the effects by kind; presets as a list
 - [x] 5 · Interface size from 75 to 150%
-- [ ] 5 · Play, Arrange and Mix: the switch is there, Play and Mix come with their views
+- [x] 5 · Play, Arrange and Mix. Play has Drums so far, and Mix the Field
 - [x] 4 · Light and dark
 - [x] 4 · Knobs: drag, Shift for fine steps, double-click to put back, type a value
 - [x] 4 · Right-click menus on tracks, blocks, notes, drums, effects and sends
@@ -155,16 +155,17 @@ For each: the sound, all its presets, and automation. The order is that of the p
 ## Pictures to edit in
 
 - [x] 5 · EQ curve with bands to drag, spectrum, and the curve of another track
-- [ ] 5 · The Field view inside the EQ
+- [x] 5 · The Field view inside the EQ
 - [x] 5 · Pictures with points for the multiband, Noise Gate, maximizer, graphic EQ and gain; pictures of the compressor, the simple reverb and saturation
 - [x] 5 · Set gain, Set threshold, Set thresholds and Match level: listen for a few seconds, then set it
-- [ ] 5 · Pictures with points for the Advanced Reverb, delay, distortion, phaser, flanger, chorus, rotary, ring modulator, phase and width
-- [ ] 5 · The sound modules' panels: sample, shapes, envelopes, harmonics, scope
-- [ ] 5 · Patch bay with cables and modules
-- [ ] 5 · Drums in Play: the Play view, patterns by letter, steps and rolls, a foldable group with a row and a strip for every drum
-- [ ] 5 · Effects and automation on single drums
+- [x] 5 · Pictures with points for the Advanced Reverb, delay, distortion, phaser, flanger, chorus, rotary, ring modulator, phase and width
+- [x] 5 · The sound modules' panels: sample, shapes, envelopes, harmonics, scope
+- [x] 5 · Patch bay with cables and modules
+- [x] 5 · Drums in Play: the Play view, patterns by letter, steps and rolls, a foldable group with a row and a strip for every drum
+- [x] 5 · Effects on single drums, and effects that listen to one; their automation plays, and is edited with part 4
 - [ ] 5 · Stunts: eight tricks to hold in the Play view, kept as blocks
-- [ ] 5 · The Mix view: the Field, with the mix by frequency, pan and loudness and handles for pan and EQ; Room and Clash
+- [x] 5 · The Mix view with the Field: the mix by frequency, pan and loudness, with handles for pan and EQ
+- [ ] 5 · Room and Clash in the Mix view
 - [x] 5 · S beside a picked band, to hear it alone
 
 ## Freeze and load

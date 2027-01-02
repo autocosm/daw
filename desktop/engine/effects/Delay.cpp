@@ -13,15 +13,26 @@
 
    Changes that need other blocks, or that would bend the pitch of every echo at once, such as another note length, start a new part. The
    old one gets no more sound and rings out. */
+#include "Curves.h"
 #include "Kinds.h"
 #include "Sweep.h"
 
 namespace daw::fx {
+
+const std::array<double, 14> DELAY_NOTES { .125, 1. / 6, .25, 1. / 3, .375, .5, 2. / 3, .75, 1, 4. / 3, 1.5, 2, 3, 4 }; // from 1/32 to 1/1
+std::array<double, 2> delayTimes (const Settings& p, double beat) {
+  const auto of = [&] (const char* note, const char* time) { return p.is ("sync", "tempo") ? DELAY_NOTES[(size_t) whole (p[note])] * beat : p[time]; };
+  if (p.is ("mode", "slap")) return { p["slap"], p["slap"] };
+  if (p.is ("mode", "steps")) { const double t = of ("step", "stepTime"); return { t, t }; }
+  const double t = of ("note", "time");
+  return { t, p.is ("mode", "dual") ? of ("noteR", "timeR") : t };
+}
+std::array<double, 2> delaySides (const Settings& p) { const double a = (1 + p["width"]) * std::numbers::pi / 4; return { std::sin (a), std::max (0., std::cos (a)) }; }
+
 namespace {
 
 constexpr int STEPS = 16;
 constexpr double WOW = .7; // Hz
-constexpr std::array<double, 14> QUARTERS { .125, 1. / 6, .25, 1. / 3, .375, .5, 2. / 3, .75, 1, 4. / 3, 1.5, 2, 3, 4 }; // the note lengths, from 1/32 to 1/1
 
 class DelayEffect final : public ParamEffect {
 public:
@@ -94,17 +105,9 @@ private:
 
   int count() const { return (int) whole (p["steps"]); }
   double feedback() const { return p.is ("mode", "slap") ? 0 : p["feedback"]; }
-  /* Seconds between repeats: left and right, or the length of a step twice. */
-  std::array<double, 2> times() const {
-    const auto of = [&] (const char* note, const char* time) { return p.is ("sync", "tempo") ? QUARTERS[(size_t) whole (p[note])] * clock.beat : p[time]; };
-    if (p.is ("mode", "slap")) return { p["slap"], p["slap"] };
-    if (p.is ("mode", "steps")) { const double t = of ("step", "stepTime"); return { t, t }; }
-    const double t = of ("note", "time");
-    return { t, p.is ("mode", "dual") ? of ("noteR", "timeR") : t };
-  }
+  std::array<double, 2> times() const { return delayTimes (p, clock.beat); }
   double rounded (double t) const { return whole (t * ctx.rate) / ctx.rate; } // between samples, treble would be lost at every repeat
-  /* A sound sent to one side: what reaches that side and the other, for a width from -1 to 1. */
-  std::array<double, 2> sides() const { const double a = (1 + p["width"]) * std::numbers::pi / 4; return { std::sin (a), std::max (0., std::cos (a)) }; }
+  std::array<double, 2> sides() const { return delaySides (p); }
   /* How far Wobble moves the echoes, in seconds: up to about 30 hundredths of a semitone out of tune. */
   double wow() const { const auto t = times(); return std::min (std::pow (p["wobble"], 1.5) * .004, std::min (t[0], t[1]) / 2); }
 

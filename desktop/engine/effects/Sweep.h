@@ -35,11 +35,16 @@ public:
   void align (const Clock&, double turns);
   double speed() const { return mark.hz; }
   bool straight = false; // a triangle
+  /* Where the wave is, in turns from 0 to 1, and how fast it goes, for whoever draws it. Only on the sound's thread, and after `watch`. */
+  struct Place { float turn = 0, hz = 0; };
+  void watch() { eyes = { &tap (0, true), &tap (.25, true) }; }
+  Place seen() const noexcept;
 
 protected:
   struct { double t = 0, phase = 0, hz = 0; } mark; // where the waves were at a time, in turns, and their speed since
   Hand& hand;
   std::array<Oscillator*, 2> waves;
+  std::array<Tap*, 2> eyes {}; // a sine and a cosine of it. They are worked out only while somebody asks
   double shift = 0;
 private:
   std::vector<std::unique_ptr<Tap>> taps;

@@ -19,7 +19,7 @@ LoadBox::Row::Row (Host& h, std::string strip) : id (std::move (strip)), host (h
   addChildComponent (ice);
 }
 void LoadBox::Row::sync (double c, double m) {
-  const auto* t = host.desk().song().strip (id);
+  const auto* t = host.desk().at (id);
   cost = c; most = m;
   name = t ? str (t->name) : juce::String ("Master"); color = ! t ? MASTER : t->color < 0 ? BUS : palette (t->color);
   setTitle (name + ", " + percent (cost));

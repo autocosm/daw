@@ -4,6 +4,7 @@
 
    Both bends run at four times the sample rate, which takes 192 samples each. A voice with one bend waits as long, so that nothing has to
    line up anew. */
+#include "Curves.h"
 #include "Kinds.h"
 
 #include <array>
@@ -50,6 +51,39 @@ const std::array<Cab, 6> CABS { {
 
 struct Filter { T type; double hz, dB, q; }; // `q` in decibels for cuts
 
+const Voice& voiceOf (const std::string& name) { for (const auto& v : VOICES) if (v.name == name) return v; return VOICES[1]; }
+const Cab& cabOf (const std::string& name) { for (const auto& c : CABS) if (name == c.name) return c; return CABS[0]; }
+/* The gains before the two bends. */
+std::array<double, 2> gainsOf (const Settings& p, const Voice& v) { return { loud (p["drive"] * v.share + v.push[0]), loud (p["drive"] * (1 - v.share) + v.push[1]) }; }
+double offOf (const Settings& p) { return p["lean"] * .9; }
+/* What both bends make of a wave, given as samples over whole turns, without the filters. */
+std::vector<double> bentBy (const Settings& p, const Voice& v, std::vector<double> x) {
+  const auto g = gainsOf (p, v);
+  for (size_t n = 0; n < v.bends.size(); n++) {
+    double mean = 0;
+    for (auto& y : x) { y = v.bends[n] (std::clamp (y * g[n] + (n ? 0 : offOf (p)), -REACH, REACH)); mean += y; }
+    for (auto& y : x) y -= mean / (double) x.size();
+  }
+  return x;
+}
+/* The filters before the bend, after it, and of the cabinet. */
+std::vector<Filter> before (const Settings& p, const Voice& v) {
+  const bool clean = p["clean"] > 20;
+  const double cut = std::max (p["tight"], clean ? p["clean"] : 0);
+  return { { T::highpass, cut, 0, FLAT }, { T::highpass, clean ? cut : 10, 0, FLAT }, { T::lowshelf, v.leanHz, v.leanDb, 0 }, { T::peaking, p["focusFreq"], p["focus"], .8 },
+    { T::lowpass, v.name == "razor" ? v.air * std::pow (2., -p["drive"] / 40) : v.air, 0, FLAT } };
+}
+std::vector<Filter> after (const Settings& p) { return { { T::lowshelf, p["lowFreq"], p["low"], 0 }, { T::peaking, p["midFreq"], p["mid"], p["midQ"] }, { T::highshelf, p["highFreq"], p["high"], 0 }, { T::lowpass, p["top"], 0, FLAT } }; }
+std::vector<Filter> boxOf (const Settings& p) { // straight at the middle of the cone it is brighter, at its edge darker and fuller
+  const auto& c = cabOf (p.text ("cab"));
+  const double e = p["mic"] - .3;
+  constexpr double tilt[4] { 2, 0, -5, -9 };
+  std::vector<Filter> out { { T::highpass, c.cutHz, 0, decibels (c.cutQ) } };
+  for (size_t i = 0; i < 4; i++) out.push_back ({ T::peaking, c.bells[i].hz, c.bells[i].dB + tilt[i] * e, c.bells[i].q });
+  out.push_back ({ T::lowpass, c.top[0] * std::pow (2., -.9 * e), 0, -.5 }); out.push_back ({ T::lowpass, c.top[1] * std::pow (2., -.9 * e), 0, FLAT });
+  return out;
+}
+
 class Distortion final : public ParamEffect {
 public:
   Distortion (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved),
@@ -81,6 +115,7 @@ public:
     input.connect (wait (2 * LATE)).connect (dry);
   }
   bool active() const override { return on && p["mix"] > 0; }
+  void show (Glass::Now& to) noexcept override { ear (to, gain1); } // the sound as it meets the bend, an eighth as loud
   double tail() const override { return .5; }
 
   void apply() override {
@@ -102,16 +137,14 @@ public:
 
     // before the bend
     const double cut = std::max (p["tight"], clean ? p["clean"] : 0);
-    set (*tights[0], { T::highpass, cut, 0, FLAT }); set (*tights[1], { T::highpass, clean ? cut : 10, 0, FLAT });
-    set (shelf, { T::lowshelf, v.leanHz, v.leanDb, 0 }); set (focus, { T::peaking, p["focusFreq"], p["focus"], .8 });
-    set (air, { T::lowpass, v.name == "razor" ? v.air * std::pow (2., -p["drive"] / 40) : v.air, 0, FLAT });
+    const auto set = [&] (std::initializer_list<Biquad*> nodes, const std::vector<Filter>& as) { size_t i = 0; for (auto* n : nodes) this->set (*n, as[i++]); };
+    set ({ tights[0], tights[1], &shelf, &focus, &air }, before (p, v));
     // after it
-    set (low, { T::lowshelf, p["lowFreq"], p["low"], 0 }); set (mid, { T::peaking, p["midFreq"], p["mid"], p["midQ"] });
-    set (high, { T::highshelf, p["highFreq"], p["high"], 0 }); set (top, { T::lowpass, p["top"], 0, FLAT });
-    if (cab) setBox();
+    set ({ &low, &mid, &high, &top }, after (p));
+    if (cab) { const auto now = boxOf (p); for (size_t i = 0; i < box.size(); i++) this->set (*box[i], now[i]); }
     aimNew (gap[0]->frequency, v.low); aimNew (gap[1]->frequency, std::min (v.high, ctx.rate * .49));
-    const auto g = gains (v);
-    aimNew (gain1.gain, g[0] / REACH); aimNew (gain2.gain, g[1] / REACH); aimNew (off.offset, p["lean"] * .9 / REACH, .04);
+    const auto g = gainsOf (p, v);
+    aimNew (gain1.gain, g[0] / REACH); aimNew (gain2.gain, g[1] / REACH); aimNew (off.offset, offOf (p) / REACH, .04);
     aimNew (bare.gain, cab ? 0 : 1); aimNew (boxed.gain, cab ? loud (-cabOf (p.text ("cab")).loud) : 0);
     if (clean) for (auto* f : under) aimNew (f->frequency, cut);
     aimNew (lows.gain, clean ? 1 : 0);
@@ -120,8 +153,6 @@ public:
   }
 
 private:
-  static const Voice& voiceOf (const std::string& name) { for (const auto& v : VOICES) if (v.name == name) return v; return VOICES[1]; }
-  static const Cab& cabOf (const std::string& name) { for (const auto& c : CABS) if (name == c.name) return c; return CABS[0]; }
   Shaper& bend() { return ctx.make<Shaper> (nullptr, 4); }
   DelayLine& wait (int samples) { return delay (.05, samples / ctx.rate); }
   void set (Biquad& n, const Filter& f) {
@@ -130,30 +161,13 @@ private:
     if (shelving || f.type == T::peaking) aimNew (n.gain, f.dB);
     if (! shelving) aimNew (n.q, f.q);
   }
-  void setBox() { // straight at the middle of the cone it is brighter, at its edge darker and fuller
-    const auto& c = cabOf (p.text ("cab"));
-    const double e = p["mic"] - .3;
-    constexpr double tilt[4] { 2, 0, -5, -9 };
-    set (*box[0], { T::highpass, c.cutHz, 0, decibels (c.cutQ) });
-    for (size_t i = 0; i < 4; i++) set (*box[i + 1], { T::peaking, c.bells[i].hz, c.bells[i].dB + tilt[i] * e, c.bells[i].q });
-    set (*box[5], { T::lowpass, c.top[0] * std::pow (2., -.9 * e), 0, -.5 }); set (*box[6], { T::lowpass, c.top[1] * std::pow (2., -.9 * e), 0, FLAT });
-  }
-  /* The gains before the two bends. */
-  std::array<double, 2> gains (const Voice& v) const { return { loud (p["drive"] * v.share + v.push[0]), loud (p["drive"] * (1 - v.share) + v.push[1]) }; }
   /* Keeps a sound that dies away from medium loud about as loud as it was, whatever the drive. */
   double balance (const Voice& v) const {
-    const auto g = gains (v);
-    const double lean = p["lean"] * .9;
     double was = 0, now = 0;
     for (const double k : { 1., .5, .25, .12 }) {
-      std::array<double, 48> x;
+      std::vector<double> x (48);
       for (size_t i = 0; i < 48; i++) { const double a = ((double) i + .5) / 24 * std::numbers::pi; x[i] = (.24 * std::sin (a) + .1 * std::sin (2 * a + 1)) * k; was += x[i] * x[i]; }
-      for (size_t n = 0; n < v.bends.size(); n++) {
-        double mean = 0;
-        for (auto& y : x) { y = v.bends[n] (std::clamp (y * g[n] + (n ? 0 : lean), -REACH, REACH)); mean += y; }
-        for (auto& y : x) y -= mean / 48;
-      }
-      for (const double y : x) now += y * y;
+      for (const double y : bentBy (p, v, x)) now += y * y;
     }
     return std::sqrt (was / std::max (1e-9, now));
   }
@@ -211,5 +225,17 @@ private:
 };
 
 } // namespace
+Crunch crunch (const Settings& p, double rate) {
+  const auto& v = voiceOf (p.text ("voice"));
+  const auto total = [rate] (std::vector<Filter> list) -> Curve {
+    std::vector<Stage> all;
+    for (const auto& f : list) if (const bool cut = f.type == T::highpass || f.type == T::lowpass; cut || f.dB != 0) all.push_back ({ f.type, std::min (f.hz, rate * .49), f.dB, cut ? loud (f.q) : f.q });
+    return [all, rate] (double f) { double dB = 0; for (const auto& s : all) dB += stageDb (s, rate, f); return dB; };
+  };
+  auto shaped = after (p);
+  if (! p.is ("cab", "none")) for (const auto& f : boxOf (p)) shaped.push_back (f);
+  const auto still = [p, &v] (double x) { const auto g = gainsOf (p, v); for (size_t i = 0; i < v.bends.size(); i++) { const double off = i ? 0 : offOf (p); x = v.bends[i] (std::clamp (x * g[i] + off, -REACH, REACH)) - v.bends[i] (off); } return x; };
+  return { total (before (p, v)), total (shaped), still, [p, &v] (std::vector<double> x) { return bentBy (p, v, std::move (x)); }, gainsOf (p, v)[0] };
+}
 std::unique_ptr<Effect> makeDistortion (Hand& h, const daw::Effect& e) { return std::make_unique<Distortion> (h, e); }
 } // namespace daw::fx

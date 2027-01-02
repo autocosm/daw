@@ -5,10 +5,8 @@
 
    A rack has a clock of its own, which begins LEAD seconds before the song does, so that gains and filters have settled by then. It is used
    from two sides (see audio/Node.h): whoever plans ahead hands over what changes, and the sound's thread makes the sound. */
-#include "Lanes.h"
+#include "Kit.h"
 #include "Sounds.h"
-#include "effects/Effect.h"
-#include "instruments/Instrument.h"
 
 #include <deque>
 
@@ -29,19 +27,31 @@ struct Pass {
   double until = FOREVER; // the end in seconds, as the project has it
 };
 
+/* When sound arrives at a strip, and how long everything in it has to wait, in samples. See Route in Graph.h. */
+struct Timing {
+  int64_t held = 0, latency = 0, align = 0, arrive = 0; // `held` is what holds it back before its effects, and `latency` that of those
+  std::vector<int64_t> sends, ways;
+  using Waits = std::map<std::string, int64_t>;
+  std::vector<Waits> waits;  // for each effect, how long the sound of a strip or drum that it reacts to has to wait
+  int64_t lag = 0;           // what the effects on its single drums take
+  struct Drum : Kit::Timing { std::vector<Waits> waits; };
+  std::vector<Drum> drums;
+};
+
 class Rack {
 public:
-  /* `channel` is a place in the project, or -1 for the master. `held` is what holds it back, in samples, and `waits` says how much longer the
-     sound of another track has to wait to be in time for an effect of this one. */
-  using Waits = std::function<int64_t (size_t effect, const std::string& id)>;
-  Rack (const Project&, int channel, double rate, int64_t held, const fx::Clock&, const Waits&, const inst::Files&);
+  /* `channel` is a place in the project, or -1 for the master. */
+  Rack (const Project&, int channel, double rate, const Timing&, const fx::Clock&, const inst::Files&);
 
   bool idle = false;    // there is nothing for it to do but to be late
   bool wide = false;    // a mono strip whose effects make stereo. It is folded before them, and not after, see Strip.sense
   bool works() const;   // whether an effects bus does anything with what is sent to it
-  struct Ear { std::string id; audio::Inlet* inlet; };
-  std::vector<Ear> ears; // the tracks that its effects react to
-  std::vector<audio::Node*> ways; // where drums come out by themselves, for each of Channel::ways
+  struct Ear { Project::Place place; audio::Inlet* inlet; };
+  std::vector<Ear> ears; // the other strips and their drums that its effects react to
+  std::vector<audio::Node*> ways; // where drums come out by themselves, for each of Channel::ways, and then those that somebody else reacts to,
+  audio::Node* tap (size_t drum) const { return kit ? kit->tap (drum) : nullptr; } // which add this
+  /* The loudest sample of each side that a drum has played since the last call, after its volume. */
+  std::pair<float, float> peak (size_t drum);
 
   // ----- for whoever plans ahead. Times are those in the song
   void begin (double from);        // before anything else
@@ -53,6 +63,8 @@ public:
   void commit() { ctx.commit(); }
   /* Turns the settings of an effect at a time of the clock which may be planned already, so that it is heard at once. False if that takes a new rack. */
   bool turn (const Effect& to, int64_t frame);
+  /* The same for the volume and the pan of a drum. What a lane moves stays with the lane. */
+  void turn (const std::string& drum, double volume, double pan, int64_t frame);
   /* What such a turn has left to do until a time. Whoever turns has to call this over and over. */
   void hurry (int64_t frame) { hand.hurry ((double) frame / ctx.rate); }
 
@@ -60,7 +72,7 @@ public:
   /* Whole quanta. `sent` is what comes by way of sends, and may be missing. `heard` are the sounds for `ears`. The result is in `sound`, and `apart`
      gets what comes out at `ways`. */
   void run (Stereo& sound, const Stereo* sent, const Stereo* const* heard, Stereo* const* apart, int n, Glass* glass = nullptr) noexcept;
-  bool has (Glass::Name effect) const { return std::ranges::find (names, effect) != names.end(); }
+  bool has (Glass::Name effect) const { return std::ranges::find (links, effect, &Link::name) != links.end(); }
 
 private:
   void place (double t, std::optional<double> onClock);
@@ -71,21 +83,19 @@ private:
   void sendOffs (double t);
   void sense();
   double when (double t) const;
-  fx::Effect* effect (std::string_view group);
+  Link* link (std::string_view group);
   bool widens() const;
 
   audio::Context ctx;
   fx::Hand hand;
   const fx::Clock clock;
   audio::Inlet &main, *aux = nullptr;
-  audio::Gain *gate = nullptr, &input, &tap;
-  struct Part { Effect saved; audio::Zone zone {}; }; // what each has been made from, and how far it is planned
-  std::deque<Part> parts;
+  audio::Gain *gate = nullptr, &input, &end;
   audio::Zone doors;
   bool mono = false;
-  std::vector<std::unique_ptr<fx::Effect>> effects;
-  std::vector<Glass::Name> names;  // of each, for a glass
-  std::vector<bool> adding;        // which of them bring something of their own, such as a reverb
+  Links links;                     // all effects: first those of single drums,
+  size_t first = 0;                // and from here on those of the strip
+  Glass::Name own = 0;             // for a glass, what comes into the first of these: the instrument, the keys, recordings
   bool fx = false, shut = false;   // an effects bus, and whether nothing gets in
   std::vector<Line> lines;
   std::map<std::string, Value> now; // where automation has put each setting, by the id of its lane
@@ -95,6 +105,9 @@ private:
 
   std::string type;                // of the instrument
   std::unique_ptr<inst::Instrument> player;
+  std::unique_ptr<Kit> kit;        // of a drum machine
+  struct Meter { audio::Node* node; std::atomic<float> peaks[2] { 0, 0 }; };
+  std::deque<Meter> meters;        // one for each of its drums
   std::vector<NoteBlock> blocks;
   std::vector<Hit> notes;          // all of them, the first ones first
   struct Off { double at; int note; inst::How how; std::string slot; };

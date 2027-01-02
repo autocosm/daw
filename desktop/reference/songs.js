@@ -1,14 +1,12 @@
 'use strict';
 /* Made-up songs that use most of the DAW at once: instruments, effects, buses, sends, automation. Each is a function that fills the open project. */
 const Songs = {
-  /* The beginning of the first demo song of the Chrome version, up to its first stunt, without its strings, the reverb on its snare,
-     and effects that listen to the kick alone, which the engine does not have yet. They listen to all of the drums. */
+  /* The beginning of the first demo song of the Chrome version, up to its first stunt, without its strings,
+     which the engine does not have yet. */
   async example(project) {
     await DAW.openDemo(project, DAW.demos[0]);
     const end = project.beat * 4 * 20;
     for (const c of [...project.channels]) if (c.type === 'strings') project.engine.removeChannel(c); else c.clips = c.clips.filter(k => k.start + k.length <= end + .01);
-    for (const c of project.channels) if (c.kit) { project.replace(c.kit.map(({id}) => ({id})), c); for (const d of c.kit) d.setEffects([]); }
-    for (const x of project.engine.chains) for (const e of x.effects) e.bands?.forEach((b, i) => { if (b.key.includes('/')) e.setBand(i, {key: b.key.split('/')[0]}); });
     project.stunts.load();
     await Promise.all(project.clips.filter(k => k.fileId).map(k => project.pool.load(k.fileId)));
   },
@@ -72,6 +70,28 @@ const Songs = {
     const moved = fx(one, 'gate', 'Snare without the hi-hat');
     one.setLanes([{id: `fx.${moved.id}.threshold`, points: [[0, -60], [4, -12], [8, -30]]}, {id: `fx.${moved.id}.hold`, points: [[1, .05], [6, .4]]}, {id: `fx.${moved.id}.range`, points: [[0, 60], [5, 10], [9, 40]]}]);
     three.setLanes([{id: `fx.${apart.id}.ratio`, points: [[0, 1.5], [6, 6]]}, {id: `fx.${apart.id}.mode`, points: [[0, 'expand'], [7, 'gate'], [9, 'duck']]}]);
+  },
+
+  /* A drum machine whose drums have effects of their own: some that take time, some that make stereo, one that listens to another drum, and one on a drum that
+     plays into a bus. Other tracks listen to single drums, one of which is muted. Automation moves what belongs to a drum. */
+  drums(project) {
+    const {add, fx, notes, roll} = Songs.tools(project, 'Drums apart', 112);
+    const beat = add('drums', 'Drums', null, {volume: -4, pan: .1}, notes(roll({36: 'x...x..xx...x...', 38: '....x.......x..x', 39: '....x.......x...', 42: 'x.xxx.xxx.xxx.xx', 46: '..x...x...x...x.', 45: '..........x..x..', 50: '.............x.x', 49: 'x...............', 56: '...x..x...x..x..'}, 4, .25)));
+    beat.source.loadKit('Mixed kit');
+    const drum = note => beat.kit.find(d => d.pad.note === note), lanes = [], lane = (note, e, id, points) => lanes.push({id: `snd.drums.${drum(note).pad.id}.${e ? `fx.${e.id}.` : ''}${id}`, points});
+    fx(drum(36), 'compressor', 'Kick'); fx(drum(36), 'eq');
+    fx(drum(38), 'saturation', 'Tape'); fx(drum(39), 'chorus', 'Gentle');
+    const gate = fx(drum(42), 'gate', 'Chopped by the drums'); gate.key = drum(36).id;
+    const echo = fx(drum(46), 'delay'); lane(46, echo, 'mix', [[0, .1], [6, .6]]);
+    lane(45, null, 'pan', [[0, -.8], [8, .8]]); lane(50, null, 'volume', [[0, -20], [8, 0]]);
+    drum(49).setStrip({mute: true});
+    const bass = add('synth', 'Bass', 'Rubber bass', {volume: -6, stereo: false}, notes(Array.from({length: 32}, (_, i) => [i / 2, .45, [33, 33, 36, 31][i >> 3], 100])));
+    const pad = add('synth', 'Pad', null, {volume: -14}, notes([[0, 8, 57], [0, 8, 60], [0, 8, 64], [8, 8, 55], [8, 8, 60], [8, 8, 64]]));
+    const duck = (c, key) => { const e = fx(c, 'compressor', 'Gentle'); e.key = key; e.set('threshold', -36); return e; };
+    duck(bass, drum(36).id); duck(pad, drum(49).id);
+    const bell = project.addBus([], 'Bell'); drum(56).lead(bell.id); fx(drum(56), 'distortion'); fx(bell, 'phaser');
+    const room = project.addEffectsBus('space', []); drum(38).setSends([{to: room.id, level: -10, pre: false}]); drum(36).setSends([{to: room.id, level: -24, pre: true}]);
+    beat.setLanes(lanes);
   },
 
   /* What the songs above are made with. */

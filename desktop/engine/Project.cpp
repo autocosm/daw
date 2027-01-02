@@ -233,6 +233,22 @@ Project Project::from (const Json& d) {
     for (const auto& s : at (x, "sends")) if (const auto to = text (s, "to"); bus (to) && had.insert (to).second) c.ways.push_back ({ id, to, false, flag (s, "pre"), std::clamp (number (s, "level", -12), -60., 6.), volume });
   }
   for (size_t i = 0; i < p.channels.size(); i++) lanesFrom (p.channels[i], &p.channels[i], at (*saved[i], "lanes"));
+  for (auto& c : p.channels) if (c.type == "drums" && ! c.frozen) {
+    for (const auto& x : at (c.source, "pads")) if (x.is_object() && c.drums.size() < 16) {
+      auto& one = c.drums.emplace_back();
+      one.pad = text (x, "id"); one.id = c.id + "/" + one.pad; one.name = text (x, "name");
+      effectsFrom (one, at (x, "effects"));
+    }
+    std::erase_if (c.motions, [&] (const Motion& m) { // those of a drum's own effects
+      for (auto& one : c.drums) if (const auto begins = "snd.drums." + one.pad + "."; m.id.starts_with (begins + "fx.")) {
+        auto id = m.id.substr (begins.size());
+        for (const auto& e : one.effects) if (const auto mine = "fx." + e.id + "."; id.starts_with (mine)) id = mine + renamed (e.data, id.substr (mine.size()));
+        one.motions.push_back ({ id, m.points });
+        return true;
+      }
+      return false;
+    });
+  }
 
   const Json& master = at (d, "master");
   p.master.id = "master"; p.master.name = "Master";
@@ -260,6 +276,15 @@ int Project::find (std::string_view id) const {
   return -1;
 }
 
+Project::Place Project::place (std::string_view id) const {
+  const auto slash = id.find ('/');
+  Place out { find (id.substr (0, slash)) };
+  if (slash == id.npos || out.channel < 0 || channels[(size_t) out.channel].frozen) return out;
+  const auto& all = channels[(size_t) out.channel].drums;
+  const auto it = std::ranges::find (all, id, &Chain::id);
+  return it == all.end() ? Place() : Place { out.channel, (int) (it - all.begin()) };
+}
+
 bool knowsEffect (std::string_view type) {
   static const std::set<std::string, std::less<>> all { "eq", "graphic", "gate", "gain", "width", "compressor", "multiband", "maximizer", "reverb", "saturation", "distortion", "phaser", "flanger", "chorus", "delay", "ring", "rotary", "space", "phase" };
   return all.contains (type);
@@ -271,12 +296,13 @@ bool knowsSource (std::string_view type) {
 std::vector<std::string> Project::missing() const {
   using Names = std::vector<std::string>;
   std::vector<std::pair<std::string, Names>> silent; // the tracks of every kind that cannot be played
-  Names past, drums;
+  Names past;
   const auto once = [] (Names& all, const std::string& x) { if (std::ranges::find (all, x) == all.end()) all.push_back (x); };
   const auto called = [] (const char* part, const std::string& type) { const auto& all = at (Schema::catalog(), part); return text (at (all, type.c_str()), "label", type.empty() ? "something unknown" : type); };
   const auto look = [&] (const Chain& c) { for (const auto& e : c.effects) if (e.on && ! knowsEffect (e.type)) once (past, called ("effects", e.type) + " on " + c.name); };
   for (const auto& c : channels) {
     look (c);
+    for (const auto& d : c.drums) look (d);
     if (c.kind != Channel::Kind::track) continue;
     if (! c.notes.empty() && ! c.frozen && ! knowsSource (c.type)) {
       const auto kind = called ("sources", c.type);
@@ -284,14 +310,12 @@ std::vector<std::string> Project::missing() const {
       if (it == silent.end()) it = silent.insert (it, { kind, {} });
       it->second.push_back (c.name);
     }
-    if (c.type == "drums" && ! c.frozen) for (const auto& x : at (c.source, "pads")) if (at (x, "effects").is_array() && std::ranges::any_of (at (x, "effects"), [] (const Json& e) { return e.is_object() && flag (e, "on", true); })) once (drums, text (x, "name") + " on " + c.name);
   }
   look (master);
   const auto list = [] (const Names& all) { std::string out; for (size_t i = 0; i < all.size(); i++) out += (i == 0 ? "" : i + 1 < all.size() ? ", " : all.size() > 2 ? ", and " : " and ") + all[i]; return out; };
   Names out;
   for (const auto& [kind, names] : silent) out.push_back ((names.size() == 1 ? "Silent, since it is played by the " : "Silent, since they are played by the ") + kind + ": " + list (names) + ".");
   if (! past.empty()) out.push_back ("Effects that are skipped: " + list (past) + ".");
-  if (! drums.empty()) out.push_back ("Single drums without their own effects: " + list (drums) + ".");
   if (! at (at (json, "stunts"), "list").empty()) out.push_back ("The stunts are skipped.");
   return out;
 }

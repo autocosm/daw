@@ -8,6 +8,7 @@
 
    The carrier can also be another track. The place of both waves is worked out from the song's. They can run at thousands of turns a
    second, so they are not moved but made anew with the right phase in them, and the old ones fade out as the new come in. */
+#include "Curves.h"
 #include "Kinds.h"
 #include "Sweep.h"
 
@@ -37,13 +38,19 @@ struct Turns { double left = 0, right = 0, rate = 0; Pace pace; };
 class Ring final : public ParamEffect {
 public:
   Ring (Hand& h, const daw::Effect& saved) : ParamEffect (h, saved),
-    through (gain (1)), send (gain (0)), idle (gain (0)), low (filter (Biquad::Type::highpass, 350, FLAT)), high (filter (Biquad::Type::lowpass, 350, FLAT)), join (ctx.make<Merger>()) {
+    through (gain (1)), send (gain (0)), idle (gain (0)), sight (gain (1)), low (filter (Biquad::Type::highpass, 350, FLAT)), high (filter (Biquad::Type::lowpass, 350, FLAT)), join (ctx.make<Merger>()) {
     body.sides (2); // a mono sound fills both sides
     idle.connect (output); // the waves lead here too, or they would stand still in a pause
     body.connect (through).connect (wet);
     join.connect (low).connect (high).connect (send).connect (wet);
   }
   bool active() const override { return on && p["mix"] > 0; }
+  void show (Glass::Now& to) noexcept override { // how far the sweep has gone round, from where it is and where it goes
+    const auto& x = sight.pull();
+    if (x.silent) return;
+    const float a = x.side (0)[0], b = std::clamp (x.side (0)[QUANTUM - 1], -1.f, 1.f), turn = std::atan2 (b, std::copysign (std::sqrt (1 - b * b), b - a)) / (float) TURN;
+    to.values[0] = turn < 0 ? turn + 1 : turn;
+  }
   bool widens() const override { return engaged() && (p["spread"] > 0 || p.is ("kind", "split") || moves ({ "spread", "kind" })); }
   double tail() const override { return .15 + 2 / p["lowCut"]; }
   void follow (const Clock& c) override { if (unit && c == clock && hand.now() <= 0) return; clock = c; restart(); }
@@ -89,7 +96,7 @@ protected:
 
 private:
   struct Side { Oscillator* o; bool right; };
-  struct Unit { std::string look; Oscillator* sweep; Gain* swing; std::vector<Side> sides; std::vector<Gain*> fades; Group blocks; };
+  struct Unit { std::string look; Oscillator* sweep; Gain *swing, *sight; std::vector<Side> sides; std::vector<Gain*> fades; Group blocks; };
   struct Goal { Node* node; Param* param; };
   struct Part {
     Node* input = nullptr;
@@ -158,6 +165,8 @@ private:
       unit->sweep = &wave ({ 1 }, turns.rate, pace.rate); unit->sweep->start (from);
       unit->swing = &gain (pace.swing);
       unit->sweep->connect (*unit->swing);
+      unit->sight = &gain (1);
+      unit->sweep->connect (*unit->sight).connect (sight);
       for (size_t i = 0; i < 2; i++) {
         const double hz = i ? pace.right : pace.left, turn = i ? turns.right : turns.left;
         const auto tones = quarter ? std::vector<double> { 1 } : overtones (p.text ("shape"));
@@ -180,6 +189,7 @@ private:
     unit->blocks = std::move (blocks);
     if (! old) return;
     if (first) { ctx.retire (std::move (old->blocks)); return; }
+    old->sight->gain.setAt (0, t);
     for (auto* f : old->fades) { f->gain.setAt (1, t); f->gain.lineTo (0, t + FADE); }
     hand.after (t - now + .05, [this, old] { ctx.retire (std::move (old->blocks)); });
   }
@@ -228,7 +238,7 @@ private:
     part->set = [this, signs] { for (size_t i = 0; i < 2; i++) to (signs[i]->gain, p.is ("kind", "up") || (p.is ("kind", "split") && i) ? 1 : -1); };
   }
 
-  Gain &through, &send, &idle;
+  Gain &through, &send, &idle, &sight;
   Biquad &low, &high;
   Merger& join;
   std::string planned;
@@ -237,5 +247,13 @@ private:
 };
 
 } // namespace
+RingPace ringPace (const Settings& p, double beat) {
+  const double f = p.is ("tune", "note") ? 440 * std::pow (2., (p["pitch"] - 69) / 12) : p["freq"], half = std::min (p["spread"], f) / 2;
+  return { f - half, f + half, sweepHz (p, beat), f * p["depth"] };
+}
+std::vector<double> ringTurns (const Settings& p, double f, double carrier, bool right) {
+  const double down = std::abs (f - carrier), up = f + carrier;
+  return p.is ("kind", "up") || (p.is ("kind", "split") && right) ? std::vector { up } : shifts (p) ? std::vector { down } : std::vector { down, up };
+}
 std::unique_ptr<Effect> makeRing (Hand& h, const daw::Effect& e) { return std::make_unique<Ring> (h, e); }
 } // namespace daw::fx

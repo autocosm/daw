@@ -35,13 +35,8 @@ private:
 
 /* When sound arrives everywhere, so that what is late because of its effects lines up with the rest: Engine.route in src/core.js. */
 struct Route {
-  struct Way {
-    int64_t held = 0, latency = 0, align = 0, arrive = 0; // samples. `latency` is that of the effects
-    std::vector<int64_t> sends, ways;
-    std::vector<std::map<std::string, int64_t>> waits; // for each effect, how long the sound of a track that it reacts to has to wait
-  };
-  std::vector<Way> channels;
-  Way master;
+  std::vector<Timing> channels;
+  Timing master;
   int64_t latency = 0; // of the whole mix
   Route (const Project&, double rate);
 };
@@ -83,7 +78,7 @@ public:
   /* Something more that goes into a strip before its effects, until all of that is taken away. For the thread that calls `process`. */
   void lend (std::string_view id, const Stereo&) noexcept;
   void take() noexcept;
-  /* The loudest sample of each side that a strip has played since the last call, after its fader. `id` is empty for the master. */
+  /* The loudest sample of each side that a strip, or a single drum, has played since the last call, after its fader. `id` is empty for the master. */
   std::pair<float, float> peak (std::string_view id);
   /* How many seconds the processor has worked on a strip since the last call, its instruments and effects with it. */
   double worked (std::string_view id);

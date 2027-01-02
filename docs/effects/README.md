@@ -36,6 +36,6 @@ In EQ, Multiband, Width, the Noise Gate, the Envelope Filter and De-Bleed, an **
 - **Low cut** in Phaser, Flanger, Chorus and the Envelope Filter leaves everything below it alone, so the bass stays solid. In the reverbs, Delay and Ring Modulator it thins only the effect.
 - **Tempo** makes sweeps and echoes follow the song in note lengths. "dot" is half as long again, and "trip" is a triplet.
 
-**In the desktop app** 18 effects and their presets sound as they do in Chrome, and every setting has a plain knob. The Noise Gate, the Envelope Filter and De-Bleed are in the Chrome version only: the desktop app keeps them in the song, plays the track without them and says so. The pictures with points to drag are from the Chrome version. They come to the desktop app in [phase 5](../../README.md#status).
+**In the desktop app** 19 effects and their presets sound as they do in Chrome, with the same pictures to drag and a knob for every setting. The Envelope Filter and De-Bleed are in the Chrome version only so far: the desktop app keeps them in the song, plays the track without them and says so. They come in [phase 5](../../README.md#status). The pictures on these pages are from the Chrome version.
 
 The settings and presets on these pages are read from the code. See [how to update them](../README.md#keeping-these-pages-up-to-date). For how the effects are built and how to add one, see the [developer notes](../development/effects.md).

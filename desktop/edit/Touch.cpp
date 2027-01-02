@@ -23,8 +23,14 @@ void Touch::press (const std::string& source, int note, double velocity, int64_t
   if (track.empty()) { events.push_back ({ Event::refused, {}, 0, 0, at }); return; }
   drop (source, at);
   held[source] = { track, part, note };
+  struck[track] = at;
   desk.player.hands.on (track, note, velocity, part, at);
   events.push_back ({ Event::on, track, note, velocity, at });
+}
+std::optional<double> Touch::since (const std::string& who) const {
+  const std::scoped_lock sl (lock);
+  const auto it = struck.find (who);
+  return it == struck.end() ? std::nullopt : std::optional (juce::Time::highResolutionTicksToSeconds (now() - it->second));
 }
 void Touch::drop (const std::string& source, int64_t at) {
   const auto it = held.find (source);

@@ -17,6 +17,12 @@ public:
   virtual daw::edit::Touch& touch() = 0;
   virtual daw::edit::Take& take() = 0;
   virtual void record() = 0; // or stops it
+  /* Where the sound of every strip is, for whoever draws it. */
+  virtual class Hearing& hearing() = 0;
+  /* What stands above the panel. */
+  enum class Main { play, arrange, mix };
+  virtual Main main() const = 0;
+  virtual void main (Main) = 0;
   /* What records the notes of tracks so that their instruments can rest. `freeze` also goes back to the notes, or stops what it does, and `acceptFreeze` asks first. */
   virtual daw::edit::Freezer& freezer() = 0;
   virtual void freeze (const std::string& track) = 0;
@@ -45,6 +51,7 @@ public:
   virtual void areaMenu() = 0;
   virtual void laneMenu (const std::string& track, double time) = 0;
   virtual void openBlock (const std::string& id) = 0;
+  virtual void openPattern (const std::string& id) = 0; // a block of a drum machine, in Play
   /* An empty block for notes at the playhead, on the selected track. */
   virtual void newBlock() = 0;
   /* What can be done to the chosen notes, `time` being the place in the block that was clicked. */
@@ -54,6 +61,8 @@ public:
   virtual void switchMode() = 0;
   /* The size of everything, in percent. It opens a small box under what was pressed. */
   virtual void sizes (juce::Component& under) = 0;
+  /* The drums that somebody works on. */
+  virtual class Beat& beat() = 0;
   /* What can be done to buses, sends and effects. */
   virtual class Routing& routing() = 0;
   /* Asks before something is lost. `yes` is what the button for it says. */

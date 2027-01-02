@@ -10,7 +10,7 @@ namespace {
   class Check : private juce::Timer {
   public:
     /* With `brief`, it stops after the pictures of effects. */
-    Check (ui::Shell& s, const juce::File& f, bool brief, std::function<void (bool)> d) : shell (s), folder (f), done (std::move (d)), onlyEffects (brief) {}
+    Check (ui::Shell& s, const juce::File& f, bool brief, bool drums_, std::function<void (bool)> d) : shell (s), folder (f), done (std::move (d)), onlyEffects (brief), onlyDrums (drums_) {}
     void start() {
       auto& d = shell.desk();
       card = shell.audio.devices.getCurrentAudioDevice() != nullptr;
@@ -28,6 +28,7 @@ namespace {
       if (! d.pool.lost (daw::edit::soundsOf (d.song())).empty()) { finish ("Sounds of the example are missing."); return; }
       if (d.changed()) { finish ("The project counts as changed as soon as it is open."); return; }
       shell.tracks()->fitAll();
+      if (onlyDrums) { drums(); return; }
       if (! card) { told.add ("Nothing was played, since there is no sound card."); effects (0); return; }
       began = juce::Time::getMillisecondCounter();
       d.playPause();
@@ -42,27 +43,79 @@ namespace {
     }
     /* Opens every effect that has a picture on a track while the song plays. */
     void effects (size_t i) {
-      static constexpr std::pair<const char*, int> ALL[] { { "eq", 3 }, { "graphic", 2 }, { "gain", 1 }, { "compressor", 1 }, { "multiband", 2 }, { "gate", 1 }, { "gate", 4 }, { "saturation", 2 }, { "reverb", 1 }, { "maximizer", 1 } }; // and a preset of each
+      static constexpr std::pair<const char*, int> ALL[] { { "eq", 3 }, { "graphic", 2 }, { "gain", 1 }, { "compressor", 1 }, { "multiband", 2 }, { "gate", 1 }, { "gate", 4 }, { "saturation", 2 }, { "reverb", 1 }, { "maximizer", 1 },
+        { "phaser", 2 }, { "flanger", 1 }, { "chorus", 1 }, { "ring", 7 }, { "rotary", 2 }, { "delay", 5 }, { "delay", 13 }, { "space", 12 }, { "distortion", 2 }, { "phase", 11 }, { "width", 3 } }; // and a preset of each
       auto& d = shell.desk();
       const auto id = d.song().tracks[3]->id;
       if (i == std::size (ALL)) {
         told.add ("Every picture of an effect was shown. The slowest takes " + String (slowest.first, 1) + " ms to draw: " + slowest.second + ".");
-        if (d.player.playing()) d.playPause();
-        shell.details()->showMixer (true); d.tick();
-        if (onlyEffects) finish ({}); else edit();
+        instruments (0);
         return;
       }
       const auto [type, preset] = ALL[i];
       d.change ([&, t = type, p = preset] (daw::edit::Song& s) { s.edit (id)->effects.clear(); usePreset (*effectOf (s, id, daw::edit::addEffect (s, id, t)), daw::edit::presetsOf (t)[(size_t) p], false); });
       shell.routing().open (id); d.tick();
       const auto since = juce::Time::getMillisecondCounter();
-      until (String ("The picture of this effect has no sound: ") + type, 20, [this, since] { const auto* p = shell.effects()->picture(); return p && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 2500u : 700u))); },
+      until (String ("The picture of this effect has no sound: ") + type, 20, [this, since] { const auto* p = shell.effects()->picture(); return p && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 1500u : 700u))); },
         [this, i, type] {
           auto* p = shell.effects()->picture();
           const double from = juce::Time::getMillisecondCounterHiRes();
           for (int k = 0; k < 10; k++) p->createComponentSnapshot (p->getLocalBounds());
           if (const double ms = (juce::Time::getMillisecondCounterHiRes() - from) / 10; ms > slowest.first) slowest = { ms, type };
           picture ("Effect " + String (i + 1) + ", " + type); shell.desk().undo(); shell.desk().tick(); effects (i + 1); });
+    }
+    /* The same with the panels of instruments. */
+    void instruments (int i) {
+      using Look = ui::SynthView::Look;
+      auto& d = shell.desk();
+      const auto track = [&] (const char* name) { for (const auto& t : d.song().tracks) if (t->name == name) return t->id; return std::string(); };
+      if (i == 3) {
+        shell.sound()->look (Look::graph);
+        if (d.player.playing()) d.playPause();
+        field (0);
+        return;
+      }
+      if (d.player.playing()) d.seek (26);
+      const auto id = track (i == 2 ? "Bells" : "Pluck");
+      if (i == 1) d.turn ([&] (daw::edit::Song& s) { for (auto& [type, x] : s.edit (id)->sources) if (type == "synth") daw::edit::patch::add (x.edit()["params"], daw::edit::patch::Kind::steps); });
+      d.mark (id); shell.details()->show (ui::Panel::View::sound); shell.sound()->look (i == 1 ? Look::modules : Look::graph); d.tick();
+      const auto since = juce::Time::getMillisecondCounter();
+      until ("The panel of this instrument has no sound: " + String (i), 20, [this, since, i] {
+        auto* view = shell.sound()->synth();
+        const auto* p = view ? view->find (i == 1 ? "Steps 1" : i == 2 ? "Harmonics" : "Waves and filter") : nullptr;
+        return p && (! card || ((i == 2 || p->heard()) && juce::Time::getMillisecondCounter() - since > 700)); },
+        [this, i, id] {
+          picture ("Instrument " + String (i + 1));
+          if (i == 1) shell.desk().turn ([&] (daw::edit::Song& s) { for (auto& [type, x] : s.edit (id)->sources) if (type == "synth") daw::edit::patch::remove (x.edit()["params"], "m1"); });
+          instruments (i + 1); });
+    }
+    /* The Mix view with everything in it, and then one track in the picture of its EQ. */
+    void field (int i) {
+      auto& d = shell.desk();
+      std::string id; for (const auto& t : d.song().tracks) if (t->name == "Pluck") id = t->id;
+      if (i == 2) {
+        shell.settings().setValue ("eq field", false); shell.main (ui::Host::Main::arrange);
+        if (d.player.playing()) d.playPause();
+        shell.details()->showMixer (true); d.tick();
+        if (onlyEffects) finish ({}); else edit();
+        return;
+      }
+      if (card && ! d.player.playing()) { d.seek (26); d.playPause(); }
+      if (i == 0) { shell.main (ui::Host::Main::mix); d.show (id); d.mark (id); }
+      else { shell.settings().setValue ("eq field", true); std::string e; d.change ([&] (daw::edit::Song& s) { e = daw::edit::addEffect (s, id, "eq"); usePreset (*effectOf (s, id, e), daw::edit::presetsOf ("eq")[3], false); }); shell.routing().open (id, e); }
+      d.tick();
+      const auto since = juce::Time::getMillisecondCounter();
+      until ("The Field hears nothing", 20, [this, since, i, id] { return ! card || ((i || shell.mix()->field.shown() > 4) && shell.hearing().place.heard (id) && juce::Time::getMillisecondCounter() - since > 1500); }, [this, i, id] {
+        if (i == 0) {
+          auto& f = shell.mix()->field;
+          const double from = juce::Time::getMillisecondCounterHiRes(); for (int k = 0; k < 10; k++) f.follow();
+          const double mid = juce::Time::getMillisecondCounterHiRes(); for (int k = 0; k < 10; k++) f.createComponentSnapshot (f.getLocalBounds());
+          told.add ("The Field shows " + String (f.shown()) + " sounds. It takes " + String ((mid - from) / 10, 1) + " ms to work out and " + String ((juce::Time::getMillisecondCounterHiRes() - mid) / 10, 1) + " ms to draw.");
+        }
+        picture (i ? "Field of one track" : "Field");
+        if (i) shell.desk().undo();
+        else if (card) { if (const auto wrong = tryField (shell, id, [this] (const String& n) { picture (n); }); wrong.isNotEmpty()) { finish (wrong); return; } told.add ("Every handle of the Field was dragged, and undone."); }
+        field (i + 1); });
     }
     String progress() const {
       const auto& p = shell.desk().player;
@@ -95,7 +148,12 @@ namespace {
       told.add ("Notes were drawn, moved, copied and deleted, and all of it undone.");
       if (const auto wrong = tryMixer (shell, [this] (const String& n) { picture ("Mixer, " + n); }); wrong.isNotEmpty()) { finish (wrong); return; }
       told.add ("The Mixer, every effect and every kind of sound were tried, and all of it undone.");
-      if (card) record(); else bring();
+      drums();
+    }
+    void drums() {
+      if (const auto wrong = tryDrums (shell, [this] (const String& n) { picture ("Drums, " + n); }); wrong.isNotEmpty()) { finish (wrong); return; }
+      told.add ("Steps were played with, and every drum by itself, and all of it undone.");
+      if (onlyDrums) finish ({}); else if (card) record(); else bring();
     }
     /* Plays two notes on the piano while it records. */
     void record() {
@@ -294,7 +352,7 @@ namespace {
     juce::File song;
     daw::edit::Song wanted;
     bool card = false;
-    const bool onlyEffects;
+    const bool onlyEffects, onlyDrums;
     float loudest = 0;
     std::pair<double, String> slowest;
     juce::uint32 began = 0;
@@ -327,7 +385,7 @@ namespace {
       shell->begin();
       if (at < 0) return;
       if (const int size = args.indexOf ("--size"); size >= 0) window->setSize (args[size + 1].upToFirstOccurrenceOf ("x", false, false).getIntValue(), args[size + 1].fromFirstOccurrenceOf ("x", false, false).getIntValue()); // as on a small screen
-      check = std::make_unique<Check> (*shell, checking, args.contains ("--effects"), [this] (bool well) { setApplicationReturnValue (well ? 0 : 1); quit(); });
+      check = std::make_unique<Check> (*shell, checking, args.contains ("--effects"), args.contains ("--drums"), [this] (bool well) { setApplicationReturnValue (well ? 0 : 1); quit(); });
       check->start();
     }
     void shutdown() override {

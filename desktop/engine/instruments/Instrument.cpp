@@ -36,7 +36,7 @@ void Instrument::on (int note, double velocity, double t, const How& how) {
   if (! v) return;
   v->slot = slot (note, how);
   lean (*v, t, how.wheels);
-  track (v);
+  track (v, t);
   keys.push_back (v);
 }
 void Instrument::off (int note, double t, const How& how) {
@@ -45,7 +45,8 @@ void Instrument::off (int note, double t, const How& how) {
   std::erase (keys, v);
   v->release (t);
 }
-void Instrument::track (const VoicePtr& v) {
+void Instrument::track (const VoicePtr& v, double t) {
+  begun[count++ % begun.size()].store (1 + (int64_t) std::llround (t * ctx.rate), std::memory_order_relaxed);
   voices.push_back (v);
   while (voices.size() > most) {
     const auto oldest = voices.front();

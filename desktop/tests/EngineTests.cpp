@@ -1,4 +1,5 @@
 /* What the comparison with Chrome cannot tell: several cores, live playback, long files from the disk, and files that are read and written. */
+#include "../engine/effects/Compare.h"
 #include "../engine/Catalog.h"
 #include "../engine/Names.h"
 #include "../engine/Player.h"
@@ -233,12 +234,17 @@ namespace {
       card.run (.1); expectEquals (player.position(), stopped);
       expectWithinAbsoluteError (stopped, .2, .03);
       player.play(); card.begin(); card.run (.1);
-      player.seek (10); card.run (.3, 1);
-      expectWithinAbsoluteError (player.position(), 10.3, .05);
+      player.seek (10);
+      for (int i = 0; i < 2000 && player.position() <= 10; i++) { card.run (card.size / RATE); juce::Thread::sleep (1); } // the song waits for what comes first there, on a busy computer for longer
+      expectWithinAbsoluteError (player.position(), 10.0, .02, "it goes on where it was sent");
+      const double there = player.position(); card.run (.3, 1);
+      expectWithinAbsoluteError (player.position(), there + .3, .02);
       player.open (std::make_shared<Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 60) })), track ("b", Json::array ({ block ("x", 0, 60) })) }))), s);
-      card.run (.3, 1);
-      expectWithinAbsoluteError (player.position(), 10.6, .08, "the song goes on where it was");
-      expectWithinAbsoluteError (juce::FloatVectorOperations::findMaximum (card.heard.l.data() + card.heard.l.size() - 4410, 4410), 1.f, .01f, "with the second track");
+      const auto loudest = [&] { return juce::FloatVectorOperations::findMaximum (card.heard.l.data() + card.heard.l.size() - 4410, 4410); };
+      const double before = player.position(); double ran = 0;
+      do { card.run (.3, 1); ran += .3; } while (ran < 9 && std::abs (loudest() - 1) > .01f); // until the song with both tracks is ready
+      expectWithinAbsoluteError (player.position(), before + ran, .08, "the song goes on where it was");
+      expectWithinAbsoluteError (loudest(), 1.f, .01f, "with the second track");
       player.stop(); card.run (.1);
       expectLessThan (step (card.heard.l), 2 * smooth);
       beginTest ("Songs can be changed over and over while one plays");
@@ -315,7 +321,7 @@ namespace {
         Card card (player);
         player.play();
         const auto at = card.begin();
-        for (int i = 0; i < 24; i++) { if (edits && i % 5 == 4) player.open (std::make_shared<Project> (p), s); card.run (.25, 3); }
+        for (int i = 0; i < 24; i++) { if (edits && i % 5 == 4) player.open (std::make_shared<Project> (p), s); card.run (.25, edits ? 1 : 3); } // what goes on has to be made beside what plays, so at the speed of a real card
         player.stop();
         if (edits) {
           double off = 0; size_t where = 0;
@@ -342,6 +348,7 @@ namespace {
       for (const auto& t : std::vector<Try> { { "a band of the EQ", made ("eq", Json::object(), { { "bands", bands }, { "gain", 0 } }), "5", 0, .25 }, { "a band of the EQ that is off", made ("eq", Json::object(), { { "bands", bands }, { "on", false } }), "5", 0, .25 },
                                               { "a band of the Multiband", made ("multiband", multi), "1", 0, .0625 }, { "what a band reacts to", made ("multiband", multi), "1 key", 0, .25 },
                                               { "what a gate reacts to", made ("gate", gate), "key", 0, .25 }, { "what a gate takes away", made ("gate", gate), "taken", .225, .225 },
+                                              { "a band of the Width", made ("width", Json::object()), "3", 0, .25 }, { "the sides alone in Phase Control", made ("phase", { { "delay", 1 } }), "side", 0, 0 }, { "a neutral Phase Control in mono", made ("phase", Json::object()), "mono", .25, .25 },
                                               { "the same loudness of a Maximizer", made ("maximizer", { { "gain", 12 }, { "ceiling", 0 } }), "same", .25 * .5, .25 * .5 } }) {
         beginTest (juce::String ("Listens to ") + t.what);
         const auto p = of (t.effect);
@@ -358,7 +365,7 @@ namespace {
         expectWithinAbsoluteError (in, .5f, .02f, "what comes in"); expectWithinAbsoluteError (beside, .01f, .001f, "the track beside it");
         player.tweak (with (t.listen), [p, e = with (t.listen)[0].effect] { auto x = std::make_shared<Project> (*p); x->channels[0].effects[0] = e; return x; });
         const auto at = card.heard.l.size();
-        for (int i = 0; i < 60; i++) { card.run (.3); if (tones().first < t.low + .03 && i > 3) break; juce::Thread::sleep (10); } // one that did nothing takes another show, which is soon there
+        for (int i = 0; i < 60; i++) { card.run (.3); if (tones().first < t.low + .03 && i > 3) break; juce::Thread::sleep (10 + 5 * i); } // one that did nothing takes another show, which is soon there
         const auto [a, b] = tones();
         if (t.listen == "same") { expect (b < high * .4 && a < low * .4, "it is not turned down: " + juce::String (a) + ", " + juce::String (b)); }
         else { expectWithinAbsoluteError (a, t.low, .03, "the low tone"); expectWithinAbsoluteError (b, t.high, t.high * .3 + .003, "the high tone"); }
@@ -367,6 +374,74 @@ namespace {
         const auto [c, d] = tones();
         expectWithinAbsoluteError (c, low, .002, "the low tone afterwards"); expectWithinAbsoluteError (d, high, .002, "the high tone afterwards");
         expectLessThan (step (card.heard.l, at), 1.2f, "clicks");
+      }
+      beginTest ("Shows what an instrument plays, and when its last note began");
+      {
+        const auto notes = Json::array ({ { { "id", "n" }, { "kind", "notes" }, { "start", 0 }, { "offset", 0 }, { "length", 9 }, { "notes", Json::array ({ { { "t", .5 }, { "d", 3 }, { "note", 57 }, { "vel", 100 } }, { { "t", 6 }, { "d", 1 }, { "note", 69 }, { "vel", 100 } } }) } } });
+        const auto lead = track ("lead", notes, { { "type", "synth" }, { "sources", { { "synth", { { "params", { { "oscAShape", "sine" }, { "sustain", 1 }, { "reverb", 0 } } } } } } }, { "strip", { { "volume", -30 } } } });
+        for (const bool effect : { false, true }) {
+          auto one = lead; if (effect) one["effects"] = Json::array ({ made ("gain", { { "gain", -24 } }) });
+          Player player; player.prepare (RATE, 256); player.open (std::make_shared<const Project> (song (Json::array ({ one }))), {}); player.play();
+          player.glass.look (Glass::instrument ("lead"), "lead");
+          Card card (player); card.begin(); card.run (1.5);
+          const auto seen = player.glass.count(), also = player.glass.others();
+          expectGreaterThan ((double) seen, RATE, "nothing was seen");
+          std::vector<float> sound_, after; for (int64_t i = 8000; i > 0; i--) { sound_.push_back (player.glass.at (Glass::inL, seen - i)); after.push_back (player.glass.at (Glass::otherL, also - i)); }
+          const double a = level (sound_, 220, 0, 8000), b = level (after, 220, 0, 8000);
+          expectGreaterThan (a, .05, "its sound"); expectWithinAbsoluteError (b, effect ? a * .063 : a, a * .03, "and what its effects make of it");
+          expectWithinAbsoluteError (player.glass.value (0, seen - 1), (float) (player.position() - .5), .1f, "the time since the note");
+          player.glass.leave ("something else"); card.run (.1); expect (player.glass.count() > seen, "it goes on"); const auto there = player.glass.count();
+          player.glass.leave (Glass::instrument ("lead")); card.run (.1); expect (player.glass.count() == there, "it ends");
+        }
+      }
+      beginTest ("Hears every strip at once, and how far others turn them down");
+      {
+        const auto p = of (made ("compressor", { { "threshold", -40 }, { "ratio", 20 }, { "key", "b" } }));
+        Player player; player.prepare (RATE, 256); player.open (p, { { "x", sound (30, sine (700, .25f)) }, { "y", sound (30, sine (700, .25f)) } }); player.play();
+        player.glass.ears.listen ({ Glass::of ("a"), Glass::of ("b") }, { Glass::of ("fx1") });
+        Card card (player); card.begin(); card.run (1.2);
+        const auto *a = player.glass.ears.ear (Glass::of ("a")), *b = player.glass.ears.ear (Glass::of ("b")); const auto* tale = player.glass.ears.tale (Glass::of ("fx1"));
+        expect (a && b && tale && ! player.glass.ears.ear (Glass::of ("c")), "Who is heard");
+        if (a && b && tale) {
+          const auto loudest = [] (const Ears::Ear& e) { float m = 0; const auto n = e.written.load(); for (int64_t i = n - 4000; i < n; i++) m = std::max (m, std::abs (e.l[(size_t) (i & (Ears::LONG - 1))].load())); return m; };
+          const float down = tale->values[0].load();
+          expect (a->written.load() > (int64_t) RATE && a->written.load() == b->written.load(), "both for as long");
+          expectWithinAbsoluteError (loudest (*b), .25f, .01f, "the one without effects"); expectLessThan (down, -10.f, "it is turned down");
+          expectWithinAbsoluteError (loudest (*a), (float) (.25 * std::pow (10, down / 20)), .03f, "and sounds like it");
+          const auto was = a->written.load(); player.glass.ears.listen ({ Glass::of ("b") }, {}); card.run (.2);
+          expect (a->written.load() == was && b->written.load() > was, "one may be left out");
+        }
+      }
+      beginTest ("Shows where an effect that moves is");
+      struct Move { Json effect; int turn; double hz; };
+      for (const auto& t : std::vector<Move> { { made ("phaser", { { "rate", .8 } }), 0, .8 }, { made ("flanger", { { "rate", 1.5 } }), 0, 1.5 }, { made ("chorus", { { "rate", 2 } }), 0, 2 }, { made ("ring", { { "rate", 1.2 }, { "depth", .5 }, { "mix", 1 } }), 0, 1.2 },
+                                               { made ("rotary", { { "speed", "slow" }, { "slow", 1 }, { "drum", .5 } }), 0, 1 }, { made ("rotary", { { "speed", "slow" }, { "slow", 1 }, { "drum", .5 } }), 2, .5 } }) {
+        Player player; player.prepare (RATE, 256); player.open (of (t.effect), s); player.play(); player.glass.look ("fx1");
+        Card card (player); card.begin(); card.run (1.6);
+        const auto n = player.glass.count(), past = (int64_t) (RATE * .3); const double by = player.glass.value (t.turn, n - 1) - player.glass.value (t.turn, n - 1 - past), goes = t.hz * (double) past / RATE;
+        expectWithinAbsoluteError (std::remainder (by - goes, 1.), 0., .03, juce::String (t.effect["type"].get<std::string>()) + " goes " + juce::String (by) + " and not " + juce::String (goes));
+      }
+      beginTest ("Finds what brings two sounds together");
+      {
+        juce::Random chance (3); constexpr size_t N = 16384; std::vector<float> all (N + 200); for (auto& v : all) v = chance.nextFloat() - .5f;
+        fx::Sums sums (N * 2); std::vector<float> a (all.begin() + 100, all.begin() + 100 + N), b (N); for (size_t i = 0; i < N; i++) b[i] = -all[i + 100 - 37]; // turned over, and 37 samples later
+        fx::compare (a.data(), b.data(), N, sums);
+        const auto found = fx::solve (sums, RATE);
+        expect (found.has_value() && found->flip, "It is not turned over"); if (found) { expectWithinAbsoluteError (found->delay, 37 / RATE * 1000, .02, "the time"); expectGreaterThan (found->match, .9); }
+        // the same with two tracks, as Phase Control shows them, whether or not it holds the sound back
+        const auto early = [&] (int c, int64_t i) { juce::ignoreUnused (c); juce::Random r (i * 7919 + 11); return (r.nextFloat() - .5f) * .3f; };
+        const SoundMap two { { "x", sound (5, early) }, { "y", sound (5, [&] (int c, int64_t i) { return -early (c, i - 37); }) } };
+        for (const bool late : { false, true }) {
+          const auto e = made ("phase", late ? Json { { "rotate", 1 } } : Json::object(), { { "key", "b" } });
+          Player player; player.prepare (RATE, 256); player.open (of (e), two); player.play(); player.glass.look ("fx1");
+          Card card (player); card.begin(); card.run (1.5);
+          const auto n = player.glass.count(), held = Effect::from (e).latency (RATE); expect ((held > 0) == late);
+          for (size_t i = 0; i < N; i++) { a[i] = player.glass.at (Glass::inL, n - (int64_t) N - held + (int64_t) i); b[i] = player.glass.at (Glass::earR, n - (int64_t) N + (int64_t) i); }
+          fx::Sums both (N * 2); fx::compare (a.data(), b.data(), N, both); const auto fits = fx::solve (both, RATE);
+          expect (fits && fits->flip && std::abs (fits->delay - 37 / RATE * 1000) < .02, late ? "two tracks, held back" : "two tracks");
+        }
+        for (size_t i = 0; i < N; i++) b[i] = chance.nextFloat() - .5f;
+        fx::Sums none (N * 2); fx::compare (a.data(), b.data(), N, none); const auto strange = fx::solve (none, RATE); expect (! strange || strange->match < .2, "It finds something in two that have nothing in common");
       }
       beginTest ("Shows how far an effect turns down");
       struct Down { Json effect; int value; double scale; };

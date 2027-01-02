@@ -289,7 +289,7 @@ void mix (const std::vector<Clip>& heard, double start, double length, double ra
     if (seconds > 0) list.push_back ({ &k, std::move (s), (int64_t) whole ((k.start - start) * rate), (int64_t) whole (k.offset * rate), (int64_t) whole (seconds * rate), seconds, before || clean ? 0 : edge, after ? 0 : edge });
   }
   const auto all = std::max<int64_t> (1, (int64_t) whole (length * rate));
-  to.getParentDirectory().createDirectory();
+  haveFolder (to.getParentDirectory());
   WavWriter file (to, rate, 32, sides);
   std::vector<float> sum[2], part[2];
   for (auto* v : { sum, part }) for (int c = 0; c < 2; c++) v[c].resize (MANY);

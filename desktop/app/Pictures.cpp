@@ -396,6 +396,12 @@ std::unique_ptr<Picture> pictureOf (Subject& s) {
   if (s.type == "eq") return eqPicture (s);
   if (s.type == "multiband") return multibandPicture (s);
   if (s.type == "gate") return gatePicture (s);
+  if (s.type == "delay") return delayPicture (s);
+  if (s.type == "space") return spacePicture (s);
+  if (s.type == "distortion") return distortionPicture (s);
+  if (s.type == "phase") return phasePicture (s);
+  if (s.type == "width") return widthPicture (s);
+  if (auto moving = motionPicture (s)) return moving;
   if (s.type == "graphic") return std::make_unique<GraphicPicture> (s);
   if (s.type == "gain") return std::make_unique<GainPicture> (s);
   if (s.type == "compressor") return std::make_unique<CompressorPicture> (s);

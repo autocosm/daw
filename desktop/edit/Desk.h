@@ -36,6 +36,8 @@ public:
   void turn (const Edit&);
   /* Turns a setting of an effect. All that is done to the same one, with `key` for a name, is one step until somebody pauses. */
   void adjust (const std::string& key, const Edit&);
+  /* The same for what undo has to be told more about. With `whole` it is one step however long it takes, as while something is dragged, which then needs a key of its own. */
+  void adjust (const std::string& key, const std::function<void (Step&)>& about, const Edit&, bool whole = false);
   /* A change that goes on while the mouse is held: every call begins from the song as it was, and it is one step in the end. */
   void begin (const std::function<void (Step&)>& about = {});
   void keep (const Edit&);
@@ -51,19 +53,23 @@ public:
 
   // ---------- what is chosen
   const std::string& track() const { return shown; }            // the one that the panels show, by id. A bus can be it as well
+  const std::string& drum() const { return pad; }               // and the one of its drums that they show, if it is one drum alone
+  std::string strip() const { return Place (shown, pad).id(); } // both, as a strip
   const std::vector<std::string>& marked() const { return marks; } // those that Delete and the like are about,
   const std::vector<std::string>& blocks() const { return picks; } // or these blocks. The one chosen last is the last one
   bool isMarked (std::string_view id) const { return std::ranges::find (marks, id) != marks.end(); }
   bool isPicked (std::string_view id) const { return std::ranges::find (picks, id) != picks.end(); }
-  void show (const std::string& trackId);
+  void show (const std::string& strip);
   /* Marks a track alone, or adds it to the others or takes it out, or marks all from the one before to this one. */
-  void mark (const std::string& trackId, bool add = false, bool range = false);
+  void mark (const std::string& strip, bool add = false, bool range = false);
   void pick (std::vector<std::string> blockIds);
   /* A stretch of time on some tracks, which commands are about instead of blocks. There is either this or chosen blocks. */
   struct Area { double from = 0, to = 0; std::vector<std::string> ids; bool operator== (const Area&) const = default; };
   const std::optional<Area>& area() const { return part; }
   void setArea (std::optional<Area>);
   const Track* current() const { return now.strip (shown); }
+  /* Any strip, a single drum as if it were a track, see drumStrip. Nothing for the master. */
+  const Track* at (const std::string& strip) const;
   /* Whether a strip can be heard in the mix, after everybody's mute and solo. */
   bool audible (const std::string& stripId) const;
 
@@ -135,9 +141,10 @@ private:
   void edited();
   void tidy();
   struct { std::string strip, effect, part; } ear;
-  std::string shown, anchor;
+  std::string shown, pad, anchor;
   std::vector<std::string> marks, picks;
   std::optional<Area> part;
+  mutable std::map<std::string, std::pair<Shared<Track>, Track>> single; // drums as strips, and the track that each was made from
   mutable std::optional<std::set<std::string>> silent; // the strips that are not
   void take (Opened, std::optional<Song> saved);
   void bring (std::function<Opened()>);

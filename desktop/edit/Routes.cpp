@@ -1,5 +1,6 @@
 #include "Routes.h"
 #include "../engine/Catalog.h"
+#include "Drums.h"
 #include "Import.h"
 #include "Steering.h"
 
@@ -40,10 +41,25 @@ namespace {
   }
   std::vector<Fx>* chain (Song& s, std::string_view strip) {
     if (strip.empty()) return &s.effects;
-    auto* t = s.edit (strip);
-    return t ? &t->effects : nullptr;
+    if (! s.has (strip)) return nullptr;
+    const Place at (strip);
+    auto& t = *s.edit (at.track);
+    return at.drum.empty() ? &t.effects : &t.kit[at.drum];
   }
-  Shared<Json>* lanesOf (Song& s, std::string_view strip) { if (strip.empty()) return &s.lanes; auto* t = s.edit (strip); return t ? &t->lanes : nullptr; }
+  /* A drum without effects has no list. */
+  void prune (Song& s, std::string_view strip) { if (const Place at (strip); ! at.drum.empty()) if (auto* t = s.edit (at.track)) std::erase_if (t->kit, [] (const auto& x) { return x.second.empty(); }); }
+  Shared<Json>* lanesOf (Song& s, std::string_view strip) { if (strip.empty()) return &s.lanes; auto* t = s.edit (Place (strip).track); return t ? &t->lanes : nullptr; }
+  Json sent (const Send& x) { return { { "to", x.to }, { "level", x.level == std::floor (x.level) ? Json ((int) x.level) : Json (x.level) }, { "pre", x.pre } }; }
+  /* Changes the sends of a strip. */
+  template <class F> void sends (Song& s, const std::string& strip, F&& f) {
+    if (Place (strip).drum.empty()) { if (auto* t = s.edit (strip)) f (t->sends); return; }
+    auto* pad = s.editDrum (strip);
+    if (! pad) return;
+    auto list = sendsOf (s, strip);
+    f (list);
+    auto& out = (*pad)["sends"] = Json::array();
+    for (const auto& x : list) out.push_back (sent (x));
+  }
   bool hasMix (const std::string& type) { return Schema::effect (type).find ("mix") >= 0; }
   double levelOf (const Json& params, double other) { const auto it = params.is_object() ? params.find ("level") : params.end(); return params.is_object() && it != params.end() && it->is_number() ? it->get<double>() : other; }
 }
@@ -54,7 +70,12 @@ bool canSend (const Song& s, std::string_view strip, std::string_view bus) {
   const auto* b = busOf (s, bus);
   return b && bus != strip && ! reaches (s, *b, strip);
 }
-void playInto (Song& s, const std::vector<std::string>& strips, const std::string& bus) { for (const auto& id : strips) if (canSend (s, id, bus)) if (auto* t = s.edit (id)) t->to = bus; }
+void playInto (Song& s, const std::vector<std::string>& strips, const std::string& bus) {
+  for (const auto& id : strips) if (canSend (s, id, bus)) {
+    if (auto* pad = s.editDrum (id)) { (*pad)["out"] = bus; removeSend (s, id, bus); }
+    else if (auto* t = s.edit (id)) t->to = bus;
+  }
+}
 
 namespace {
   /* The newest is the leftmost of its kind, and effects buses come after the others, so that they are beside the master. */
@@ -68,12 +89,17 @@ namespace {
 }
 std::string addBus (Song& s, const std::vector<std::string>& strips, const std::string& wanted) {
   auto name = wanted;
+  if (name.empty() && strips.size() == 1) if (const auto* d = Place (strips[0]).drum.empty() ? nullptr : s.track (Place (strips[0]).track)->drum (Place (strips[0]).drum)) { // a drum gives its bus its name
+    const auto own = text (*d, "name");
+    name = own;
+    for (int n = 2; called (s, name); n++) name = own + " " + std::to_string (n);
+  }
   for (int n = 1; name.empty(); n++) if (const auto free = "Bus " + std::to_string (n); ! called (s, free)) name = free;
   auto& b = newBus (s, name, false);
   b.effects.push_back (freshEffect ("eq"));
   const auto id = b.id;
-  const auto* first = strips.empty() ? nullptr : s.strip (strips[0]);
-  if (const auto to = first ? first->to : std::string(); std::ranges::all_of (strips, [&] (const auto& x) { const auto* t = s.strip (x); return t && t->to == to; })) playInto (s, { id }, to);
+  const auto to_ = [&] (const std::string& x) { const Place p (x); const auto out = outOf (s, x); const auto* t = s.strip (p.track); return ! t ? std::string() : ! p.drum.empty() && out.empty() ? t->to : out; }; // a drum, where its track plays
+  if (const auto to = strips.empty() ? std::string() : to_ (strips[0]); std::ranges::all_of (strips, [&] (const auto& x) { return to_ (x) == to; })) playInto (s, { id }, to);
   playInto (s, strips, id);
   return id;
 }
@@ -109,11 +135,24 @@ void removeBus (Song& s, const std::string& id) {
 
 std::vector<std::string> peersOf (const Song& s, std::string_view strip) {
   std::vector<std::string> out;
-  const auto* t = s.strip (strip);
+  const Place at (strip);
+  const auto* t = s.strip (at.track);
+  if (t && ! at.drum.empty()) { for (const auto& p : t->drums()) out.push_back (at.track + "/" + text (p, "id")); return out; }
   if (t) for (const auto& x : t->bus ? s.buses : s.tracks) if (x->fx == t->fx) out.push_back (x->id);
   return out;
 }
 void placeStrip (Song& s, const std::string& strip, int to) {
+  if (const Place p (strip); s.editDrum (strip)) {
+    for (auto& [type, settings] : s.edit (p.track)->sources) if (type == "drums") {
+      auto& pads = settings.edit()["pads"];
+      for (size_t i = 0; i < pads.size(); i++) if (! pads[i].contains ("hue")) pads[i]["hue"] = i; // its color goes along
+      const auto at = std::ranges::find_if (pads, [&] (const auto& x) { return text (x, "id") == p.drum; });
+      auto mine = *at;
+      pads.erase (at);
+      pads.insert (pads.begin() + std::clamp (to, 0, (int) pads.size()), std::move (mine));
+    }
+    return;
+  }
   const auto* t = s.strip (strip);
   if (! t) return;
   auto& list = t->bus ? s.buses : s.tracks;
@@ -128,22 +167,77 @@ void placeStrip (Song& s, const std::string& strip, int to) {
 
 const Send* sendOf (const Track& t, std::string_view bus) { for (const auto& x : t.sends) if (x.to == bus) return &x; return nullptr; }
 void addSend (Song& s, const std::string& strip, const std::string& bus) {
-  const auto* t = s.strip (strip);
-  if (t && ! bus.empty() && ! sendOf (*t, bus) && canSend (s, strip, bus)) s.edit (strip)->sends.push_back ({ bus });
+  if (s.has (strip) && ! bus.empty() && std::ranges::count (sendsOf (s, strip), bus, &Send::to) == 0 && canSend (s, strip, bus)) sends (s, strip, [&] (auto& list) { list.push_back ({ bus }); });
 }
 void removeSend (Song& s, const std::string& strip, const std::string& bus) {
-  auto* t = s.edit (strip);
-  if (! t) return;
-  std::erase_if (t->sends, [&] (const auto& x) { return x.to == bus; });
-  dropLanes (t->lanes, "send." + bus);
+  if (std::ranges::count (sendsOf (s, strip), bus, &Send::to) == 0) return;
+  sends (s, strip, [&] (auto& list) { std::erase_if (list, [&] (const auto& x) { return x.to == bus; }); });
+  dropLanes (*lanesOf (s, strip), Place (strip).lanes() + "send." + bus);
 }
-void setSend (Song& s, const std::string& strip, const std::string& bus, double level) { if (auto* t = s.edit (strip)) for (auto& x : t->sends) if (x.to == bus) x.level = std::clamp (level, -60., 6.); }
-void setSendPre (Song& s, const std::string& strip, const std::string& bus, bool pre) { if (auto* t = s.edit (strip)) for (auto& x : t->sends) if (x.to == bus) x.pre = pre; }
+void setSend (Song& s, const std::string& strip, const std::string& bus, double level) { sends (s, strip, [&] (auto& list) { for (auto& x : list) if (x.to == bus) x.level = std::clamp (level, -60., 6.); }); }
+void setSendPre (Song& s, const std::string& strip, const std::string& bus, bool pre) { sends (s, strip, [&] (auto& list) { for (auto& x : list) if (x.to == bus) x.pre = pre; }); }
+Track drumStrip (const Track& host, const std::string& id) {
+  Track t;
+  t.id = host.id + "/" + id; t.type = "drum"; t.frozen = host.frozen;
+  const auto* pad = host.drum (id);
+  if (! pad) return t;
+  const auto number = [&] (const char* key) { const auto it = pad->find (key); return it != pad->end() && it->is_number() ? it->get<double>() : 0.; };
+  const auto flag = [&] (const char* key) { const auto it = pad->find (key); return it != pad->end() && it->is_boolean() && it->get<bool>(); };
+  t.name = text (*pad, "name"); t.to = text (*pad, "out"); t.color = drums::colorOf (host, id);
+  t.strip.stereo = t.strip.split = false; t.strip.volume = number ("volume"); t.strip.pan = number ("pan"); t.strip.mute = flag ("mute"); t.strip.solo = flag ("solo");
+  if (const auto it = host.kit.find (id); it != host.kit.end()) t.effects = it->second;
+  Song s; s.tracks.emplace_back (host);
+  t.sends = sendsOf (s, t.id);
+  const auto before = "snd.drums." + id + ".";
+  auto lanes = Json::array();
+  if (host.lanes->is_array()) for (auto l : *host.lanes) if (const auto x = text (l, "id"); x.starts_with (before)) { l["id"] = x.substr (before.size()); lanes.push_back (std::move (l)); }
+  if (! lanes.empty()) t.lanes = std::move (lanes);
+  return t;
+}
+void turnStrip (Song& s, const std::string& strip, const std::function<void (Strip&)>& f) {
+  const Place at (strip);
+  if (at.drum.empty()) { if (auto* t = s.edit (strip)) f (t->strip); return; }
+  const auto* host = s.track (at.track);
+  if (! s.has (strip)) return;
+  const auto was = drumStrip (*host, at.drum).strip;
+  auto now = was;
+  f (now);
+  auto& pad = *s.editDrum (strip);
+  if (now.volume != was.volume) pad["volume"] = now.volume;
+  if (now.pan != was.pan) pad["pan"] = now.pan;
+  if (now.mute != was.mute) pad["mute"] = now.mute;
+  if (now.solo != was.solo) drums::solo (s, strip, now.solo);
+}
+void nameStrip (Song& s, const std::string& strip, const std::string& name) { if (name.empty()) return; if (auto* p = s.editDrum (strip)) (*p)["name"] = name; else if (auto* t = s.edit (strip)) t->name = name; }
+void dyeStrip (Song& s, const std::string& strip, int color) { if (auto* p = s.editDrum (strip)) (*p)["color"] = color; else if (auto* t = s.edit (strip)) t->color = color; }
+std::string outOf (const Song& s, std::string_view strip) {
+  const Place at (strip);
+  const auto* t = s.strip (at.track);
+  if (! t || at.drum.empty()) return t ? t->to : std::string();
+  const auto* pad = t->drum (at.drum);
+  return pad ? text (*pad, "out") : std::string();
+}
+std::vector<Send> sendsOf (const Song& s, std::string_view strip) {
+  const Place at (strip);
+  const auto* t = s.strip (at.track);
+  if (! t || at.drum.empty()) return t ? t->sends : std::vector<Send>();
+  std::vector<Send> out;
+  if (const auto* pad = t->drum (at.drum)) if (const auto it = pad->find ("sends"); it != pad->end() && it->is_array()) for (const auto& x : *it) if (const auto to = text (x, "to"); ! to.empty())
+    out.push_back ({ to, std::clamp (levelOf (x, -12), -60., 6.), x.contains ("pre") && x["pre"].is_boolean() && x["pre"].get<bool>() });
+  return out;
+}
 
 // ---------- effects
-const std::vector<Fx>& chainOf (const Song& s, std::string_view strip) { static const std::vector<Fx> none; if (strip.empty()) return s.effects; const auto* t = s.strip (strip); return t ? t->effects : none; }
+const std::vector<Fx>& chainOf (const Song& s, std::string_view strip) { static const std::vector<Fx> none; if (strip.empty()) return s.effects;
+  const Place at (strip);
+  const auto* t = s.strip (at.track);
+  if (! t) return none;
+  if (at.drum.empty()) return t->effects;
+  const auto it = t->kit.find (at.drum);
+  return it == t->kit.end() ? none : it->second;
+}
 const Fx* effectOf (const Song& s, std::string_view strip, std::string_view id) { for (const auto& e : chainOf (s, strip)) if (e.id == id) return &e; return nullptr; }
-Fx* effectOf (Song& s, std::string_view strip, std::string_view id) { if (auto* list = chain (s, strip)) for (auto& e : *list) if (e.id == id) return &e; return nullptr; }
+Fx* effectOf (Song& s, std::string_view strip, std::string_view id) { if (! effectOf (std::as_const (s), strip, id)) return nullptr; if (auto* list = chain (s, strip)) for (auto& e : *list) if (e.id == id) return &e; return nullptr; }
 
 const std::vector<std::pair<std::string, std::string>>& effectKinds() {
   static const auto all = [] { std::vector<std::pair<std::string, std::string>> out; for (const auto& [type, x] : Schema::catalog().at ("effects").items()) if (knowsEffect (type)) out.emplace_back (type, x.at ("label").get<std::string>()); return out; }();
@@ -185,17 +279,20 @@ std::string addEffect (Song& s, const std::string& strip, const std::string& typ
 void removeEffect (Song& s, const std::string& strip, const std::string& id) {
   if (! effectOf (std::as_const (s), strip, id)) return;
   std::erase_if (*chain (s, strip), [&] (const auto& e) { return e.id == id; });
-  dropLanes (*lanesOf (s, strip), "fx." + id + ".");
+  prune (s, strip);
+  dropLanes (*lanesOf (s, strip), Place (strip).lanes() + "fx." + id + ".");
 }
 void moveEffect (Song& s, const std::string& strip, const std::string& id, const std::string& to, int at) {
   const auto* found = effectOf (std::as_const (s), strip, id);
-  if (! found || ! chain (s, to)) return;
+  if (! found || (! to.empty() && ! s.has (to))) return;
   Fx e = *found;
   auto& from = *chain (s, strip);
   std::erase_if (from, [&] (const auto& x) { return x.id == id; });
   if (strip != to) {
     auto lanes = Json::array();
-    dropLanes (*lanesOf (s, strip), "fx." + id + ".", &lanes);
+    const auto before = Place (strip).lanes();
+    dropLanes (*lanesOf (s, strip), before + "fx." + id + ".", &lanes);
+    for (auto& l : lanes) l["id"] = Place (to).lanes() + text (l, "id").substr (before.size());
     if (! lanes.empty()) { auto& there = lanesOf (s, to)->edit(); if (! there.is_array()) there = Json::array(); for (auto& l : lanes) there.push_back (std::move (l)); }
     /* It cannot react to the strip that it is on. */
     if (! to.empty() && text (*e.data, "key") == to) e.data.edit()["key"] = "";
@@ -203,6 +300,7 @@ void moveEffect (Song& s, const std::string& strip, const std::string& id, const
   }
   auto& list = *chain (s, to);
   list.insert (list.begin() + std::clamp (at, 0, (int) list.size()), std::move (e));
+  prune (s, strip);
 }
 
 // ---------- several note tracks as one
@@ -393,7 +491,10 @@ void heedInstead (Song& s, const std::vector<std::string>& gone, const std::stri
   };
   const auto any = [&] (const std::vector<Fx>& list) { return std::ranges::any_of (list, [&] (const auto& e) { if (was (*e.data)) return true; const auto it = e.data->find ("bands"); return it != e.data->end() && it->is_array() && std::ranges::any_of (*it, was); }); };
   if (any (s.effects)) fix (s.effects);
-  for (auto* all : { &s.tracks, &s.buses }) for (auto& t : *all) if (any (t->effects)) fix (t.edit().effects);
+  for (auto* all : { &s.tracks, &s.buses }) for (auto& t : *all) {
+    if (any (t->effects)) fix (t.edit().effects);
+    if (std::ranges::any_of (t->kit, [&] (const auto& x) { return any (x.second); })) for (auto& [_, list] : t.edit().kit) fix (list);
+  }
 }
 
 } // namespace daw::edit

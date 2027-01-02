@@ -188,6 +188,8 @@ public:
   void mouseDown (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) { held = true; mouseDrag (e); } }
   void mouseDrag (const juce::MouseEvent&) override;
   void mouseUp (const juce::MouseEvent&) override { if (std::exchange (held, false)) over(); }
+  void mouseDoubleClick (const juce::MouseEvent&) override { if (middle) { held = false; change ((least + most) / 2); sync(); over(); } }
+  bool middle = false; // it begins in the middle, and goes back there with a double-click
 private:
   double least, most, shown = -1e9;
   bool held = false;
@@ -241,15 +243,20 @@ public:
   void sync();
   int wide() const { return natural; } // as much as it needs
   static constexpr int TALL = 26;
+  /* The waves that the options stand for, drawn on their buttons. With `large` their names are there as well, in two rows. */
+  void waves (const std::vector<std::string>&, bool large);
+  static bool isWave (const std::string&);
+  int tall() const { return high; }
   void resized() override;
   void paint (juce::Graphics&) override;
 private:
+  struct Wave;
   std::function<int()> value;
   juce::String label;
   juce::OwnedArray<Press> buttons;
   std::unique_ptr<Choice> list;
   std::vector<int> widths;
-  int natural = 0, before = 0;
+  int natural = 0, before = 0, high = TALL, rows = 1;
 };
 
 /* Something that is chosen or not, with a dot in its color. */
