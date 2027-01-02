@@ -60,7 +60,7 @@ void LoadBox::sync() {
   const auto& load = host.workload();
   const auto& song = host.desk().song();
   need = ! load.measured() ? juce::String ("Play the song to see what it asks of this computer.")
-                           : "Making the sound takes " + percent (load.load()) + " of the time there is for it. " + str (load.reason());
+                           : "Making the sound takes " + percent (load.load()) + " of the time there is for it, and " + percent (load.busiest()) + " at its busiest. " + str (load.reason());
   std::vector<std::pair<double, std::string>> all;
   for (const auto& [id, cost] : load.costs()) if (cost > .0005 && (id.empty() || song.strip (id))) all.emplace_back (cost, id);
   std::ranges::sort (all, std::greater());

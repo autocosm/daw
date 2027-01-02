@@ -116,7 +116,7 @@ void Shell::measure() {
   const double now = juce::Time::getMillisecondCounterHiRes() / 1000;
   const bool plays = p.playing() && ! p.counting();
   if (s.id != measured) { measured = s.id; work.clear(); measuredAt = 0; }
-  work.look (now, plays, { p.gaps(), p.slow(), audio.dropouts() }, p.load());
+  work.look (now, plays, { p.gaps(), p.slow(), audio.dropouts() }, p.load(), p.longest());
   if (! plays) { measuredAt = 0; return; }
   if (measuredAt > 0 && now - measuredAt < .5) return;
   const auto ask = [&] (const std::string& id) { const double x = p.worked (id); if (measuredAt > 0) work.worked (id, x, now - measuredAt); };

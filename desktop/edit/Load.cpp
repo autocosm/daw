@@ -9,13 +9,16 @@ namespace {
   constexpr double FULL = .85, // of the time that there is: more than this hardly ever plays without dropouts
                    BUSY = .6,  // from here on the song itself is the likely reason
                    ONE = 1,    // seconds in which everything that goes wrong is one dropout
-                   CALM = 30;  // seconds
+                   CALM = 30,  // seconds,
+                   LATELY = 5; // and those that the longest piece is taken from
 }
 
-void Workload::look (double now, bool playing, const Counts& c, double load) {
+void Workload::look (double now, bool playing, const Counts& c, double load, double most) {
   if (playing && ! played && ! recent (now, CALM)) drops.clear();
   if (playing && played) {
     share = load;
+    longest.emplace_back (now, most);
+    while (now - longest.front().first > LATELY) longest.pop_front();
     const bool disk = c.late > seen.late, slow = c.slow > seen.slow;
     if (disk || slow || c.lost > seen.lost) {
       const auto why = disk ? Why::disk : load > BUSY ? Why::processor : Why::other;
@@ -31,7 +34,8 @@ void Workload::worked (const std::string& strip, double work, double time) {
   const auto [x, fresh] = cost.try_emplace (strip, work / time);
   if (! fresh) x->second += (work / time - x->second) * .4;
 }
-void Workload::clear() { drops.clear(); cost.clear(); share = 0; }
+void Workload::clear() { drops.clear(); cost.clear(); longest.clear(); share = 0; }
+double Workload::busiest() const { double x = share; for (const auto& [_, most] : longest) x = std::max (x, most); return x; }
 int Workload::recent (double now, double seconds) const { return (int) std::ranges::count_if (drops, [&] (const auto& d) { return d.at > now - seconds; }); }
 
 std::string Workload::reason() const {

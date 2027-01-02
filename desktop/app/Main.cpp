@@ -263,7 +263,7 @@ namespace {
           shell.showLoad (shell.display()->loadButton());
           for (const auto& [strip, cost] : shell.workload().costs()) if (! (cost >= 0 && cost < 8)) { finish ("A strip cannot cost that much."); return; }
           picture ("Load");
-          told.add ("Load " + String (juce::roundToInt (shell.workload().load() * 100)) + "%. " + String::fromUTF8 (shell.workload().reason().c_str()));
+          told.add ("Load " + String (juce::roundToInt (shell.workload().load() * 100)) + "%, at most " + String (juce::roundToInt (shell.workload().busiest() * 100)) + "%. " + String::fromUTF8 (shell.workload().reason().c_str()));
           shell.showLoad (shell.display()->loadButton());
           until ("", 5, [] { return true; }, rest); // once it is away
         });

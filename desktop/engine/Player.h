@@ -24,7 +24,7 @@ public:
   ~Player();
 
   /* Before the sound card starts, and with no block larger than `maxBlock` after that. What was open has to be opened again. */
-  void prepare (double rate, int maxBlock, const juce::AudioWorkgroup& = {});
+  void prepare (double rate, int maxBlock, const juce::AudioWorkgroup& = {}, int usualBlock = 512);
   /* Changes to another project, or to the same one after an edit. If it is playing it goes on, or `at` a place in seconds. */
   void open (std::shared_ptr<const Project>, const SoundMap&, std::optional<double> at = {});
   /* The same for a project that is still to be made, which the planner does. It ends after `end` seconds. */
@@ -69,6 +69,8 @@ public:
   double worked (std::string_view id);
   /* The part of the time that there is which making the sound takes, from 0 to 1. */
   double load() const { return busy; }
+  /* The same for the block that took the longest since the last call. Over 1 it came too late. */
+  double longest() { return worst.exchange (0); }
   int helpers() const { return crew ? crew->helpers() : 0; }
   /* The loudest that a strip has played since the last call, on both sides. `id` is empty for the master. */
   std::pair<float, float> peak (std::string_view id);
@@ -182,7 +184,7 @@ private:
   std::atomic<int64_t> blockAt { 0 };
   std::atomic<double> blockSong { NAN };
   std::atomic<uint64_t> blocks { 0 };
-  std::atomic<double> songEnd { 0 }, busy { 0 };
+  std::atomic<double> songEnd { 0 }, busy { 0 }, worst { 0 };
   std::atomic<int> missed { 0 }, tooLong { 0 };
 
   struct Old { std::unique_ptr<const Sound::Piece> piece; std::pair<uint64_t, uint32_t> since; };

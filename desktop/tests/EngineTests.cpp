@@ -74,7 +74,7 @@ namespace {
       const auto only = juce::SystemStats::getEnvironmentVariable ("DAW_ONLY", {});
       const auto run = [&] (const char* which, void (EngineTests::*test)()) { if (only.isEmpty() || only == which) (this->*test)(); };
 #define RUN(x) run (#x, &EngineTests::x)
-      RUN (cores); RUN (live); RUN (instruments); RUN (loops); RUN (moves); RUN (steering); RUN (looking); RUN (goesOn); RUN (byHand); RUN (metronome); RUN (disk); RUN (rates); RUN (packed); RUN (writing); RUN (saving); RUN (older); RUN (broken); RUN (strange); RUN (demos);
+      RUN (rooms); RUN (cores); RUN (live); RUN (instruments); RUN (loops); RUN (moves); RUN (steering); RUN (looking); RUN (goesOn); RUN (byHand); RUN (metronome); RUN (disk); RUN (rates); RUN (packed); RUN (writing); RUN (saving); RUN (older); RUN (broken); RUN (strange); RUN (demos);
 #undef RUN
     }
 
@@ -251,6 +251,43 @@ namespace {
     }
 
     /* Every demo song plays from any place on, through the same door as in the app. */
+    /* A room's answer, of any length, is what it is on paper: the work is only done at other times. */
+    void rooms() {
+      constexpr int Q = audio::QUANTUM, LONG = 300 * Q;
+      for (const int length : { 1, 64, 65, 700, 1024, 1025, 5000, 8192, 8193, 30000 }) for (const int sides : { 1, 2, 4 }) {
+        if (sides == 4 && length != 30000) continue;
+        beginTest ("A room of " + juce::String (length) + " samples and " + juce::String (sides) + " sides");
+        auto answer = std::make_shared<audio::Sample>(); answer->rate = RATE;
+        for (int s = 0; s < sides; s++) { const auto f = noise ((uint32_t) (20 + s)); auto& x = answer->sides.emplace_back(); for (int i = 0; i < length; i++) x.push_back (f (0, i)); }
+        audio::Context ctx (RATE);
+        auto& in = ctx.make<audio::Inlet>(); auto& room = ctx.make<audio::Convolver> (answer, false);
+        in.connect (room); ctx.commit();
+        const auto sound_ = noise (9);
+        for (const int from : { 0, LONG }) { // and once more after everything is forgotten
+          std::vector<float> heard[2];
+          for (int at = 0; at < LONG; at += Q) {
+            ctx.begin();
+            in.bus().silent = false;
+            for (int c = 0; c < 2; c++) for (int i = 0; i < Q; i++) in.bus().side (c)[i] = sound_ (c, from + at + i);
+            auto& out = room.pull();
+            for (int c = 0; c < 2; c++) heard[c].insert (heard[c].end(), out.side (c), out.side (c) + Q);
+            ctx.end();
+          }
+          double off = 0;
+          for (int c = 0; c < 2; c++) for (int i = c; i < LONG; i += 97) {
+            double sum = 0;
+            for (int k = 0; k < length && k <= i; k++) {
+              if (sides == 4) sum += (double) sound_ (0, from + i - k) * answer->sides[(size_t) c][(size_t) k] + (double) sound_ (1, from + i - k) * answer->sides[(size_t) (2 + c)][(size_t) k];
+              else sum += (double) sound_ (c, from + i - k) * answer->sides[(size_t) (c % sides)][(size_t) k];
+            }
+            off = std::max (off, std::abs (sum - heard[c][(size_t) i]));
+          }
+          expectLessThan (off, 3e-6);
+          ctx.clear(); room.clear();
+        }
+      }
+    }
+
     void demos() {
       for (const auto& x : Json::parse (juce::File (DAW_DEMOS).getChildFile ("demos.json").loadFileAsString().toStdString())) {
         beginTest (juce::String ("The demo song ") + x["name"].get<std::string>() + " plays");

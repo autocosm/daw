@@ -34,7 +34,7 @@ Player::Act::Act (const Project& p, const SoundMap& s, double r, int most, doubl
 Player::Player() { hands.where = [this]() -> std::optional<double> { return playing() ? std::optional (position()) : std::nullopt; }; }
 Player::~Player() { hands.end(); planner.end(); reader.end(); crew.reset(); }
 
-void Player::prepare (double r, int most, const juce::AudioWorkgroup& group) {
+void Player::prepare (double r, int most, const juce::AudioWorkgroup& group, int usual) {
   hands.end(); planner.end(); reader.end();
   rate = r; maxBlock = most; fadeLength = juce::jmax (32, (int) (r * .005));
   project = nullptr; maker = nullptr; wrong.clear(); stuck.clear(); levels.reset(); sounds.clear(); pending = nullptr; acts.clear(); bin.clear(); used.clear();
@@ -45,7 +45,7 @@ void Player::prepare (double r, int most, const juce::AudioWorkgroup& group) {
   stood = {}; rested = -1; restNext = nullptr; resting = nullptr; restBefore = nullptr;
   out = 0; lent = 1; calm = 0; turnover = 0; quiet = 0; blockSong = NAN;
   hands.prepare (r, most);
-  if (! crew) crew = std::make_unique<Crew> (Crew::fitting(), true);
+  if (const double seconds = usual / r; ! crew || crew->seconds != seconds) { crew.reset(); crew = std::make_unique<Crew> (Crew::fitting(), true, seconds); }
   if (group) crew->join (group);
   planner.startThread (juce::Thread::Priority::high); reader.startThread (juce::Thread::Priority::high);
 }
@@ -214,7 +214,9 @@ void Player::process (float* left, float* right, int n) noexcept {
   ++blocks;
   const double time = (double) (juce::Time::getHighResolutionTicks() - start) / (double) juce::Time::getHighResolutionTicksPerSecond();
   if (time * rate > n) ++tooLong;
-  busy = busy + (time * rate / n - busy) * .05;
+  const double share = time * rate / n;
+  busy = busy + (share - busy) * .05;
+  if (share > worst) worst = share;
 }
 
 /* The graph works in whole quanta. What is left of the last ones comes first. */

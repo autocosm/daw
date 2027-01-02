@@ -18,8 +18,9 @@ public:
 
 class Crew {
 public:
-  /* `live` threads run at the priority of the sound card's own. */
-  Crew (int helpers, bool live);
+  /* `live` threads run at the priority of the sound card's own, and have as long for a block: `seconds`. */
+  Crew (int helpers, bool live, double seconds = 512 / 44100.);
+  const double seconds;
   ~Crew();
 
   /* Has everybody work on a job, and returns once nobody does any more. Takes no locks. */
