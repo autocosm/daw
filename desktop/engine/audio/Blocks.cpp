@@ -758,96 +758,103 @@ void Tape::process() {
 // ---------- convolver
 
 namespace {
-  constexpr int LARGEST = 32768;
-  struct Tail { // what is still to come, from all parts of the room
-    std::vector<float> data; size_t read = 0;
-    void take (float* to) {
-      for (int i = 0; i < QUANTUM; i++) { to[i] = data[read]; data[read] = 0; if (++read == data.size()) read = 0; }
+  /* The first part of a room's answer is worked out as it is written down. What comes later goes through long transforms, which are cheap, but have to wait
+     until they have enough to do. No quantum may have much more to do than the others, as the sound card waits for each. So a long stretch is heard only
+     after twice its length, and its work is spread over the quanta between. */
+
+  /* A stretch that is heard at once when it is full. It is short, so that this takes no time to speak of. */
+  struct Near {
+    Near (const float* answer, size_t n, size_t half_, size_t at_) : fft (Fft::of ((int) half_ * 2)), half (half_), at (at_ % half_), kernel ((int) half_ * 2), bins ((int) half_ * 2), in (half_ * 2), out (half_ * 2), over (half_), work (half_ * 4) {
+      std::vector<float> k (half * 2);
+      std::copy_n (answer, n, k.data());
+      fft.forward (k.data(), kernel, work);
     }
-    void add (const float* x, size_t& at, size_t later) {
-      size_t w = (at + later) % data.size();
-      at = (at + QUANTUM) % data.size();
-      const size_t one = std::min ((size_t) QUANTUM, data.size() - w);
-      for (size_t i = 0; i < one; i++) data[w + i] += x[i];
-      for (size_t i = one; i < QUANTUM; i++) data[i - one] += x[i];
-    }
-  };
-  /* One stretch of the room's answer. Long stretches are worked out with long transforms, at different times each, so that no quantum has much more to do than others. */
-  struct Stage {
-    std::unique_ptr<Fir> direct;
-    Bins kernel, bins;
-    const Fft* fft = nullptr;
-    std::vector<float> in, out, over, before, work;
-    size_t half = 0, at = 0, early = 0, later = 0, tail = 0, ring = 0;
-    int64_t seen = 0;
-    void run (const float* x, Tail& to) {
-      float y[QUANTUM];
-      const float* from = early ? before.data() + ring : x;
-      if (seen < (int64_t) early) tail = (tail + QUANTUM) % to.data.size();
-      else {
-        if (direct) direct->run (from, y, QUANTUM);
-        else for (size_t done = 0; done < QUANTUM; ) {
-          const size_t n = std::min (half - at, (size_t) QUANTUM - done);
-          std::copy_n (from + done, n, in.data() + at);
-          std::copy_n (out.data() + at, n, y + done);
-          at += n; done += n;
-          if (at == half) {
-            fft->forward (in.data(), bins, work);
-            bins.times (kernel);
-            fft->back (bins, out.data(), work);
-            for (size_t i = 0; i < half; i++) { out[i] += over[i]; over[i] = out[half + i]; }
-            at = 0;
-          }
-        }
-        to.add (y, tail, later);
+    void run (const float* x, float* y) {
+      for (size_t done = 0; done < QUANTUM; ) {
+        const size_t n = std::min (half - at, (size_t) QUANTUM - done);
+        std::copy_n (x + done, n, in.data() + at);
+        for (size_t i = 0; i < n; i++) y[done + i] += out[at + i];
+        at += n; done += n;
+        if (at < half) continue;
+        fft.forward (in.data(), bins, work);
+        bins.times (kernel);
+        fft.back (bins, out.data(), work);
+        for (size_t i = 0; i < half; i++) { out[i] += over[i]; over[i] = out[half + i]; }
+        at = 0;
       }
-      if (early) { std::copy_n (x, QUANTUM, before.data() + ring); ring += QUANTUM; if (ring >= early) ring = 0; }
-      seen += QUANTUM;
+    }
+    void clear() { for (auto* v : { &in, &out, &over }) std::ranges::fill (*v, 0.f); }
+    const Fft& fft;
+    const size_t half;
+    size_t at;
+    Bins kernel, bins;
+    std::vector<float> in, out, over, work;
+  };
+
+  /* Many stretches of `half` samples each, the first of which begins 2 * half after the sound. They share their transforms: what came in lately is kept
+     as bins, and each stretch takes those that it needs. */
+  struct Far {
+    Far (const float* answer, size_t n, size_t half_, size_t at_) : fft (Fft::of ((int) half_ * 2)), half (half_), steps (half_ / QUANTUM), at (at_ % half_), sum ((int) half_ * 2), in (half_ * 2), out (half_), made (half_ * 2), over (half_), work (half_ * 4) {
+      std::vector<float> k (half * 2);
+      for (size_t from = 0; from < n; from += half) {
+        std::ranges::fill (k, 0.f);
+        std::copy_n (answer + from, std::min (half, n - from), k.data());
+        fft.forward (k.data(), kernels.emplace_back ((int) half * 2), work);
+      }
+      past.resize (kernels.size(), Bins ((int) half * 2));
+    }
+    void run (const float* x, float* y) {
+      std::copy_n (x, QUANTUM, in.data() + at);
+      for (size_t i = 0; i < QUANTUM; i++) y[i] += out[at + i];
+      at += QUANTUM;
+      const size_t step = at / QUANTUM, many = kernels.size();
+      if (step == steps) {
+        std::copy_n (made.data(), half, out.data());
+        now = now ? now - 1 : many - 1;
+        fft.forward (in.data(), past[now], work);
+        sum.zero(); done = 0;
+        at = 0;
+        return;
+      }
+      for (const size_t to = std::min (many, (step * many + steps - 3) / (steps - 2)); done < to; done++) sum.add (past[(now + done) % many], kernels[done]);
+      if (step + 1 == steps) {
+        fft.back (sum, made.data(), work);
+        for (size_t i = 0; i < half; i++) { made[i] += over[i]; over[i] = made[half + i]; }
+      }
     }
     void clear() {
-      if (direct) direct->clear();
-      for (auto* v : { &in, &out, &over, &before }) std::ranges::fill (*v, 0.f);
-      at = tail = ring = 0; seen = 0;
+      for (auto* v : { &in, &out, &made, &over }) std::ranges::fill (*v, 0.f);
+      for (auto& b : past) b.zero();
+      sum.zero();
     }
+    const Fft& fft;
+    const size_t half, steps; // `steps`: the quanta that it has for everything
+    size_t at, now = 0, done = 0;
+    std::vector<Bins> kernels, past; // `past` goes round backwards: the latest is at `now`, the one before after it
+    Bins sum;
+    std::vector<float> in, out, made, over, work;
   };
+
   struct Line { // one side of the room
-    std::vector<Stage> stages;
-    Tail tail;
-    Line (const std::vector<float>& answer, size_t phase, float scale) {
-      const size_t all = answer.size();
-      tail.data.resize (all + QUANTUM);
-      size_t from = 0, size = QUANTUM;
-      for (size_t i = 0; from < all; i++) {
-        size_t n = std::min (size / 2, all - from);
-        Stage s;
-        size_t late = from;
-        s.half = size / 2;
-        if (from == 0) {
-          std::vector<float> k (s.half);
-          for (size_t j = 0; j < n; j++) k[j] = answer[j] * scale;
-          s.direct = std::make_unique<Fir> (std::move (k), QUANTUM);
-        } else {
-          s.fft = &Fft::of ((int) size);
-          s.kernel = Bins ((int) size); s.bins = Bins ((int) size); s.work.resize (size * 2);
-          std::vector<float> k (size);
-          std::copy_n (answer.data() + from, n, k.data());
-          s.fft->forward (k.data(), s.kernel, s.work);
-          if (scale != 1) s.kernel.scale (scale);
-          s.in.resize (size); s.out.resize (size); s.over.resize (s.half);
-          if (late >= s.half) late -= s.half;
-        }
-        s.early = late > 0 ? (phase + i * QUANTUM) % std::min (s.half, late) : 0;
-        if (s.early > late) s.early = 0;
-        s.later = late - s.early;
-        s.before.resize (std::max ({ s.early, size, (size_t) QUANTUM }));
-        const bool first = from == 0;
-        stages.push_back (std::move (s));
-        from += n;
-        if (! first) size = std::min (size * 2, (size_t) LARGEST);
+    std::optional<Fir> direct;
+    std::vector<Near> near;
+    std::vector<Far> far;
+    /* `number`: which of the sides it is. Each has its transforms at other times. */
+    Line (std::vector<float> answer, size_t number, float scale) {
+      for (auto& x : answer) x *= scale;
+      const size_t all = answer.size(), first = QUANTUM / 2;
+      std::vector<float> k (first);
+      std::copy_n (answer.data(), std::min (all, first), k.data());
+      direct.emplace (std::move (k), QUANTUM);
+      size_t from = first;
+      for (size_t half = first; from < all && half <= 4 * QUANTUM; half *= 2) { const size_t n = std::min (half, all - from); near.emplace_back (answer.data() + from, n, half, half > QUANTUM ? (number + 1) * QUANTUM : 0); from += n; }
+      for (const size_t half : { (size_t) 4 * QUANTUM, (size_t) 32 * QUANTUM }) if (from < all) {
+        const size_t n = half > 4 * QUANTUM ? all - from : std::min (all, (size_t) 64 * QUANTUM) - from;
+        far.emplace_back (answer.data() + from, n, half, (half > 4 * QUANTUM ? 2 + 8 * number : 2 + number) * QUANTUM); from += n;
       }
     }
-    void run (const float* x, float* y) { for (auto& s : stages) s.run (x, tail); tail.take (y); }
-    void clear() { for (auto& s : stages) s.clear(); std::ranges::fill (tail.data, 0.f); tail.read = 0; }
+    void run (const float* x, float* y) { direct->run (x, y, QUANTUM); for (auto& s : near) s.run (x, y); for (auto& s : far) s.run (x, y); }
+    void clear() { direct->clear(); for (auto& s : near) s.clear(); for (auto& s : far) s.clear(); }
   };
 }
 
@@ -866,7 +873,7 @@ std::shared_ptr<Convolver::Room> Convolver::build (const Sample& s, bool normal)
     if (r->sides == 4) scale *= .5f;
   }
   const int n = std::max (r->sides, 2);
-  for (int i = 0; i < n; i++) r->lines.emplace_back (s.sides[(size_t) std::min (i, r->sides - 1)], (size_t) (i * QUANTUM), scale);
+  for (int i = 0; i < n; i++) r->lines.emplace_back (s.sides[(size_t) std::min (i, r->sides - 1)], (size_t) i, scale);
   return r;
 }
 

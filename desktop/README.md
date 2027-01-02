@@ -38,7 +38,7 @@ GitHub builds all three systems for every pull request that changes `desktop/` o
 
 ![The steps of the drums in the Play view of the desktop app](../docs/images/desktop-drums.png)
 
-`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks and notes, the Mixer, the tabs, every effect, every kind of sound and the steps of the drums, opens a demo song, brings files in, exports a mix and the buses, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else. With `--size 1024x660` the window is that large, as on a small screen. `--drums` tries only the drums, and `--effects` stops after the pictures of the effects.
+`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks and notes, the Mixer, the tabs, every effect, every kind of sound and the steps of the drums, plays the four demo songs, brings files in, exports a mix and the buses, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else. With `--size 1024x660` the window is that large, as on a small screen. `--drums` tries only the drums, and `--effects` stops after the pictures of the effects.
 
 ### The test app
 

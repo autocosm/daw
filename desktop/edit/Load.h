@@ -15,8 +15,9 @@ public:
     int slow = 0; // it took longer to make a piece of the sound than it lasts
     int lost = 0; // pieces that the sound card did not get in time, as far as it says so
   };
-  /* Call this many times a second. `load` is the part of the time that there is which making the sound takes, from 0 to 1. */
-  void look (double now, bool playing, const Counts&, double load);
+  /* Call this many times a second. `load` is the part of the time that there is which making the sound takes, from 0 to 1,
+     and `longest` the same for the piece that took the longest since the last time. */
+  void look (double now, bool playing, const Counts&, double load, double longest = 0);
   /* What a strip has worked since the last time, and how long that was, both in seconds. */
   void worked (const std::string& strip, double work, double time);
   void clear(); // for another song
@@ -25,6 +26,8 @@ public:
   const std::map<std::string, double, std::less<>>& costs() const { return cost; }
   bool measured() const { return ! cost.empty(); }
   double load() const { return share; }
+  /* Of the pieces of the last seconds, the one that took the longest. It is what has to be ready in time, and not the average. */
+  double busiest() const;
   /* How many dropouts there were in the last seconds, up to now. They are forgotten when the song is played again and has gone well for half a minute. */
   int recent (double now, double seconds) const;
   /* What stood in the way, in words. */
@@ -37,6 +40,7 @@ private:
   Counts seen;
   bool played = false;
   double share = 0;
+  std::deque<std::pair<double, double>> longest; // when, and how long
 };
 
 } // namespace daw::edit

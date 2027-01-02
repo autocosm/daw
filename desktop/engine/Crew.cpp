@@ -1,5 +1,6 @@
 #include "Crew.h"
 
+#include <algorithm>
 #include <thread>
 
 #if JUCE_INTEL
@@ -20,7 +21,8 @@ void Crew::pause (int& turns) noexcept {
 class Crew::Helper : public juce::Thread {
 public:
   Helper (Crew& c, bool live) : juce::Thread ("DAW helper"), crew (c) {
-    if (! live || ! startRealtimeThread (RealtimeOptions().withApproximateAudioProcessingTime (512, 44100))) startThread (Priority::highest);
+    const double ms = std::clamp (crew.seconds * 1000, .5, 45.); // a Mac wakes those first that have the least time, and refuses more than 50
+    if (! live || ! startRealtimeThread (RealtimeOptions().withMaximumProcessingTimeMs (ms).withPeriodMs (ms))) startThread (Priority::highest);
   }
   void run() override {
     const juce::ScopedNoDenormals fast;
@@ -40,7 +42,7 @@ private:
   Crew& crew;
 };
 
-Crew::Crew (int helpers, bool live) { for (int i = 0; i < helpers; i++) threads.push_back (std::make_unique<Helper> (*this, live)); }
+Crew::Crew (int helpers, bool live, double s) : seconds (s) { for (int i = 0; i < helpers; i++) threads.push_back (std::make_unique<Helper> (*this, live)); }
 Crew::~Crew() {
   leaving = true;
   ++call; call.notify_all();

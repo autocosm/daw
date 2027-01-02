@@ -20,7 +20,24 @@ void Bins::times (const Bins& b) {
   }
   re[0] = r0 * b.re[0]; im[0] = i0 * b.im[0];
 }
-void Bins::scale (float g) { for (auto& x : re) x *= g; for (auto& x : im) x *= g; }
+void Bins::add (const Bins& a, const Bins& b) {
+  const float r0 = re[0], i0 = im[0];
+  const size_t n = re.size();
+  float *const r = re.data(), *const i = im.data();
+  const float *const ar = a.re.data(), *const ai = a.im.data(), *const br = b.re.data(), *const bi = b.im.data();
+#if defined(__clang__)
+#pragma clang loop vectorize(assume_safety)
+#elif defined(__GNUC__)
+#pragma GCC ivdep
+#elif defined(_MSC_VER)
+#pragma loop(ivdep)
+#endif
+  for (size_t k = 0; k < n; k++) {
+    r[k] += ar[k] * br[k] - ai[k] * bi[k];
+    i[k] += ar[k] * bi[k] + ai[k] * br[k];
+  }
+  re[0] = r0 + a.re[0] * b.re[0]; im[0] = i0 + a.im[0] * b.im[0];
+}
 
 /* Stockham's way, four at a time: no shuffling, and the inner loops run over numbers that lie next to each other. The real parts of the
    n/2 numbers come first in memory and then the imaginary ones. */

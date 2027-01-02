@@ -57,7 +57,7 @@ void Audio::audioDeviceAboutToStart (juce::AudioIODevice* d) {
   rate = d->getCurrentSampleRate();
   const int most = juce::jmax (4096, d->getCurrentBufferSizeSamples() * 2);
   mixL.assign ((size_t) most, 0); mixR.assign ((size_t) most, 0); silence.assign ((size_t) most, 0);
-  player.prepare (rate, most, d->getWorkgroup());
+  player.prepare (rate, most, d->getWorkgroup(), d->getCurrentBufferSizeSamples());
   collector.reset (rate);
   for (auto& v : voices) v = {};
   juce::MessageManager::callAsync ([this, alive = std::weak_ptr<int> (life)] { if (alive.lock() && cardChanged) cardChanged(); });

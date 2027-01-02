@@ -34,10 +34,10 @@ Player::Act::Act (const Project& p, const SoundMap& s, double r, int most, doubl
 Player::Player() { hands.where = [this]() -> std::optional<double> { return playing() ? std::optional (position()) : std::nullopt; }; }
 Player::~Player() { hands.end(); planner.end(); reader.end(); crew.reset(); }
 
-void Player::prepare (double r, int most, const juce::AudioWorkgroup& group) {
+void Player::prepare (double r, int most, const juce::AudioWorkgroup& group, int usual) {
   hands.end(); planner.end(); reader.end();
   rate = r; maxBlock = most; fadeLength = juce::jmax (32, (int) (r * .005));
-  project = nullptr; maker = nullptr; levels.reset(); sounds.clear(); pending = nullptr; acts.clear(); bin.clear(); used.clear();
+  project = nullptr; maker = nullptr; wrong.clear(); stuck.clear(); levels.reset(); sounds.clear(); pending = nullptr; acts.clear(); bin.clear(); used.clear();
   incoming = nullptr; current = nullptr; leaving = nullptr; act = nullptr;
   sounding = false; blend = 0; count.at = -1; click = -1; inCount = false;
   spareL.assign ((size_t) most, 0); spareR.assign ((size_t) most, 0);
@@ -45,7 +45,7 @@ void Player::prepare (double r, int most, const juce::AudioWorkgroup& group) {
   stood = {}; rested = -1; restNext = nullptr; resting = nullptr; restBefore = nullptr;
   out = 0; lent = 1; calm = 0; turnover = 0; quiet = 0; blockSong = NAN;
   hands.prepare (r, most);
-  if (! crew) crew = std::make_unique<Crew> (Crew::fitting(), true);
+  if (const double seconds = usual / r; ! crew || crew->seconds != seconds) { crew.reset(); crew = std::make_unique<Crew> (Crew::fitting(), true, seconds); }
   if (group) crew->join (group);
   planner.startThread (juce::Thread::Priority::high); reader.startThread (juce::Thread::Priority::high);
 }
@@ -114,6 +114,7 @@ double Player::planned() const {
   const auto* a = current.load();
   return wish.play && a && a->jump == jump ? (double) (std::min (a->show.ready(), a->fetched.load()) - a->played) / rate : FOREVER;
 }
+std::string Player::refused() const { const juce::ScopedLock sl (lock); return wrong.empty() ? stuck : wrong; }
 bool Player::ready() const {
   const juce::ScopedLock sl (lock);
   return built == turn && ! pending;
@@ -213,7 +214,9 @@ void Player::process (float* left, float* right, int n) noexcept {
   ++blocks;
   const double time = (double) (juce::Time::getHighResolutionTicks() - start) / (double) juce::Time::getHighResolutionTicksPerSecond();
   if (time * rate > n) ++tooLong;
-  busy = busy + (time * rate / n - busy) * .05;
+  const double share = time * rate / n;
+  busy = busy + (share - busy) * .05;
+  if (share > worst) worst = share;
 }
 
 /* The graph works in whole quanta. What is left of the last ones comes first. */
@@ -420,7 +423,7 @@ void Player::turnAll (const std::vector<std::shared_ptr<Act>>& here) {
 void Player::renew() {
   Maker make;
   { const juce::ScopedLock sl (lock); make = std::exchange (maker, nullptr); stale = false; }
-  if (make) try { auto p = make(); const juce::ScopedLock sl (lock); project = std::move (p); ++version; } catch (const std::exception&) {} // a project that cannot be played. What was there before goes on
+  if (make) try { auto p = make(); const juce::ScopedLock sl (lock); project = std::move (p); ++version; wrong.clear(); } catch (const std::exception& e) { const juce::ScopedLock sl (lock); wrong = e.what(); } // a project that cannot be played. What was there before goes on
 }
 
 /* Gets the song ready that stands still, for what is played by hand. */
@@ -484,13 +487,13 @@ std::shared_ptr<Player::Act> Player::build() {
   }
   std::shared_ptr<Act> x;
   try { x = std::make_shared<Act> (*p, s, rate, maxBlock, (double) from / rate, options); }
-  catch (const std::exception&) { return none(); }
+  catch (const std::exception& e) { { const juce::ScopedLock sl (lock); stuck = e.what(); } return none(); }
   x->turn = now; x->jump = jumps; x->follows = before; x->joins = x->base = joins; x->catching = along; x->made = juce::Time::getMillisecondCounter();
   if (x->show.graph.streams().empty()) x->fetched = NEVER;
   took = (juce::Time::getMillisecondCounterHiRes() - start) / 1000;
   const juce::ScopedLock sl (lock);
   if (levels) x->show.graph.steer (*levels, true);
-  built = now;
+  built = now; stuck.clear();
   acts.push_back (x);
   pending = x;
   return x;

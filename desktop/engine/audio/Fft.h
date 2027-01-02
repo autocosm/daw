@@ -1,6 +1,7 @@
 #pragma once
 /* The Fourier transform of real sound, in the layout in which Chromium's blocks use it: half as many bins as samples, and the highest one
    in the imaginary part of the first. */
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -11,7 +12,8 @@ struct Bins {
   std::vector<float> re, im;
   int size() const { return (int) re.size() * 2; }
   void times (const Bins&);
-  void scale (float);
+  void add (const Bins&, const Bins&); // one times the other
+  void zero() { std::ranges::fill (re, 0.f); std::ranges::fill (im, 0.f); }
 };
 
 class Fft {

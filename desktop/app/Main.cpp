@@ -263,7 +263,7 @@ namespace {
           shell.showLoad (shell.display()->loadButton());
           for (const auto& [strip, cost] : shell.workload().costs()) if (! (cost >= 0 && cost < 8)) { finish ("A strip cannot cost that much."); return; }
           picture ("Load");
-          told.add ("Load " + String (juce::roundToInt (shell.workload().load() * 100)) + "%. " + String::fromUTF8 (shell.workload().reason().c_str()));
+          told.add ("Load " + String (juce::roundToInt (shell.workload().load() * 100)) + "%, at most " + String (juce::roundToInt (shell.workload().busiest() * 100)) + "%. " + String::fromUTF8 (shell.workload().reason().c_str()));
           shell.showLoad (shell.display()->loadButton());
           until ("", 5, [] { return true; }, rest); // once it is away
         });
@@ -316,7 +316,19 @@ namespace {
       if (! card) { finish ({}); return; }
       loudest = 0; began = juce::Time::getMillisecondCounter();
       d.seek (8); d.playPause();
-      until ("The demo song was not played.", 45, [this, &d] { loudest = std::max (loudest, shell.audio.outputPeak (0)); return d.player.position() > 11 && loudest > .01f; }, [this, &d] { told.add ("A demo song: " + progress()); d.stop(); finish ({}); });
+      until ("The demo song was not played.", 45, [this, &d] { loudest = std::max (loudest, shell.audio.outputPeak (0)); return d.player.position() > 11 && loudest > .01f; }, [this, &d] { told.add ("A demo song: " + progress()); d.stop(); others ({ "sodium", "lanterns", "tide" }); });
+    }
+    /* The other demo songs, each opened and played from its beginning as somebody would. */
+    void others (std::vector<std::string> left) {
+      if (left.empty()) { told.add ("The other demo songs play as well."); finish ({}); return; }
+      const String id (left.front()); left.erase (left.begin());
+      shell.openDemo (id.toStdString());
+      until ("The demo song " + id + " was not opened.", 60, [this] { return dynamic_cast<ui::MissingSheet*> (shell.asked()) != nullptr; }, [this, id, left] {
+        shell.asked()->dismiss();
+        auto& d = shell.desk();
+        d.playPause();
+        until ("The demo song " + id + " was not played.", 30, [&d] { return d.player.position() > 1.5; }, [this, &d, left] { d.stop(); d.stop(); others (left); });
+      });
     }
 
     /* Waits for something, and gives up after a while. */

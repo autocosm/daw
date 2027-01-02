@@ -172,7 +172,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 - [x] 5 · Freeze, unfreeze, accept the freeze, with one snowflake that turns while it records
 - [x] 5 · Load window: how much each track costs, dropouts and why they happened, and the way to the buffer size
-- [ ] 5 · Background recordings of heavy tracks, with the half frosted snowflake, if the engine still needs them
+- [ ] 5 · Background recordings of heavy tracks, with the half frosted snowflake: put off (2027-01-02). The engine has plenty of room on a computer from 2012, and tracks can be frozen by hand. To be looked at again if a real project comes near the limit
 
 ## Export
 

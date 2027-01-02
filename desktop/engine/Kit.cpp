@@ -7,7 +7,7 @@ namespace daw {
 
 std::map<std::string, std::vector<Line>> movesIn (const Chain& c, const std::string& before) {
   std::map<std::string, std::vector<Line>> out;
-  for (const auto& m : c.motions) if (m.id.starts_with ("fx.")) for (const auto& e : c.effects) {
+  for (const auto& m : c.motions) if (m.id.starts_with ("fx.")) for (const auto& e : c.effects) if (knowsEffect (e.type)) {
     const auto group = "fx." + e.id;
     if (! m.id.starts_with (group + ".")) continue;
     const auto key = m.id.substr (group.size() + 1);
