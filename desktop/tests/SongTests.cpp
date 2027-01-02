@@ -5,6 +5,7 @@
 #include "../edit/Fields.h"
 #include "../edit/Learn.h"
 #include "../edit/Routes.h"
+#include "../engine/instruments/Recordings.h"
 #include "DeskSet.h"
 
 namespace {
@@ -43,8 +44,10 @@ namespace {
       d.change ([&] (Song& s) { s.edit (second)->strip.pan = -.4; s.volume = .7; });
     }
     void runTest() override {
-      const auto home = juce::File (DAW_TESTS).getSiblingFile ("reference/out/songs");
-      for (const auto* song : { "example", "band", "machine", "sloped", "drums", "spill" }) try {
+      const juce::File made (juce::SystemStats::getEnvironmentVariable ("DAW_REFERENCE", juce::File (DAW_TESTS).getSiblingFile ("reference/out").getFullPathName()));
+      const auto home = made.getChildFile ("songs");
+      inst::Recordings::use (std::make_shared<const inst::Recordings> (juce::File (juce::SystemStats::getEnvironmentVariable ("DAW_SAMPLES", made.getChildFile ("samples").getFullPathName()))));
+      for (const auto* song : { "example", "band", "machine", "sloped", "drums", "spill", "plucked", "sodium", "lanterns", "tide", "snap" }) try {
         if (! juce::String (song).contains (juce::SystemStats::getEnvironmentVariable ("DAW_ONLY", {}))) continue;
         beginTest (juce::String ("The song \"") + song + "\"");
         const auto from = home.getChildFile (song);

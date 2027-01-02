@@ -39,6 +39,7 @@ public:
   void scrub (double seconds) { post ({ Word::scrub, {}, 0, seconds, {} }); }
   /* When something was asked for last, in milliseconds, or never. */
   std::optional<uint32_t> asked() const { const auto x = wanted.load(); return x ? std::optional (x) : std::nullopt; }
+  Glass* glass = nullptr; // for whoever looks at an instrument that is played
   std::mutex reading; // held while pieces of long sounds are read. Whoever throws them away needs it
 
   /* Whether something may be heard, for whoever decides if a graph has to run. */
@@ -57,6 +58,7 @@ private:
     Player (const Project&, const Channel&, double rate, int maxBlock, const inst::Files&);
     const std::string track, type;
     const Json source;
+    const Glass::Name name;
     audio::Context ctx;
     fx::Hand hand;
     std::unique_ptr<inst::Instrument> instrument;
@@ -71,7 +73,8 @@ private:
     // the sound card's
     int64_t last = 0;               // up to where there was sound
     std::vector<float> ring[2];
-    void produce (int64_t until) noexcept;
+    Glass::Hand told;               // what it does now
+    void produce (int64_t until, bool tell) noexcept;
   };
   /* A short stretch of the recordings. */
   struct Grain {

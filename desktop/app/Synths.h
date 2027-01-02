@@ -51,6 +51,44 @@ std::unique_ptr<Picture> filterPicture (Voicing&);
 std::unique_ptr<Picture> harmonicPicture (Voicing&, const char& tone); // 'A' or 'B', which is drawn
 std::unique_ptr<Picture> stepsPicture (Voicing&, const daw::edit::patch::Module&);
 
+// ---------- String Model: the string and what plays it, how long its harmonics ring, and the body. Below them the knobs that only the chosen instrument has
+std::unique_ptr<Picture> stringPicture (Voicing&);
+std::unique_ptr<Picture> ringPicture (Voicing&);
+std::unique_ptr<Picture> bodyPicture (Voicing&);
+class OwnKnobs : public juce::Component {
+public:
+  OwnKnobs (Voicing& v) : fx (v) { setTitle ("Instrument"); sync(); }
+  void sync();
+  void resized() override;
+  Knob* find (const std::string& id) const;
+private:
+  Voicing& fx;
+  std::string kind;
+  std::vector<std::pair<std::string, std::unique_ptr<Knob>>> knobs;
+};
+
+// ---------- Sampler: which instrument, its recordings by key and velocity, which a press plays, and the note that comes out of one
+std::unique_ptr<Picture> mapPicture (Voicing&);
+std::unique_ptr<Picture> notePicture (Voicing&);
+class Kits : public juce::Component {
+public:
+  explicit Kits (Voicing&);
+  ~Kits() override;
+  void sync();
+  void follow(); // while they load
+  void resized() override;
+  void choose (const std::string& instrument);
+private:
+  struct One;
+  Voicing& fx;
+  std::vector<std::unique_ptr<One>> all;
+  Press folder;
+};
+/* Where the Sampler finds its recordings: the folder that somebody chose, or "Samples" beside the projects. */
+void openRecordings (juce::PropertiesFile&);
+/* Asks for that folder. */
+void findRecordings (Host&, std::function<void()> done = {});
+
 /* What a cable is drawn in, by where it comes from. */
 Colour cableHue (const std::string& source);
 
@@ -98,6 +136,8 @@ public:
   /* A picture by what it is called. */
   Picture* find (const juce::String& name) const;
   PatchBay* bay() const;
+  OwnKnobs* own() const;
+  Kits* kits() const;
 private:
   struct Block; struct List; struct Card; struct Offer;
   void build();

@@ -3,6 +3,7 @@
 #include "Example.h"
 #include "Shell.h"
 #include "Trial.h"
+#include "../engine/instruments/Recordings.h"
 
 using juce::String;
 
@@ -18,11 +19,16 @@ namespace {
       told.add (shell.audio.describe());
       told.add ("The window is " + String (shell.getWidth()) + " by " + String (shell.getHeight()) + ".");
       picture ("1 Empty");
+      samples = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("daw-check-" + juce::Uuid().toString());
+      makeRecordings (samples);
+      daw::inst::Recordings::use (std::make_shared<const daw::inst::Recordings> (samples));
       try { song = makeExample (folder); } catch (const std::exception& e) { finish (String::fromUTF8 (e.what())); return; }
       d.open (song);
       until ("The example was not opened.", 60, [&d] { return d.song().clips() > 0 && d.busy().empty() && ! d.loading(); }, [this] { opened(); });
     }
+    ~Check() override { daw::inst::Recordings::use (nullptr); if (samples != juce::File()) samples.deleteRecursively(); }
   private:
+    juce::File samples; // made up, for the Sampler
     void opened() {
       auto& d = shell.desk();
       if (! d.pool.lost (daw::edit::soundsOf (d.song())).empty()) { finish ("Sounds of the example are missing."); return; }
@@ -79,7 +85,7 @@ namespace {
       using Look = ui::SynthView::Look;
       auto& d = shell.desk();
       const auto track = [&] (const char* name) { for (const auto& t : d.song().tracks) if (t->name == name) return t->id; return std::string(); };
-      if (i == 3) {
+      if (i == 5) {
         shell.sound()->look (Look::graph);
         if (d.player.playing()) d.playPause();
         field (0);
@@ -88,15 +94,20 @@ namespace {
       if (d.player.playing()) d.seek (26);
       const auto id = track (i == 2 ? "Bells" : "Pluck");
       if (i == 1) d.turn ([&] (daw::edit::Song& s) { for (auto& [type, x] : s.edit (id)->sources) if (type == "synth") daw::edit::patch::add (x.edit()["params"], daw::edit::patch::Kind::steps); });
+      if (i > 2) d.change ([&] (daw::edit::Step& s) { s.sounds.push_back (id); }, [&] (daw::edit::Song& s) { // the same notes on another instrument
+        auto& t = *s.edit (id); setKind (t, i == 3 ? "strings" : "sampler");
+        for (auto& [type, x] : t.sources) if (type == t.type) for (const auto& p : daw::edit::libraryOf (type, *x)) if (p.name == (i == 3 ? "Steel-string guitar" : "Concert grand")) { daw::edit::useInstrument (type, x.edit(), p); break; }
+      });
       d.mark (id); shell.details()->show (ui::Panel::View::sound); shell.sound()->look (i == 1 ? Look::modules : Look::graph); d.tick();
       const auto since = juce::Time::getMillisecondCounter();
       until ("The panel of this instrument has no sound: " + String (i), 20, [this, since, i] {
         auto* view = shell.sound()->synth();
-        const auto* p = view ? view->find (i == 1 ? "Steps 1" : i == 2 ? "Harmonics" : "Waves and filter") : nullptr;
+        const auto* p = view ? view->find (i == 1 ? "Steps 1" : i == 2 ? "Harmonics" : i == 3 ? "The string" : i == 4 ? "Keys and layers" : "Waves and filter") : nullptr;
         return p && (! card || ((i == 2 || p->heard()) && juce::Time::getMillisecondCounter() - since > 700)); },
         [this, i, id] {
           picture ("Instrument " + String (i + 1));
           if (i == 1) shell.desk().turn ([&] (daw::edit::Song& s) { for (auto& [type, x] : s.edit (id)->sources) if (type == "synth") daw::edit::patch::remove (x.edit()["params"], "m1"); });
+          if (i > 2) shell.desk().undo();
           instruments (i + 1); });
     }
     /* The Mix view with everything in it, and then one track in the picture of its EQ. */
@@ -355,9 +366,10 @@ namespace {
     void others (std::vector<std::string> left) {
       if (left.empty()) { told.add ("The other demo songs play as well."); finish ({}); return; }
       const String id (left.front()); left.erase (left.begin());
+      const auto before = shell.desk().song().name;
       shell.openDemo (id.toStdString());
-      until ("The demo song " + id + " was not opened.", 60, [this] { return dynamic_cast<ui::MissingSheet*> (shell.asked()) != nullptr; }, [this, id, left] {
-        shell.asked()->dismiss();
+      until ("The demo song " + id + " was not opened.", 60, [this, before] { const auto& d = shell.desk(); return d.song().name != before && d.busy().empty() && ! d.loading() && (shell.asked() || daw::Project::from (d.song().json()).missing().empty()); }, [this, id, left] {
+        if (shell.asked()) shell.asked()->dismiss();
         auto& d = shell.desk();
         d.playPause();
         until ("The demo song " + id + " was not played.", 30, [&d] { return d.player.position() > 1.5; }, [this, &d, left] { d.stop(); d.stop(); others (left); });

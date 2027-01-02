@@ -39,6 +39,8 @@ public:
   // ----- for the sound's thread
   /* What an effect tells about one quantum. */
   struct Now { const float* ear[2] { nullptr, nullptr }; std::array<float, MANY> values {}; };
+  /* What is played by hand on the instrument that is looked at. Whoever plays it leaves that here before each block, for the strip that it goes into. */
+  struct Hand { bool there = false; Now now; std::array<float, STEP> ear {}; } hand;
   bool sees (Name effect) const { return effect == wanted.load (std::memory_order_relaxed); }
   bool seesBeside (Name strip) const { return strip == beside.load (std::memory_order_relaxed); }
   /* A quantum of it. Sides that are missing are silent. */

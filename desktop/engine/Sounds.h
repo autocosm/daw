@@ -33,6 +33,8 @@ struct Reading {
 
 /* A file on disk. Throws std::runtime_error if it cannot be read. */
 std::unique_ptr<Source> openFile (const juce::File&, const Reading&);
+/* A short file, all of it, as its sides. */
+std::vector<std::vector<float>> readWhole (const juce::File&, double& rate);
 /* The same sound at another sample rate. Gives back what it got if that is its rate already. */
 std::unique_ptr<Source> atRate (std::unique_ptr<Source>, double rate);
 /* Two sounds as left and right. Of a stereo file both sides are used, or the one with sound. */

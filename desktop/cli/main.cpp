@@ -5,6 +5,7 @@
 #include "../engine/ProjectFile.h"
 #include "../engine/Render.h"
 #include "../engine/instruments/Dls.h"
+#include "../engine/instruments/Recordings.h"
 
 #include <cstdio>
 #include <iostream>
@@ -27,6 +28,7 @@ namespace {
     "  --block <n>      samples at a time. Changes nothing but the speed\n"
     "  --bank <file>    a DLS file with the instruments of the MIDI tracks. On a Mac or Windows its own one if left out,\n"
     "                   elsewhere they play sounds that are made here\n"
+    "  --samples <folder>   the recordings of the Sampler. Without them it is silent\n"
     "  --info           only says what is in the project\n"
     "  --like-chrome    has the few things that this does better done as in Chrome, for comparing\n";
 
@@ -39,7 +41,7 @@ namespace {
       const auto& a = args[i];
       if (! a.starts_with ("--")) { names.push_back (a); continue; }
       const auto key = a.substr (2);
-      const bool alone = key == "buses" || key == "info" || key == "like-chrome" || key == "help", known = alone || key == "rate" || key == "bits" || key == "from" || key == "to" || key == "threads" || key == "block" || key == "bank";
+      const bool alone = key == "buses" || key == "info" || key == "like-chrome" || key == "help", known = alone || key == "rate" || key == "bits" || key == "from" || key == "to" || key == "threads" || key == "block" || key == "bank" || key == "samples";
       if (! known) return fail ("There is no option " + a + ".\n\n" + HELP);
       if (! alone && i + 1 >= args.size()) return fail (a + " needs a value.");
       set[key] = alone ? "yes" : args[++i];
@@ -56,6 +58,7 @@ namespace {
     try {
       const auto here = juce::File::getCurrentWorkingDirectory();
       const auto path = [&] (const std::string& s) { return here.getChildFile (juce::String::fromUTF8 (s.c_str())); };
+      if (set.contains ("samples")) daw::inst::Recordings::use (std::make_shared<const daw::inst::Recordings> (path (set["samples"])));
       daw::ProjectFile file (path (names[0]));
       const auto& p = file.project;
       int tracks = 0, blocks = 0, buses = 0;

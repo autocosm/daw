@@ -5,6 +5,7 @@
 #include "../engine/ProjectFile.h"
 #include "../engine/Render.h"
 #include "../engine/instruments/Dls.h"
+#include "../engine/instruments/Recordings.h"
 
 #include <thread>
 
@@ -14,8 +15,9 @@ namespace {
   struct Clip { std::vector<float> sides[2]; double rate = 0; };
   Clip load (const juce::File& f) {
     juce::WavAudioFormat wav;
-    const std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (f.createInputStream().release(), true));
     Clip c;
+    if (! f.existsAsFile()) return c;
+    const std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (f.createInputStream().release(), true));
     if (! r) return c;
     c.rate = r->sampleRate;
     for (auto& s : c.sides) s.resize ((size_t) r->lengthInSamples);
@@ -150,6 +152,7 @@ namespace {
       }
 
       const SoundMap sounds { { "signal", std::make_shared<Sound> (atRate (openFile (signal, { true, {} }), 44100)) } };
+      inst::Recordings::use (std::make_shared<const inst::Recordings> (made().getChildFile ("samples"))); // made up by record.js
       std::atomic<size_t> next { 0 };
       const auto work = [&] {
         for (size_t i; (i = next++) < cases.size(); ) {

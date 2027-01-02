@@ -1,5 +1,6 @@
 #include "Fields.h"
 #include "../engine/Catalog.h"
+#include "../engine/instruments/Recordings.h"
 #include "Edits.h"
 
 #include <algorithm>
@@ -85,6 +86,18 @@ namespace {
     if (type == "audio") return id != "root" || p.on ("pitch");
     if (type == "waveform") return id != "width" || p.is ("shape", "pulse");
     if (type == "synth") return id == "oscAWidth" ? p.is ("oscAShape", "pulse") : id == "oscBWidth" ? p.is ("oscBShape", "pulse") : true;
+    if (type == "strings") { // each of its instruments has knobs of its own
+      static const std::map<std::string, const char*> own { { "mute", "fretted" }, { "slap", "fretted" }, { "harmonic", "fretted" }, { "strum", "fretted" }, { "vibDepth", "bowed" }, { "vibRate", "bowed" }, { "vibDelay", "bowed" }, { "tremolo", "bowed" },
+                                                            { "knock", "keys" }, { "lift", "keys" }, { "bounce", "keys" }, { "buzz", "sitar" }, { "slide", "sitar" }, { "slideTime", "sitar" }, { "drum", "raw" } };
+      if (id == "pickup") return p.is ("listen", "pickup");
+      const auto it = own.find (id);
+      return it == own.end() || p.is ("kind", it->second);
+    }
+    if (type == "sampler" && (id == "endless" || id == "width")) {
+      const auto& name = p ("instrument");
+      const auto& kit = inst::Recordings::kit (name.is_string() ? name.get_ref<const std::string&>() : std::string());
+      return id == "width" ? kit.sides > 1 : kit.rings();
+    }
     if (type == "compressor") return id != "color" || ! p.is ("flavor", "vca");
     if (type == "gate") { const bool rule = p.is ("mode", "expand"); return id == "close" || id == "hold" ? ! rule : id == "ratio" || id == "knee" ? rule : true; }
     if (type == "envelope") {
@@ -538,6 +551,19 @@ std::string presetName (const std::string& source, const Json& s) {
   if (source == "midi") return partName (x);
   const auto kind = kindOf (x);
   return x.contains (kind) ? text (x[kind], kind == "file" ? "name" : "preset") : std::string();
+}
+
+void chooseRecordings (Json& s, const std::string& instrument) {
+  const std::string type = "sampler";
+  if (! s.is_object()) s = freshSource (type);
+  const auto params = s.value ("params", Json::object());
+  if (settingOf (type, params, "instrument") == instrument) return;
+  const auto all = libraryOf (type, s);
+  const auto own = std::ranges::find (all, text (s, "preset"), &Preset::name);
+  const bool untouched = own != all.end() && [&] { Json plain = s; useInstrument (type, plain, *own); return std::ranges::all_of (shapeOf ("sources", type).list, [&] (const auto& x) { return settingOf (type, params, x.first) == settingOf (type, plain["params"], x.first); }); }();
+  if (untouched) for (const auto& p : all) if (settingOf (type, p.params, "instrument") == instrument) { useInstrument (type, s, p); return; }
+  setSetting (type, s["params"], "instrument", instrument);
+  s["preset"] = "";
 }
 
 std::string addPart (Json& s, const std::string& preset) {

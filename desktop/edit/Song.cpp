@@ -105,7 +105,7 @@ namespace {
       return t;
     }
     t.color = color >= 0 && color < COLORS ? color : nthColor (dyed++); // no colors before version 10
-    static const char* const kinds[] { "audio", "midi", "waveform", "synth", "additive", "drums" };
+    static const char* const kinds[] { "audio", "midi", "waveform", "synth", "additive", "strings", "sampler", "drums" };
     t.type = text (d, "type", "synth");
     for (const auto& k : at (d, "clips")) if (k.is_object()) t.clips.push_back (clipFrom (k));
     if (at (d, "frozen").is_array() && ! at (d, "frozen").empty()) t.frozen = at (d, "frozen");

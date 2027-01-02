@@ -1,5 +1,6 @@
 #include "Sound.h"
 #include "../engine/instruments/Dls.h"
+#include "../engine/instruments/Recordings.h"
 #include "Beat.h"
 #include "Shell.h"
 
@@ -11,13 +12,14 @@ using daw::Json;
 namespace {
   constexpr int SIDE = 200, HEAD = 32, GAP = 6;
   using Bank = daw::inst::DlsBank;
+  using daw::inst::Recordings;
   std::string text (const Json& o, const char* key) { if (! o.is_object()) return {}; const auto it = o.find (key); return it != o.end() && it->is_string() ? it->get<std::string>() : std::string(); }
   bool yes (const Json& o, const char* key) { if (! o.is_object()) return false; const auto it = o.find (key); return it != o.end() && it->is_boolean() && it->get<bool>(); }
   const Json* listOf (const std::string& type, const Json& s) { const auto it = s.is_object() ? s.find (type == "midi" ? "parts" : "pads") : s.end(); return s.is_object() && it != s.end() && it->is_array() ? &*it : nullptr; }
   const char* aboutOf (const std::string& type) {
     for (const auto& [t, words] : { std::pair { "audio", "Blocks on the timeline play as they are. The settings shape this file when you play it from the keys." }, { "midi", "Plays General MIDI instruments by name, up to 16 on one track." },
                                     { "waveform", "One oscillator and a volume envelope." }, { "synth", "Bright waves, shaped by a filter that takes away from them." }, { "additive", "Up to 32 harmonics, each with a level of its own." }, { "drums", "Up to 16 drums, each with its own sound, effects and place in the mix." },
-                                    { "strings", "Strings modeled by physics. This app can't play them yet, so the track is silent." }, { "sampler", "Recorded pianos. This app can't play them yet, so the track is silent." } }) if (type == t) return words;
+                                    { "strings", "Strings modeled by physics." }, { "sampler", "Recorded pianos, from a folder on this computer." } }) if (type == t) return words;
     return "";
   }
 }
@@ -406,6 +408,10 @@ void Sound::build() {
     if (t->type == "midi" && listOf ("midi", *s)) { instruments(); bank(); }
     if (t->type == "drums" && listOf ("drums", *s)) { host.beat().sync(); if (single()) drum(); else drums(); }
     if (t->type == "audio") sample();
+    if (t->type == "sampler" && ! Recordings::current()->has (Recordings::kit (text (s->value ("params", Json::object()), "instrument")))) {
+      auto& x = section ({}, "The recordings of this instrument are not on this computer, so the track is silent.");
+      press (x, "Choose their folder\u2026"_u, [this] { findRecordings (host, [this] { said.clear(); sync(); }); });
+    }
   }
 }
 void Sound::sync() {

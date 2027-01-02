@@ -400,6 +400,33 @@ std::unique_ptr<Source> openFile (const juce::File& file, const Reading& how) {
   }
   return std::make_unique<FileSource> (std::move (reader), how.likeChrome);
 }
+std::vector<std::vector<float>> readWhole (const juce::File& file, double& rate) {
+  std::vector<std::vector<float>> out;
+  const auto room = [&] (int sides, int64_t n) { out.assign ((size_t) sides, std::vector<float> ((size_t) n)); };
+  auto stream = file.createInputStream();
+  if (! stream) throw unreadable (file);
+  if (const Mp3 cut = mp3 (*stream); cut.is) { // in memory, and not by way of another file
+    stream->setPosition (0);
+    const std::unique_ptr<juce::AudioFormatReader> reader (juce::MP3AudioFormat().createReaderFor (stream.release(), true));
+    if (! reader || reader->sampleRate <= 0 || reader->numChannels < 1 || cut.length > (int64_t) (600 * reader->sampleRate)) throw unreadable (file);
+    const int sides = (int) std::min (2u, reader->numChannels), all = (int) (cut.skip + cut.length);
+    reader->lengthInSamples = all;
+    juce::AudioBuffer<float> some (sides, all);
+    reader->read (some.getArrayOfWritePointers(), sides, 0, all);
+    room (sides, cut.length);
+    for (int c = 0; c < sides; c++) std::copy_n (some.getReadPointer (c, (int) cut.skip), cut.length, out[(size_t) c].begin());
+    rate = reader->sampleRate;
+    return out;
+  }
+  const auto source = openFile (file, {});
+  if (source->length > (int64_t) (600 * source->rate)) throw unreadable (file);
+  room (source->sides, source->length);
+  std::vector<float*> to;
+  for (auto& x : out) to.push_back (x.data());
+  source->read (to.data(), 0, (int) source->length);
+  rate = source->rate;
+  return out;
+}
 std::unique_ptr<Source> atRate (std::unique_ptr<Source> s, double rate) { if (std::abs (s->rate - rate) < .5) return s; return std::make_unique<RateSource> (std::move (s), rate); }
 std::unique_ptr<Source> pairOf (std::unique_ptr<Source> l, std::unique_ptr<Source> r) { return std::make_unique<PairSource> (std::move (l), std::move (r)); }
 std::unique_ptr<Source> backward (std::unique_ptr<Source> s) { return std::make_unique<BackSource> (std::move (s)); }

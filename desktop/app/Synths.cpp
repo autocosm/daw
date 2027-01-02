@@ -257,7 +257,25 @@ void SynthView::build() {
   blocks.clear(); cards.clear(); offers.clear(); list = nullptr;
   const auto tool = [this] (Block& b, std::unique_ptr<juce::Component> c, int wide, std::function<void()> sync_) { addAndMakeVisible (*c); b.tools.emplace_back (std::move (c), wide); if (sync_) b.syncs.push_back (std::move (sync_)); };
   const auto buttons = [&] (Block& b, std::unique_ptr<OneOf> c) { auto* raw = c.get(); const int w = c->wide(); tool (b, std::move (c), w, [raw] { raw->sync(); }); };
-  if (look == Look::graph) {
+  const auto list_ = [&] (Block& b, const std::string& id, int wide) {
+    const auto options = optionsIn (fx.type, id);
+    juce::StringArray names; for (const auto& o : options) names.add (str (o.label));
+    auto c = std::make_unique<Choice> (str (fx.dial (id).label), names, [this, id, options] (int i) { if (i >= 0) fx.turn ({ { id, options[(size_t) i].value } }, {}); });
+    auto* raw = c.get();
+    tool (b, std::move (c), wide, [this, raw, id, options] { const auto it = std::ranges::find (options, fx.get (id), &Option::value); raw->setSelectedItemIndex (it == options.end() ? -1 : (int) (it - options.begin()), juce::dontSendNotification); });
+  };
+  const auto volume = [&] (const char* name, float share, Colour hue) { block (name, share, envelopePicture (fx, name, { "attack", "decay", "sustain", "release" }, hue)); };
+  if (look == Look::graph && fx.type == "strings") {
+    auto& b = block ("String", 4.6f, stringPicture (fx)); list_ (b, "exciter", 92); buttons (b, listFor (fx, "listen", "Heard at"));
+    block ("Harmonics", 3, ringPicture (fx));
+    list_ (block ("Body", 2.3f, bodyPicture (fx)), "body", 112);
+    list_ (block ("Instrument", 1.7f, std::make_unique<OwnKnobs> (fx)), "kind", 82);
+  } else if (look == Look::graph && fx.type == "sampler") {
+    block ("Instrument", 1.5f, std::make_unique<Kits> (fx));
+    block ("Keys and layers", 3.9f, mapPicture (fx));
+    block ("A note", 3.4f, notePicture (fx));
+    volume ("Volume envelope", 2.4f, Colour (0xffffa552));
+  } else if (look == Look::graph) {
     if (fx.type == "synth") {
       auto& b = block ("Waves and filter", 5, filterPicture (fx));
       for (const std::string k : { "A", "B" }) { // the second one is off until it has a level
@@ -281,7 +299,7 @@ void SynthView::build() {
       tool (b, doer ("Start from", "Start this tone from", names, [this] (int i) { fx.turn ({ { tone == 'B' ? "toneB" : "toneA", patch::tone (patch::tones()[(size_t) i].second) } }, {}); }), 96, {});
     }
     block ("Envelope 2", 2.6f, envelopePicture (fx, "Envelope 2", { "fAttack", "fDecay", "fSustain", "fRelease" }, Colour (0xffffa552)));
-    block ("Volume envelope", 2.6f, envelopePicture (fx, "Volume envelope", { "attack", "decay", "sustain", "release" }, Colour (0xffffd84d)));
+    volume ("Volume envelope", 2.6f, Colour (0xffffd84d));
   } else if (look == Look::routing) {
     block ("Patch bay", 5, std::make_unique<PatchBay> (fx));
     auto l = std::make_unique<List> (host, fx); list = l.get();
@@ -304,12 +322,16 @@ void SynthView::sync (Look l) {
   if (l == Look::routing || l == Look::modules) for (const auto& m : patch::modules (fx.params())) what.push_back ({ m.id, m.steps });
   if (const auto now = what.dump(); now != said) { said = now; look = l; build(); }
   for (auto& b : blocks) { if (auto* p = dynamic_cast<Picture*> (b->body.get())) p->sync(); for (const auto& f : b->syncs) f(); }
+  if (auto* k = own()) k->sync();
+  if (auto* k = kits()) k->sync();
   if (list) list->sync();
   for (auto& c : cards) c->sync();
 }
 void SynthView::follow() {
   for (auto& b : blocks) if (auto* p = dynamic_cast<Picture*> (b->body.get())) p->follow();
   for (auto& c : cards) if (c->plot) c->plot->follow();
+  if (auto* k = own()) k->sync();
+  if (auto* k = kits()) k->follow();
 }
 int SynthView::arrange (int width, int room) {
   int high = 0;
@@ -348,6 +370,8 @@ Picture* SynthView::find (const juce::String& name) const {
   for (const auto& c : cards) if (c->plot && c->plot->getTitle() == name) return c->plot.get();
   return nullptr;
 }
+OwnKnobs* SynthView::own() const { for (const auto& b : blocks) if (auto* p = dynamic_cast<OwnKnobs*> (b->body.get())) return p; return nullptr; }
+Kits* SynthView::kits() const { for (const auto& b : blocks) if (auto* p = dynamic_cast<Kits*> (b->body.get())) return p; return nullptr; }
 PatchBay* SynthView::bay() const { return dynamic_cast<PatchBay*> (find ("Patch bay")); }
 
 } // namespace ui

@@ -31,7 +31,7 @@ Player::Act::Act (const Project& p, const SoundMap& s, double r, int most, doubl
   }
 }
 
-Player::Player() { hands.where = [this]() -> std::optional<double> { return playing() ? std::optional (position()) : std::nullopt; }; }
+Player::Player() { hands.glass = &glass; hands.where = [this]() -> std::optional<double> { return playing() ? std::optional (position()) : std::nullopt; }; }
 Player::~Player() { hands.end(); planner.end(); reader.end(); crew.reset(); }
 
 void Player::prepare (double r, int most, const juce::AudioWorkgroup& group, int usual) {

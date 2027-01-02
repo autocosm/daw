@@ -2,6 +2,7 @@
 
 #include "../edit/Routes.h"
 #include "../engine/Render.h"
+#include "../engine/instruments/Recordings.h"
 
 #include <cmath>
 #include <numbers>
@@ -630,6 +631,49 @@ namespace {
       picture ("harmonics");
       now.look (Look::routing); d.tick(); picture ("the patch bay of the Additive synth");
     }, [&] { return true; });
+    once ("The pictures of the String Model", [&] {
+      now.look (Look::graph); open ("strings", "Steel-string guitar");
+      const auto v = [&] (const char* f) { return is ("strings", f); };
+      const double at = v ("position"), force = v ("force"), ring = v ("ring"), stiff = v ("stiff"), large = v ("bodySize"), much = v ("bodyMix");
+      point ("The string", "Where and how hard it is played", -40, -12); want (v ("position") > at + .03 && v ("force") > force + .05, "The pick does not follow its point.");
+      point ("How long each harmonic rings", "Ring", 0, 20); want (v ("ring") < ring * .8, "Ring does not move.");
+      point ("How long each harmonic rings", "Damping and stiffness", 20, 0); want (v ("stiff") > stiff + .02, "Stiffness does not move.");
+      point ("Body", "Body size and amount", -20, 15); want (v ("bodySize") > large * 1.1 && v ("bodyMix") < much - .05, "The body does not move.");
+      auto* own = now.synth() ? now.synth()->own() : nullptr;
+      want (own && own->find ("mute") && own->find ("strum") && ! own->find ("vibDepth"), "A guitar has other knobs than it should.");
+      picture ("the pictures of a guitar");
+      open ("strings", "Cello"); own = now.synth() ? now.synth()->own() : nullptr;
+      want (own && own->find ("vibDepth") && ! own->find ("mute"), "A cello has other knobs than it should.");
+      if (own) if (auto* k = own->find ("vibDepth")) { const double had = v ("vibDepth"); const juce::Point<float> p ((float) k->getWidth() / 2, 18); pull (k, p, p - juce::Point<float> (0, 30)); want (v ("vibDepth") > had, "A knob of the cello does not turn."); }
+      d.turn ([&] (Song& s) { for (auto& [type, x] : s.edit (id)->sources) if (type == "strings") setSetting ("strings", x.edit()["params"], "listen", "pickup"); }); d.tick();
+      const double heard = v ("pickup"); point ("The string", "Pickup", -30, 0); want (v ("pickup") > heard, "The pickup does not move.");
+      picture ("the pictures of a cello");
+      now.look (Look::routing); d.tick(); picture ("the patch bay of the String Model");
+    }, [&] { return true; });
+    once ("The pictures of the Sampler", [&] {
+      now.look (Look::graph); open ("sampler", "Concert grand");
+      const auto v = [&] (const char* f) { return is ("sampler", f); };
+      const auto kit = [&] { const auto x = settingOf ("sampler", of ("sampler"), "instrument"); return x.is_string() ? x.get<std::string>() : std::string(); };
+      const auto called = [&] { return presetName ("sampler", *d.song().strip (id)->source ("sampler")); };
+      auto* kits = now.synth() ? now.synth()->kits() : nullptr;
+      if (! kits) { want (false, "There are no instruments of the Sampler."); return; }
+      kits->choose ("wurlitzer"); d.tick(); want (kit() == "wurlitzer" && called() == "Stage Wurlitzer", "Another instrument does not bring its first preset.");
+      const double touch = v ("touch"), start = v ("start"), endless = v ("endless");
+      point ("Keys and layers", "Touch", 0, -20); want (v ("touch") > touch + .1, "Touch does not move.");
+      point ("A note", "Start", 25, 0); want (v ("start") > start + .05, "The start does not move.");
+      point ("A note", "Endless", 0, -20); want (v ("endless") > endless + .1, "Endless does not move.");
+      const double had = v ("start");
+      kits->choose ("lofi"); d.tick(); want (kit() == "lofi" && called().empty() && v ("start") == had, "Another instrument changes what somebody set.");
+      auto* map = now.synth()->find ("Keys and layers");
+      if (map) { over = map; const juce::Point<float> p ((float) map->getWidth() * (39.5f / 88), (float) map->getHeight() * .4f); down (p); want (shell.touch().down() == std::set<int> { 60 }, "A press does not play the key."); up (p, p); want (shell.touch().down().empty(), "The key stays down."); }
+      const auto* note = now.synth()->find ("A note"); if (note) { const auto* n = note->node ("Endless"); want (n && ! n->isVisible(), "A recording without a loop cannot be endless."); }
+      picture ("the pictures of the Sampler");
+      now.look (Look::routing); d.tick(); picture ("the patch bay of the Sampler");
+      const auto all = daw::inst::Recordings::current();
+      daw::inst::Recordings::use (std::make_shared<const daw::inst::Recordings> (juce::File()));
+      now.look (Look::graph); d.tick(); picture ("a Sampler without recordings"); now.look (Look::knobs); d.tick(); picture ("its knobs");
+      daw::inst::Recordings::use (all);
+    }, [&] { return true; });
     now.look (Look::knobs); d.tick();
   }
 
@@ -811,4 +855,20 @@ std::vector<juce::File> makeArrivals (const juce::File& folder) {
   if (auto o = f.createOutputStream()) m.writeTo (*o);
   out.push_back (f);
   return out;
+}
+
+void makeRecordings (const juce::File& folder) {
+  constexpr double RATE = 11025;
+  for (const auto& kit : daw::inst::Recordings::kits()) {
+    const auto to = folder.getChildFile (juce::String (kit.id));
+    to.createDirectory();
+    for (const auto& z : kit.zones) {
+      const double hz = 440 * std::exp2 ((z.key - 69 + z.cents / 100) / 12), still = z.loop ? z.loop->first : 9;
+      const int n = (int) (RATE * (z.loop ? z.loop->second + .05 : 2.5));
+      std::vector<float> x ((size_t) n);
+      for (int h = 1; h <= 4 && h * hz < RATE / 2; h++) for (int i = 0; i < n; i++) { const double t = i / RATE; x[(size_t) i] += (float) (std::sin (2 * std::numbers::pi * hz * h * t) * .4 / (h * h) * std::pow (10., -(z.loop ? z.fall * std::min (t, still) : 24 * t) / 20) * std::min (1., t * 400)); }
+      daw::WavWriter w (to.getChildFile (juce::String (z.key) + "-" + juce::String (z.layer) + ".mp3"), RATE, 16);
+      w.write (x.data(), x.data(), n); w.close();
+    }
+  }
 }

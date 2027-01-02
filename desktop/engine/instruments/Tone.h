@@ -136,6 +136,7 @@ protected:
   void turn (Param& x, double v, bool first) { if (first) { x.set (v); x.aimed = v; } else hand.aim (x, v, .015); }
   void at (std::function<void()>); // at its time, unless the note has gone by then
   void finish (double t, double r);
+  void rest (double t) { for (auto* s : sources) s->stop (t); } // there is nothing left to hear of it from then on
   Gain& vca;
   Gain& trem;                      // after the envelope, so that the two do not fight over one setting
   std::unique_ptr<Env> amp, fenv, fenv2;
