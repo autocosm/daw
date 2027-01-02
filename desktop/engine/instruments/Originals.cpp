@@ -1,4 +1,5 @@
 #include "Originals.h"
+#include "../ProjectFile.h"
 #include "DawData.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -178,7 +179,7 @@ std::vector<std::vector<float>> prepared (const Recordings::Zone& zone, const st
 void keep (const Recordings::Zone& zone, const std::vector<std::vector<float>>& sound, const juce::File& folder) {
   const auto to = folder.getChildFile (juce::String (zone.key) + "-" + juce::String (zone.layer) + ".flac");
   const auto fail = [&] { throw std::runtime_error ("The recordings can\xe2\x80\x99t be written to " + folder.getFullPathName().toStdString() + "."); };
-  if (! folder.createDirectory()) fail();
+  if (! haveFolder (folder)) fail(); // several arrive at once
   const juce::TemporaryFile temp (to);
   {
     std::unique_ptr<juce::OutputStream> file = temp.getFile().createOutputStream();

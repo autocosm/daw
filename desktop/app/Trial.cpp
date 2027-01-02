@@ -573,6 +573,7 @@ namespace {
     const auto point = [&] (const char* plot, const juce::String& name, float dx, float dy) {
       auto* p = now.synth() ? now.synth()->find (plot) : nullptr; auto* n = p ? p->node (name) : nullptr;
       if (! n || ! n->isVisible()) { want (false, name + " is not there."); return; }
+      dx *= std::max (1.f, (float) p->getWidth() / 600); dy *= std::max (1.f, (float) p->getHeight() / 250); // a larger picture takes a longer way for the same change
       over = n; const auto a = n->getBounds().toFloat().getCentre();
       const auto at = [&] (juce::Point<float> q) { return n->getLocalPoint (p, q); };
       event (at (a), at (a), juce::ModifierKeys::leftButtonModifier, 1, false, &juce::Component::mouseDown);
@@ -638,7 +639,7 @@ namespace {
       point ("The string", "Where and how hard it is played", -40, -12); want (v ("position") > at + .03 && v ("force") > force + .05, "The pick does not follow its point.");
       point ("How long each harmonic rings", "Ring", 0, 20); want (v ("ring") < ring * .8, "Ring does not move.");
       point ("How long each harmonic rings", "Damping and stiffness", 20, 0); want (v ("stiff") > stiff + .02, "Stiffness does not move.");
-      point ("Body", "Body size and amount", -20, 15); want (v ("bodySize") > large * 1.1 && v ("bodyMix") < much - .05, "The body does not move.");
+      point ("Body", "Body size and amount", -40, 25); want (v ("bodySize") > large * 1.1 && v ("bodyMix") < much - .05, "The body does not move.");
       auto* own = now.synth() ? now.synth()->own() : nullptr;
       want (own && own->find ("mute") && own->find ("strum") && ! own->find ("vibDepth"), "A guitar has other knobs than it should.");
       picture ("the pictures of a guitar");

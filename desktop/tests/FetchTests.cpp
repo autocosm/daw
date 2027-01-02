@@ -3,7 +3,9 @@
 #include "DeskSet.h"
 
 #include <juce_cryptography/juce_cryptography.h>
+#include <atomic>
 #include <numbers>
+#include <thread>
 
 namespace {
   using namespace daw::inst;
@@ -121,6 +123,20 @@ namespace {
       fetch.arrived = [&] (const auto& k) { came.push_back (k.id); }; fetch.over = [&] (const std::string& wrong) { end = wrong; };
       const auto wait = [&] { for (int i = 0; i < 12000 && fetch.busy(); i++) { fetch.tick(); juce::Thread::sleep (5); } expect (! fetch.busy(), "It does not end"); };
       const auto last = Recordings::kits().back().id;
+
+      beginTest ("Several may be written into a new folder at the same moment");
+      {
+        const auto base = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("daw-kept-" + juce::String (daw::edit::newId()));
+        const auto& zones = Recordings::kits()[0].zones;
+        const std::vector<std::vector<float>> sound { std::vector<float> (64, .1f) };
+        std::atomic<int> failed { 0 }, ready { 0 };
+        std::vector<std::thread> all;
+        for (size_t k = 0; k < 4; k++) all.emplace_back ([&, k] { for (int i = 0; i < 200; i++) { ++ready; while (ready < (i + 1) * 4) std::this_thread::yield(); try { keep (zones[k], sound, base.getChildFile (juce::String (i) + "/Samples/grand")); } catch (const std::exception&) { ++failed; } } });
+        for (auto& t : all) t.join();
+        expectEquals (failed.load(), 0);
+        expectEquals (base.findChildFiles (juce::File::findFiles, true, "*.flac").size(), 800);
+        base.deleteRecursively();
+      }
 
       beginTest ("Without a connection it says so and leaves nothing behind");
       expectEquals (fetch.left (Recordings (folder)), size);
