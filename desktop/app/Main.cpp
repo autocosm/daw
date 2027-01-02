@@ -57,7 +57,16 @@ namespace {
       const bool learns = std::string_view (type) == "debleed";
       shell.routing().open (id); d.tick();
       if (learns) { shell.learner().press (id, d.song().track (id)->effects[0].id); shell.learner().tick(); picture ("De-Bleed learns"); }
-      until (String ("The picture of this effect has no sound: ") + type, 20, [this, since = juce::Time::getMillisecondCounter(), learns, id]() mutable { const auto* p = shell.effects()->picture(); if (learns && ! hasLearned (shell.desk().song().track (id)->effects[0])) { since = juce::Time::getMillisecondCounter(); return false; } return p && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 1500u : 700u))); },
+      until (String ("The picture of this effect has no sound: ") + type, 20, [this, since = juce::Time::getMillisecondCounter(), learning = learns, id, part = -1.]() mutable {
+          const auto* p = shell.effects()->picture(); auto& desk = shell.desk();
+          if (learning) { // how long that takes is up to the computer, so the time begins anew as long as it gets on
+            const auto& e = desk.song().track (id)->effects[0];
+            if (const auto now = shell.learner().making (e.id); now && *now > part) { part = *now; waiting.end = juce::Time::getMillisecondCounter() + 20000; }
+            if (! hasLearned (e)) { if (! shell.learner().busy()) problem = "De-Bleed has learned nothing: " + shell.said(); return false; }
+            learning = false; since = juce::Time::getMillisecondCounter(); waiting.end = since + 20000;
+            if (card) { if (! desk.player.playing()) desk.playPause(); desk.seek (4); } // the song may be nearly over by now
+          }
+          return p && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 1500u : 700u))); },
         [this, i, type] {
           auto* p = shell.effects()->picture();
           const double from = juce::Time::getMillisecondCounterHiRes();

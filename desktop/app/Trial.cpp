@@ -724,7 +724,10 @@ namespace {
         if (! list) { want (false, "There is no list of tracks."); return; }
         for (int i = 0; i < list->getNumItems(); i++) if (list->getItemText (i) == str (d.song().track (other)->name)) list->setSelectedItemIndex (i, juce::sendNotificationSync);
         want (shell.learner().making (fx()->id).has_value(), "It does not begin.");
-        for (int i = 0; i < 6000 && shell.learner().busy(); i++) { juce::Thread::sleep (10); shell.learner().tick(); d.tick(); }
+        for (auto [end, part] = std::pair (juce::Time::getMillisecondCounter() + 20000, -1.); shell.learner().busy() && juce::Time::getMillisecondCounter() < end; ) { // as long as it gets on
+          juce::Thread::sleep (10); shell.learner().tick(); d.tick();
+          if (const auto now = shell.learner().making (fx()->id); now && *now > part) { part = *now; end = juce::Time::getMillisecondCounter() + 20000; }
+        }
         want (hasLearned (*fx()), "It has learned nothing: " + shell.said()); shell.follow(); picture ("De-Bleed");
         if (! hasLearned (*fx())) return;
         const double f = value ("freq2"), a = value ("amount2"); pull ("Point 2", 30, -20); want (value ("freq2") > f * 1.1 && value ("amount2") > a + 1, "A point does not follow the mouse.");
