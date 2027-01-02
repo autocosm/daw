@@ -18,7 +18,9 @@ They come from [Open Samples](https://github.com/pumodi/open-samples), which is 
 
 ### In the desktop app
 
-The desktop app plays the same recordings from a folder on your computer. It looks for a folder "Samples" in "Homemade DAW" in your Music folder, with the folders `grand`, `lofi` and `wurlitzer` in it. To use another place, press **Folder…** in the Sampler's panel. Without the recordings those tracks are silent, and the app says so when a project opens.
+Press **Get the recordings** in the Sampler's panel. The app downloads the 149 files it needs from Open Samples, 47 MB, and gets them ready on your computer. That happens once. If it stops halfway, press it again and it goes on from there. Without the recordings those tracks are silent, and the app says so, with the same button, when a project opens.
+
+They are kept in the folder "Samples" in "Homemade DAW" in your Music folder, with a folder each for `grand`, `lofi` and `wurlitzer`. To use recordings in another place, press **Folder…**.
 
 ## The panel
 

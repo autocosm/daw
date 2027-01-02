@@ -82,12 +82,14 @@ private:
   struct One;
   Voicing& fx;
   std::vector<std::unique_ptr<One>> all;
-  Press folder;
+  Press get, folder;
 };
 /* Where the Sampler finds its recordings: the folder that somebody chose, or "Samples" beside the projects. */
 void openRecordings (juce::PropertiesFile&);
 /* Asks for that folder. */
 void findRecordings (Host&, std::function<void()> done = {});
+/* Gets those that are missing from Open Samples, beside the ones that are there, and this instrument first. Stops if it does so already. */
+void getRecordings (Host&, const std::string& first);
 
 /* What a cable is drawn in, by where it comes from. */
 Colour cableHue (const std::string& source);

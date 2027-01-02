@@ -2,6 +2,7 @@
 
      daw-render "My song" song.wav
      daw-render project.zip part.wav --from 30 --to 45.5 --rate 48000 --bits 24 */
+#include "../edit/Fetch.h"
 #include "../engine/ProjectFile.h"
 #include "../engine/Render.h"
 #include "../engine/instruments/Dls.h"
@@ -29,10 +30,21 @@ namespace {
     "  --bank <file>    a DLS file with the instruments of the MIDI tracks. On a Mac or Windows its own one if left out,\n"
     "                   elsewhere they play sounds that are made here\n"
     "  --samples <folder>   the recordings of the Sampler. Without them it is silent\n"
+    "  --get-recordings     downloads those that the folder after --samples has not got, 47 MB from Open Samples by\n"
+    "                       Jeffrey Brice and others. Free to use in music. Needs no project\n"
     "  --info           only says what is in the project\n"
     "  --like-chrome    has the few things that this does better done as in Chrome, for comparing\n";
 
   int fail (const std::string& why) { std::cerr << why << "\n"; return 1; }
+
+  int recordings (const juce::File& folder) {
+    daw::edit::Fetch fetch;
+    std::optional<std::string> end;
+    fetch.arrived = [] (const auto& k) { std::cout << k.name << " is there.\n"; };
+    fetch.over = [&] (const std::string& wrong) { end = wrong; };
+    for (fetch.begin (folder); ! end; fetch.tick()) juce::Thread::sleep (20);
+    return end->empty() ? 0 : fail (*end);
+  }
 
   int run (const std::vector<std::string>& args) {
     std::vector<std::string> names;
@@ -41,11 +53,12 @@ namespace {
       const auto& a = args[i];
       if (! a.starts_with ("--")) { names.push_back (a); continue; }
       const auto key = a.substr (2);
-      const bool alone = key == "buses" || key == "info" || key == "like-chrome" || key == "help", known = alone || key == "rate" || key == "bits" || key == "from" || key == "to" || key == "threads" || key == "block" || key == "bank" || key == "samples";
+      const bool alone = key == "buses" || key == "info" || key == "like-chrome" || key == "help" || key == "get-recordings", known = alone || key == "rate" || key == "bits" || key == "from" || key == "to" || key == "threads" || key == "block" || key == "bank" || key == "samples";
       if (! known) return fail ("There is no option " + a + ".\n\n" + HELP);
       if (! alone && i + 1 >= args.size()) return fail (a + " needs a value.");
       set[key] = alone ? "yes" : args[++i];
     }
+    if (set.contains ("get-recordings") && set.contains ("samples")) return recordings (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (set["samples"].c_str())));
     if (set.contains ("help") || names.empty()) { std::cout << HELP; return names.empty() && ! set.contains ("help") ? 1 : 0; }
     const auto number = [&] (const char* key, double other) {
       if (! set.contains (key)) return other;

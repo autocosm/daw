@@ -84,6 +84,7 @@ Shell::~Shell() {
   frames.reset(); stopTimer();
   audio.cardChanged = nullptr;
   ice.changed = learner_.changed = nullptr; ice.stop(); learner_.stop();
+  fetch_.stop(); fetch_.arrived = nullptr; fetch_.over = nullptr;
   desk_.heard = nullptr; desk_.say = nullptr; desk_.arrived = nullptr; desk_.trouble = nullptr;
   if (callout) callout->dismiss();
   sheet.reset(); bed.reset(); panel.reset(); console.reset(); effects_.reset(); voice.reset(); roll.reset(); rows.reset(); play.reset(); mixing.reset(); ribbon.reset(); top.reset();
@@ -106,6 +107,7 @@ void Shell::timerCallback() {
   desk_.tick();
   ice.tick();
   learner_.tick();
+  fetch_.tick();
   measure();
   if (const bool on_ = desk_.player.playing(); on_ != played) { played = on_; if (! on_) touch_.releaseNotes(); }
   if (const bool f = juce::Process::isForegroundProcess(); f != focused) { focused = f; if (! f) bed->lift (true); } // the keys come up elsewhere
@@ -224,12 +226,15 @@ void Shell::openDemo (const juce::String& id) {
   });
 }
 void Shell::missing() {
+  std::function<void()> get; // for a song that plays recordings which are not here
   for (const auto& t : desk_.song().tracks) if (const auto* s = t->type == "sampler" && ! t->clips.empty() && ! t->isFrozen() ? t->source ("sampler") : nullptr) { // read before they are needed
     const auto name = daw::edit::settingOf ("sampler", s->value ("params", daw::Json::object()), "instrument");
-    daw::inst::Recordings::current()->load (daw::inst::Recordings::kit (name.is_string() ? name.get<std::string>() : std::string()));
+    const auto& kit = daw::inst::Recordings::kit (name.is_string() ? name.get<std::string>() : std::string());
+    daw::inst::Recordings::current()->load (kit);
+    if (! daw::inst::Recordings::current()->has (kit) && ! get && ! fetch_.busy()) get = [this, id = kit.id] { getRecordings (*this, id); };
   }
   const auto what = daw::Project::from (desk_.song().json()).missing();
-  if (! what.empty() && ! sheet) ask (std::make_unique<MissingSheet> (str (desk_.song().name), what));
+  if (! what.empty() && ! sheet) ask (std::make_unique<MissingSheet> (str (desk_.song().name), what, std::move (get)));
 }
 void Shell::projectMenu (juce::Component& under) {
   juce::PopupMenu m;

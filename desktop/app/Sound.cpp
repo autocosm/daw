@@ -408,8 +408,9 @@ void Sound::build() {
     if (t->type == "midi" && listOf ("midi", *s)) { instruments(); bank(); }
     if (t->type == "drums" && listOf ("drums", *s)) { host.beat().sync(); if (single()) drum(); else drums(); }
     if (t->type == "audio") sample();
-    if (t->type == "sampler" && ! Recordings::current()->has (Recordings::kit (text (s->value ("params", Json::object()), "instrument")))) {
+    if (t->type == "sampler" && looks() == SynthView::Look::knobs && ! Recordings::current()->has (Recordings::kit (text (s->value ("params", Json::object()), "instrument")))) {
       auto& x = section ({}, "The recordings of this instrument are not on this computer, so the track is silent.");
+      press (x, host.fetch().busy() ? "Stop getting them" : "Get the recordings", [this, id = text (s->value ("params", Json::object()), "instrument")] { getRecordings (host, id); });
       press (x, "Choose their folder\u2026"_u, [this] { findRecordings (host, [this] { said.clear(); sync(); }); });
     }
   }
@@ -429,6 +430,7 @@ void Sound::sync() {
   Json what { t->id, t->type, t->name, t->color, t->isFrozen(), t->bus, theme().dark, part };
   if (t->type == "drums") what.push_back ({ host.desk().drum(), host.beat().kit().toStdString(), host.beat().ownKit() });
   if (plays && (part >= 0 || t->type == "drums")) for (const auto& p : *listOf (t->type, *s)) { what.push_back ({ p.value ("note", 0), p.value ("group", 0), p.value ("color", -1), text (p, "id"), text (p, "name"), text (p, "preset"), text (p, "kind"), text (p, "out"), yes (p, "mute"), p.contains ("file") ? text (p["file"], "fileId") : std::string() }); if (p.contains ("sends")) for (const auto& x : p["sends"]) what.push_back (text (x, "to")); }
+  if (plays && t->type == "sampler") what.push_back ({ Recordings::current()->has (Recordings::kit (text (s->value ("params", Json::object()), "instrument"))), host.fetch().busy(), (int) looks() });
   if (plays && t->type == "audio") { const auto id = text (*s, "fileId"); const auto* i = host.desk().pool.get (id); what.push_back (id); what.push_back (i ? i->name : ""); }
   if (t->bus || t->type == "drums") for (const auto* list : { &song.tracks, &song.buses }) for (const auto& x : *list) { what.push_back ({ x->id, x->name, x->to, x->color }); if (t->bus) for (const auto& y : x->sends) what.push_back (y.to); }
   const auto now = what.dump (-1, ' ', false, Json::error_handler_t::replace);

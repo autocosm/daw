@@ -18,7 +18,7 @@ inline const Colour TOUCH { 0xffffd84d }, START { 0xff6fd3ff }, ENDLESS { 0xff74
 const char* const NOT_HERE = "Its recordings are not on this computer";
 const Kit& kitOf (const Voicing& fx) { return Recordings::kit (fx.p.text ("instrument")); }
 double lift (const Voicing& fx) { return fx["oct"] * 12 + fx["semi"]; } // in semitones
-juce::String size (const Kit& k) { return juce::String ((double) k.bytes / 1e6, 1) + " MB"; }
+juce::String size (int64_t bytes) { return juce::String ((double) bytes / 1e6, 1) + " MB"; }
 juce::String percent (double v) { return juce::String ((int) std::floor (v * 100)) + "%"; }
 /* The notes that sound, the newest first. */
 struct Struck { int note, velocity; bool operator== (const Struck&) const = default; };
@@ -180,11 +180,12 @@ std::unique_ptr<Picture> notePicture (Voicing& s) { return std::make_unique<Note
 // ---------- which instrument
 struct Kits::One : juce::Button {
   One (const Kit& k) : juce::Button (k.name), kit (k) { setTitle (k.name); setMouseClickGrabsKeyboardFocus (false); }
-  void sync() {
+  void sync (const daw::edit::Fetch& fetch) {
     const auto all = Recordings::current();
-    const double now = all->loaded (kit);
-    const bool here = all->has (kit);
-    const auto text = ! here ? "Not on this computer" : now >= 1 ? size (kit) + ", loaded" : now > 0 ? "Loading, " + percent (now) : size (kit);
+    const auto comes = fetch.making (kit.id);
+    const double now = comes ? std::max (*comes, .001) : all->loaded (kit);
+    if (all != from) { from = all; here = all->has (kit); big = size (all->bytes (kit)); }
+    const auto text = comes ? "Getting it, " + percent (now) : ! here ? "Not on this computer" : now >= 1 ? big + ", loaded" : now > 0 ? "Loading, " + percent (now) : big;
     if (text != state || now != done) { state = text; done = now; repaint(); }
   }
   void paintButton (juce::Graphics& g, bool over, bool down) override {
@@ -201,14 +202,17 @@ struct Kits::One : juce::Button {
     if (done > 0 && done < 1) g.fillRect (r.reduced (8, 0).withTop (r.getBottom() - 4).withHeight (2).withWidth ((r.getWidth() - 16) * (float) done));
   }
   const Kit& kit;
-  juce::String state;
+  juce::String state, big;
   double done = -1;
+  bool here = false;
+  std::shared_ptr<const Recordings> from;
 };
-Kits::Kits (Voicing& v) : fx (v), folder ("Folder\u2026"_u) {
+Kits::Kits (Voicing& v) : fx (v), get ("Get the recordings"), folder ("Folder\u2026"_u) {
   setTitle ("Instrument");
   for (const auto& k : Recordings::kits()) { auto& b = *all.emplace_back (std::make_unique<One> (k)); b.onClick = [this, id = k.id] { choose (id); }; addAndMakeVisible (b); }
   folder.size = 12.5f; folder.name ("Choose the folder with the recordings"); folder.onClick = [this] { findRecordings (fx.host); };
-  addAndMakeVisible (folder);
+  get.size = 12.5f; get.onClick = [this] { getRecordings (fx.host, kitOf (fx).id); sync(); };
+  addAndMakeVisible (folder); addChildComponent (get);
   sync();
 }
 Kits::~Kits() = default;
@@ -221,26 +225,57 @@ void Kits::choose (const std::string& id) {
 void Kits::sync() {
   const auto& now = kitOf (fx);
   Recordings::current()->load (now);
-  for (auto& b : all) { b->setToggleState (&b->kit == &now, juce::dontSendNotification); b->sync(); }
+  for (auto& b : all) { b->setToggleState (&b->kit == &now, juce::dontSendNotification); b->sync (fx.host.fetch()); }
+  follow();
 }
-void Kits::follow() { for (auto& b : all) b->sync(); }
+void Kits::follow() {
+  auto& fetch = fx.host.fetch();
+  for (auto& b : all) b->sync (fetch);
+  const auto now = Recordings::current();
+  const bool gets = fetch.busy(), wants = gets || std::ranges::any_of (Recordings::kits(), [&] (const Kit& k) { return now->there (k) < 1; });
+  if (const juce::String text = gets ? "Stop" : "Get the recordings"; text != get.getButtonText()) { get.setButtonText (text); get.name (gets ? "Stop getting the recordings" : text); get.repaint(); }
+  if (wants != get.isVisible()) { get.setVisible (wants); resized(); }
+}
 void Kits::resized() {
   auto r = getLocalBounds().withTrimmedTop (5);
   folder.setBounds (r.removeFromBottom (25).withWidth (std::min (r.getWidth(), 90)));
   r.removeFromBottom (5);
+  if (get.isVisible()) { get.setBounds (r.removeFromBottom (25).withWidth (std::min (r.getWidth(), 135))); r.removeFromBottom (5); }
   const int n = (int) all.size(), high = std::min (44, (r.getHeight() - 5 * (n - 1)) / std::max (1, n));
   for (auto& b : all) { b->setBounds (r.removeFromTop (high)); r.removeFromTop (5); }
 }
 
 // ---------- where they are
+namespace { juce::File homeOfRecordings() { return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Homemade DAW").getChildFile ("Samples"); } }
 void openRecordings (juce::PropertiesFile& s) {
   const auto wish = s.getValue ("samples");
   const auto some = [] (const juce::File& f) { auto x = std::make_shared<const Recordings> (f); return std::ranges::any_of (Recordings::kits(), [&] (const auto& k) { return x->has (k); }) ? x : nullptr; };
   std::shared_ptr<const Recordings> found;
   if (juce::File::isAbsolutePath (wish)) found = some (wish);
-  const auto home = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Homemade DAW");
-  for (const auto& place : { home.getChildFile ("Samples"), home }) if (! found) found = some (place);
+  const auto home = homeOfRecordings();
+  for (const auto& place : { home, home.getParentDirectory() }) if (! found) found = some (place);
   Recordings::use (found ? found : std::make_shared<const Recordings> (juce::File()));
+}
+void getRecordings (Host& host, const std::string& first) {
+  auto& fetch = host.fetch();
+  const auto now = Recordings::current()->folder;
+  const bool beside = now != juce::File() && std::ranges::any_of (Recordings::kits(), [&] (const Kit& k) { return now.getChildFile (juce::String (k.id)).isDirectory(); });
+  const auto to = beside ? now : homeOfRecordings();
+  const auto read = [&host, to] { // what is in the folder by now
+    auto all = std::make_shared<const Recordings> (to);
+    if (std::ranges::none_of (Recordings::kits(), [&] (const Kit& k) { return all->has (k); })) return;
+    host.settings().setValue ("samples", to.getFullPathName());
+    Recordings::use (std::move (all)); host.desk().again (true);
+  };
+  const auto show = [&host] { if (host.desk().heard) host.desk().heard(); };
+  if (fetch.busy()) { fetch.stop(); read(); host.say ("Stopped. What has arrived is kept."); show(); return; }
+  fetch.arrived = [read, show] (const Kit&) { read(); show(); };
+  fetch.over = [&host, read, show] (const std::string& wrong) {
+    if (! wrong.empty()) read();
+    host.say (wrong.empty() ? juce::String ("All recordings of the Sampler are on this computer now.") : str (wrong)); show();
+  };
+  host.say ("Getting " + size (fetch.left (Recordings (to))) + " of recordings from Open Samples by Jeffrey Brice and others. They are free to use in music.");
+  fetch.begin (to, first); show();
 }
 void findRecordings (Host& host, std::function<void()> done) {
   static std::unique_ptr<juce::FileChooser> chooser;

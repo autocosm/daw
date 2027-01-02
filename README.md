@@ -10,7 +10,7 @@ There are two versions, and they open and save the same projects.
 | --- | --- | --- |
 | **What it is** | The complete DAW, in the browser | The same DAW in C++, for macOS, Windows and Linux |
 | **Arranging, piano roll, Mixer, export** | Yes | Yes |
-| **[8 sound modules](docs/sounds/README.md), [21 effects](docs/effects/README.md)** | Yes, with pictures to drag | Yes, with pictures to drag. The Sampler needs [its recordings in a folder](docs/sounds/sampler.md#in-the-desktop-app) |
+| **[8 sound modules](docs/sounds/README.md), [21 effects](docs/effects/README.md)** | Yes, with pictures to drag | Yes, with pictures to drag. The Sampler [downloads its recordings](docs/sounds/sampler.md#in-the-desktop-app) when you ask it to |
 | **Patch bay with cables and step sequencers** | Yes | Yes |
 | **[Mix view](docs/mix/README.md) with the Field** | Yes | Yes |
 | **[Drums](docs/sounds/drums.md) in the Play view: patterns, steps, and every drum a track of its own** | Yes | Yes |

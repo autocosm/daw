@@ -43,7 +43,7 @@ Recordings::Recordings (const juce::File& f) : folder (f) {
     }();
     for (const auto& z : k.zones) {
       auto& s = *(slots[&z] = std::make_unique<Slot>());
-      if (place != juce::File()) { s.file = place.getChildFile (juce::String (z.key) + "-" + juce::String (z.layer) + ".mp3"); s.there = s.file.existsAsFile(); }
+      if (place != juce::File()) for (const auto* type : { ".flac", ".mp3" }) if (! s.there) { s.file = place.getChildFile (juce::String (z.key) + "-" + juce::String (z.layer) + type); s.there = s.file.existsAsFile(); }
     }
   }
 }
@@ -51,6 +51,7 @@ Recordings::~Recordings() { readers.clear(); }
 
 Recordings::Slot* Recordings::slot (const Zone& z) const { const auto it = slots.find (&z); return it == slots.end() ? nullptr : it->second.get(); }
 double Recordings::there (const Kit& k) const { double n = 0; for (const auto& z : k.zones) n += slot (z)->there; return n / (double) std::max<size_t> (1, k.zones.size()); }
+int64_t Recordings::bytes (const Kit& k) const { int64_t n = 0; for (const auto& z : k.zones) if (const auto* s = slot (z); s->there) n += s->file.getSize(); return n; }
 double Recordings::loaded (const Kit& k) const { double n = 0, all = 0; for (const auto& z : k.zones) if (const auto* s = slot (z); s->there) { all++; n += s->ready; } return all > 0 ? n / all : 0; }
 
 const Recordings::Zone* Recordings::zone (const Kit& k, double note, int layer) const {

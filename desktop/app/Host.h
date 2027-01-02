@@ -1,6 +1,7 @@
 #pragma once
 /* What the parts of the window ask of the whole. */
 #include "../edit/Freeze.h"
+#include "../edit/Fetch.h"
 #include "../edit/Learn.h"
 #include "../edit/Pen.h"
 #include "../edit/Touch.h"
@@ -33,6 +34,8 @@ public:
   virtual void acceptFreeze (const std::string& track) = 0;
   /* What De-Bleed learns with. */
   virtual daw::edit::Learner& learner() = 0;
+  /* What gets the recordings of the Sampler. */
+  virtual daw::edit::Fetch& fetch() = 0;
   /* A line at the foot of the window. */
   virtual void say (const juce::String&) = 0;
   virtual void projectMenu (juce::Component& under) = 0;

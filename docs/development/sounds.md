@@ -124,7 +124,10 @@ Type `sampler`. `src/sampler.js` is the sound, `src/sampler-library.js` lists th
 - Tremolo and stereo width are the same for all notes (`Desk`). The tremolo's place follows from the song's, and its rate can't be automated (`fixed`), so that parts recorded at different times join.
 - To add an instrument: a function that lists its files as (path, key, layer) and a line in `SETS` in the script, a run of it, and presets in sampler.js.
 
-- The desktop app reads the same files from a folder on the computer (`desktop/engine/instruments/Recordings`, chosen in `desktop/app/PictureSampler.cpp`): `Music/Homemade DAW/Samples` or the folder that was picked. Rendering and freezing read them
+- The desktop app gets the recordings by itself when somebody presses "Get the recordings" (`desktop/edit/Fetch`): from the original repository, so that nobody passes on changed files. `shared/originals.json` names the files, their sizes and sums, at one commit that never
+  changes. `desktop/engine/instruments/Originals` does what `samples.py` does with them, apart from looking for the loops, which are in the library already, and keeps them as FLAC. All 149 come out the same as from the script, to the last of 24 bits. After a change to the
+  recordings run `samples.py` and then `desktop/tools/originals.py`, both with the same clone. `daw-render --get-recordings --samples <folder>` gets them without a window.
+- It reads them from a folder on the computer (`desktop/engine/instruments/Recordings`, chosen in `desktop/app/PictureSampler.cpp`): `Music/Homemade DAW/Samples` or the folder that was picked, as FLAC or the MP3s of the Chrome version. Rendering and freezing read them
   first, and freezing stops with a sentence if they are not there. `daw-render` takes the folder with `--samples`. The tests make recordings of their own, so they need none of the real ones.
 
 Checked by rendering: Wurlitzer and lo-fi piano are within 1 cent of their pitch, the grand is as it was recorded (-5 cents at the bottom to +12 at C7). Loops keep their level within 3 dB. The same export twice differs by less than -140 dB,

@@ -56,7 +56,7 @@ daw-render project.zip part.wav --from 30 --to 45.5 --rate 48000 --bits 24
 daw-render --help
 ```
 
-MIDI tracks play the instruments that come with macOS or Windows when there is one around them, or those of any DLS file: `--bank instruments.dls`. Without one they have the same made-up sounds as in Chrome. The Sampler plays the recordings in the folder after `--samples`, which are [not in this repository](../docs/development/sounds.md#the-sampler).
+MIDI tracks play the instruments that come with macOS or Windows when there is one around them, or those of any DLS file: `--bank instruments.dls`. Without one they have the same made-up sounds as in Chrome. The Sampler plays the recordings in the folder after `--samples`. They are [not in this repository](../docs/development/sounds.md#the-sampler): `daw-render --get-recordings --samples <folder>` downloads them.
 
 ## Does it sound the same?
 
@@ -69,13 +69,14 @@ node record.js engine     # only the test projects
 
 build/daw-tests edit      # editing, saving, undo and recovery
 build/daw-tests engine    # needs no recordings
+build/daw-tests network   # three recordings of the Sampler from where the app gets them
 build/daw-tests reference # the test projects
 build/daw-tests presets   # every preset of every instrument and effect, 460 or so
 build/daw-tests songs     # opens, exports, edits and saves whole songs
 node back.js              # then has Chrome open and export what was saved, and compares
 ```
 
-`record.js` also renders every preset of every instrument and effect in `shared/catalog.json`, and a few made-up songs. The recordings are too big for the repository, but they come out the same each time. Make them again after a change to the sound of the Chrome version. The Sampler plays made-up recordings there. To compare with the real ones, and the four demo songs with them, give their folder to both: `node record.js songs --only=songs/sodium --samples=<folder> --out=<other folder>`, then `DAW_REFERENCE=<other folder> DAW_SAMPLES=<folder> DAW_ONLY=sodium daw-tests songs`. GitHub runs `edit`, `engine` and `reference` for every pull request, but not `presets` and `songs`: run those yourself after a change to an instrument or an effect. `DAW_ONLY=effects/delay` picks some of them by name.
+`record.js` also renders every preset of every instrument and effect in `shared/catalog.json`, and a few made-up songs. The recordings are too big for the repository, but they come out the same each time. Make them again after a change to the sound of the Chrome version. The Sampler plays made-up recordings there. To compare with the real ones, and the four demo songs with them, give their folder to both: `node record.js songs --only=songs/sodium --samples=<folder> --out=<other folder>`, then `DAW_REFERENCE=<other folder> DAW_SAMPLES=<folder> DAW_ONLY=sodium daw-tests songs`. GitHub runs `edit`, `network`, `engine` and `reference` for every pull request, but not `presets` and `songs`: run those yourself after a change to an instrument or an effect. `DAW_ONLY=effects/delay` picks some of them by name.
 
 How close it has to be: a millionth of full scale, which is what is left of rounding. Slopes of automation may be two millionths apart, since Chrome works them out with fewer digits. Where a sound has another sample rate than the song, the two convert it in different ways, and a difference of 0.4 % is allowed. A preset may be off by a thousandth of its own loudness (-60 dB). Most are below -100 dB. What is left is rounding that a bend or a loop of echoes makes larger.
 
