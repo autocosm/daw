@@ -57,8 +57,7 @@ namespace {
       const bool learns = std::string_view (type) == "debleed";
       shell.routing().open (id); d.tick();
       if (learns) { shell.learner().press (id, d.song().track (id)->effects[0].id); shell.learner().tick(); picture ("De-Bleed learns"); }
-      const auto since = juce::Time::getMillisecondCounter();
-      until (String ("The picture of this effect has no sound: ") + type, 20, [this, since, learns, id] { const auto* p = shell.effects()->picture(); return p && (! learns || hasLearned (shell.desk().song().track (id)->effects[0])) && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 1500u : 700u))); },
+      until (String ("The picture of this effect has no sound: ") + type, 20, [this, since = juce::Time::getMillisecondCounter(), learns, id]() mutable { const auto* p = shell.effects()->picture(); if (learns && ! hasLearned (shell.desk().song().track (id)->effects[0])) { since = juce::Time::getMillisecondCounter(); return false; } return p && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 1500u : 700u))); },
         [this, i, type] {
           auto* p = shell.effects()->picture();
           const double from = juce::Time::getMillisecondCounterHiRes();

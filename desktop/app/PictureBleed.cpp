@@ -22,7 +22,7 @@ public:
   explicit BleedPicture (Subject& s) : Picture (s, "By frequency, this microphone, the bleed in it and what is left; how it is turned down; and how the other microphone arrives here"),
     with (s, "Take out", "Take out: choose a track", [this] (const std::string& id) { put ({ { "key", id } }, once ("key")); sync(); if (! id.empty() && ! bleed) fx.host.learner().begin (fx.strip, fx.id); }),
     alone ("Solo", { "Solo off", "This mic", "Other mic", "Both" }, [this] { return soloed(); }, [this] (int i) { hear (i); }),
-    compare ("A/B", { "With De-Bleed", "Without" }, [this] { return bypassed() ? 1 : 0; }, [this] (int i) { listen (i ? "aside" : ""); }) {
+    compare ("A/B", { "With", "Without" }, [this] { return bypassed() ? 1 : 0; }, [this] (int i) { listen (i ? "aside" : ""); }) {
     const auto ready = [this] { return bleed.has_value(); };
     std::vector<Point> p;
     for (int n = 1; n <= 3; n++) {
@@ -147,7 +147,10 @@ public:
       const double ms = bleed->arrive * 1000;
       d.words ((std::abs (ms) < .05 ? juce::String ("Arrives at the same time") : "Arrives " + juce::String (std::abs (ms), 1) + " ms " + (ms > 0 ? "later" : "earlier")) + ", " + number (number_ ("level"), 0) + " dB" + (learned.value ("flip", false) ? ", flipped" : ""), x0, H * .5 + 16, PATH);
       if (x1 - x0 > 260) d.words (fx["cancel"] > 0 ? "Cancel " + fx.say ("cancel") : juce::String ("Cancel off"), x1, H * .5 + 16, GREY, Pen::right);
-    } else if (bleed) { d.words ("It arrives a different way every time,", x0, mid - 6, GREY); d.words ("so there is nothing for Cancel. Duck does the work.", x0, mid + 11, GREY); }
+    } else if (bleed) { 
+      const bool narrow = x1 - x0 < 290; double y = mid - (narrow ? 14 : 6);
+      for (const char* said : { "It arrives a different way every time,", narrow ? "so there is nothing for Cancel." : "so there is nothing for Cancel. Duck does the work.", narrow ? "Duck does the work." : "" }) { d.words (said, x0, y, GREY); y += 17; }
+    }
     else d.words ("How the other mic arrives here", (x0 + x1) / 2, mid, GREY, Pen::middle);
 
     // by how much it is quieter now

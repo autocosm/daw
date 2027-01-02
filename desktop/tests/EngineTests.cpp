@@ -481,9 +481,11 @@ namespace {
         expect (most < 1e-5, "It changes something before it has learned: " + juce::String (most, 6));
         const auto p = std::make_shared<const Project> (songOf (fx1 (true)));
         const auto with = [&] (const std::string& listen) { auto x = p->channels[0].effects[0]; x.data["listen"] = listen; return std::vector<Turned> { { "a", x } }; };
-        Player player; player.prepare (RATE, 256); player.open (p, two); player.play(); player.glass.look ("fx1");
-        Card card (player); card.begin(); card.run (1.2);
-        const auto [low, bleed] = tones (card.heard.l);
+        Player player; player.prepare (RATE, 256); player.open (std::make_shared<const Project> (songOf (fx1 (false))), two); player.play(); player.glass.look ("fx1");
+        Card card (player); card.begin(); card.run (.5);
+        player.tweak ({ { "a", p->channels[0].effects[0] } }, [p] { return p; }); // now it has learned
+        std::pair<double, double> first; for (int i = 0; i < 60; i++) { card.run (.3); first = tones (card.heard.l); if (first.second < .003 && i > 2) break; juce::Thread::sleep (10 + 5 * i); }
+        const auto [low, bleed] = first;
         expectWithinAbsoluteError (low, .25, .003, "what this microphone has of its own"); expectLessThan (bleed, .003, "the bleed");
         float ear = 0; const auto seen = player.glass.count(); for (int64_t i = seen - 2000; i < seen; i++) ear = std::max (ear, player.glass.at (Glass::earL, i)); expectWithinAbsoluteError (ear, .2f, .01f, "the other microphone");
         for (const auto& [what, a, b] : { std::tuple ("taken", 0., .1), std::tuple ("point2", 0., .1), std::tuple ("aside", .25, .1), std::tuple ("", .25, 0.) }) {

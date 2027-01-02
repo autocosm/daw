@@ -140,7 +140,7 @@ int64_t Effect::latency (double rate) const {
 int64_t Effect::sooner (double rate) const { return type == "debleed" ? latency (rate) : 0; }
 bool Effect::idle() const {
   if (! text (data, "listen").empty()) return false; // somebody hears a part of it
-  if (! on) return true;
+  if (! on || (type == "debleed" && (key.empty() || ! at (data, "learned").is_object()))) return true; // that one has to learn first
   if (type != "eq" || std::abs (number (data, "gain")) > .01) return false;
   for (const auto& b : at (data, "bands")) {
     const auto kind = text (b, "type");
