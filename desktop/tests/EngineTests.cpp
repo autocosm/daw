@@ -74,7 +74,7 @@ namespace {
       const auto only = juce::SystemStats::getEnvironmentVariable ("DAW_ONLY", {});
       const auto run = [&] (const char* which, void (EngineTests::*test)()) { if (only.isEmpty() || only == which) (this->*test)(); };
 #define RUN(x) run (#x, &EngineTests::x)
-      RUN (cores); RUN (live); RUN (instruments); RUN (loops); RUN (moves); RUN (steering); RUN (looking); RUN (goesOn); RUN (byHand); RUN (metronome); RUN (disk); RUN (rates); RUN (packed); RUN (writing); RUN (saving); RUN (older); RUN (broken);
+      RUN (cores); RUN (live); RUN (instruments); RUN (loops); RUN (moves); RUN (steering); RUN (looking); RUN (goesOn); RUN (byHand); RUN (metronome); RUN (disk); RUN (rates); RUN (packed); RUN (writing); RUN (saving); RUN (older); RUN (broken); RUN (strange); RUN (demos);
 #undef RUN
     }
 
@@ -218,6 +218,56 @@ namespace {
       const auto first = big.begin();
       big.run (2);
       expectLessThan (apart (big.heard.l, first, big.heard.l, first + 4410 * 9, 4410 * 5), 1e-6f);
+    }
+
+    /* What belongs to an effect that this version doesn't have, or doesn't know, must not get to anything else. */
+    void strange() {
+      beginTest ("Automation of an effect that is missing here changes nothing");
+      const auto notes = Json::array ({ { { "id", "n" }, { "kind", "notes" }, { "start", 0 }, { "offset", 0 }, { "length", 2 }, { "notes", Json::array ({ { { "t", 0 }, { "d", 2 }, { "note", 57 }, { "vel", 100 } } }) } } });
+      const auto line = [] (const std::string& id, double a, double b) { return Json { { "id", id }, { "points", Json::array ({ Json::array ({ 0, a }), Json::array ({ 2, b }) }) } }; };
+      for (const auto* type : { "waveform", "synth", "additive", "midi", "drums", "audio" }) for (const auto* lost : { "envelope", "debleed", "from tomorrow" }) {
+        const bool drums = type == std::string ("drums"), plain = type == std::string ("audio");
+        const auto of = [&] (bool with) {
+          Json one = track ("a", plain ? Json::array ({ block ("x", 0, 2) }) : notes, { { "type", type } });
+          if (drums) one["sources"]["drums"] = { { "pads", Json::array ({ { { "id", "p" }, { "name", "Kick" }, { "note", 57 }, { "kind", "synth" }, { "effects", with ? Json::array ({ effect ("e2", lost, Json::object()) }) : Json::array() } } }) } };
+          if (with) { one["effects"] = Json::array ({ effect ("e1", lost, Json::object()) }); one["lanes"] = Json::array ({ line ("fx.e1.pedal", 0, 1), line ("fx.e1.mix", 0, 1), line ("fx.e1.cutoff", 50, 9000), line ("fx.e1.level", 0, .1), line ("snd.drums.p.fx.e2.mix", 0, 1), line ("snd.drums.p.fx.e2.pedal", 0, 1) }); }
+          return song (Json::array ({ one }));
+        };
+        const SoundMap s { { "x", sound (2, sine (100)) } };
+        const auto a = whole (of (false), s), b = whole (of (true), s);
+        expect (a.l.size() == b.l.size() && a.l == b.l && a.r == b.r, juce::String (type) + ", " + lost);
+        expectGreaterThan (juce::FloatVectorOperations::findMaximum (b.l.data(), (int) b.l.size()), .001f, type);
+      }
+      beginTest ("Says why a song cannot be played, until one is opened that can");
+      const SoundMap s { { "x", sound (20, sine (100)) } };
+      const auto good = std::make_shared<Project> (song (Json::array ({ track ("a", Json::array ({ block ("x", 0, 20) })) })));
+      Player player; player.prepare (RATE, 256);
+      player.open ([]() -> std::shared_ptr<const Project> { throw std::runtime_error ("too odd"); }, 1, s);
+      for (int i = 0; i < 3000 && player.refused().empty(); i++) juce::Thread::sleep (1);
+      expectEquals (juce::String (player.refused()), juce::String ("too odd"));
+      player.open (good, s); player.play();
+      Card card (player); card.begin(); card.run (.1);
+      expect (player.refused().empty() && player.position() > .05);
+    }
+
+    /* Every demo song plays from any place on, through the same door as in the app. */
+    void demos() {
+      for (const auto& x : Json::parse (juce::File (DAW_DEMOS).getChildFile ("demos.json").loadFileAsString().toStdString())) {
+        beginTest (juce::String ("The demo song ") + x["name"].get<std::string>() + " plays");
+        ProjectFile file (juce::File (DAW_DEMOS).getChildFile (juce::String (x["id"].get<std::string>()) + ".zip"));
+        const auto p = std::make_shared<const Project> (file.project);
+        Player player; player.prepare (RATE, 512); player.open (p, file.sounds (RATE)); player.play();
+        Card card (player, 512);
+        const double length = p->end();
+        for (const double at : { 0., length * .25, length * .5, length * .8 }) {
+          if (at > 0) player.seek (at);
+          for (int i = 0; i < 5000 && player.position() < at + .001 && player.refused().empty(); i++) { card.run (card.size / RATE); juce::Thread::sleep (1); }
+          card.run (2);
+          expectEquals (juce::String (player.refused()), juce::String());
+          expectWithinAbsoluteError (player.position(), at + 2, .1);
+          expectGreaterThan (juce::FloatVectorOperations::findMaximum (card.heard.l.data() + card.last, (int) (card.heard.l.size() - card.last)), .005f, "it is heard");
+        }
+      }
     }
 
     void moves() {

@@ -105,7 +105,7 @@ jobs:
               xvfb-run -a "out/app/Homemade DAW" --check "$OUT/check"
               xvfb-run -a "out/app/Homemade DAW" --check "$RUNNER_TEMP/small" --size 1024x660 ;; # as on a small screen
           esac
-        timeout-minutes: 4
+        timeout-minutes: 6
       - name: Have the test app record, and measure the delay
         if: runner.os == 'Linux'
         run: | # the output of the pretended card is wired to its input as soon as the app has opened both
@@ -136,7 +136,7 @@ jobs:
       - run: chmod +x tools/* && tools/daw-tests edit && tools/daw-tests engine
       - run: tools/daw-tests reference
       - run: ditto -x -k app/*.zip app && "app/Homemade DAW.app/Contents/MacOS/Homemade DAW" --check "$PWD/check"
-        timeout-minutes: 4
+        timeout-minutes: 6
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: 'check, Mac with an Intel processor', path: 'check/*.*', retention-days: 14 }

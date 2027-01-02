@@ -37,7 +37,7 @@ Player::~Player() { hands.end(); planner.end(); reader.end(); crew.reset(); }
 void Player::prepare (double r, int most, const juce::AudioWorkgroup& group) {
   hands.end(); planner.end(); reader.end();
   rate = r; maxBlock = most; fadeLength = juce::jmax (32, (int) (r * .005));
-  project = nullptr; maker = nullptr; levels.reset(); sounds.clear(); pending = nullptr; acts.clear(); bin.clear(); used.clear();
+  project = nullptr; maker = nullptr; wrong.clear(); stuck.clear(); levels.reset(); sounds.clear(); pending = nullptr; acts.clear(); bin.clear(); used.clear();
   incoming = nullptr; current = nullptr; leaving = nullptr; act = nullptr;
   sounding = false; blend = 0; count.at = -1; click = -1; inCount = false;
   spareL.assign ((size_t) most, 0); spareR.assign ((size_t) most, 0);
@@ -114,6 +114,7 @@ double Player::planned() const {
   const auto* a = current.load();
   return wish.play && a && a->jump == jump ? (double) (std::min (a->show.ready(), a->fetched.load()) - a->played) / rate : FOREVER;
 }
+std::string Player::refused() const { const juce::ScopedLock sl (lock); return wrong.empty() ? stuck : wrong; }
 bool Player::ready() const {
   const juce::ScopedLock sl (lock);
   return built == turn && ! pending;
@@ -420,7 +421,7 @@ void Player::turnAll (const std::vector<std::shared_ptr<Act>>& here) {
 void Player::renew() {
   Maker make;
   { const juce::ScopedLock sl (lock); make = std::exchange (maker, nullptr); stale = false; }
-  if (make) try { auto p = make(); const juce::ScopedLock sl (lock); project = std::move (p); ++version; } catch (const std::exception&) {} // a project that cannot be played. What was there before goes on
+  if (make) try { auto p = make(); const juce::ScopedLock sl (lock); project = std::move (p); ++version; wrong.clear(); } catch (const std::exception& e) { const juce::ScopedLock sl (lock); wrong = e.what(); } // a project that cannot be played. What was there before goes on
 }
 
 /* Gets the song ready that stands still, for what is played by hand. */
@@ -484,13 +485,13 @@ std::shared_ptr<Player::Act> Player::build() {
   }
   std::shared_ptr<Act> x;
   try { x = std::make_shared<Act> (*p, s, rate, maxBlock, (double) from / rate, options); }
-  catch (const std::exception&) { return none(); }
+  catch (const std::exception& e) { { const juce::ScopedLock sl (lock); stuck = e.what(); } return none(); }
   x->turn = now; x->jump = jumps; x->follows = before; x->joins = x->base = joins; x->catching = along; x->made = juce::Time::getMillisecondCounter();
   if (x->show.graph.streams().empty()) x->fetched = NEVER;
   took = (juce::Time::getMillisecondCounterHiRes() - start) / 1000;
   const juce::ScopedLock sl (lock);
   if (levels) x->show.graph.steer (*levels, true);
-  built = now;
+  built = now; stuck.clear();
   acts.push_back (x);
   pending = x;
   return x;

@@ -141,11 +141,11 @@ void Rack::sense() {
 void Rack::move (const Line& l, const Value& v) {
   now[l.id] = v;
   if (auto* x = link (l.group)) x->effect->move (l.key, v);
-  else if (player) player->move (l.key, v);
+  else if (player && l.group.starts_with ("snd.")) player->move (l.key, v);
 }
 void Rack::apply (const Told& t) {
   if (auto* x = link (t.group)) { x->effect->apply(); x->effect->settle(); }
-  else if (player) player->moved (std::string_view (t.group).substr (5 + type.size()), t.keys);
+  else if (player && t.group.starts_with ("snd.")) player->moved (std::string_view (t.group).substr (5 + type.size()), t.keys);
   sense();
 }
 

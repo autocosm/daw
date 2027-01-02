@@ -72,6 +72,8 @@ public:
   int helpers() const { return crew ? crew->helpers() : 0; }
   /* The loudest that a strip has played since the last call, on both sides. `id` is empty for the master. */
   std::pair<float, float> peak (std::string_view id);
+  /* Why what was opened last cannot be played, as it says itself. Nothing if it can. */
+  std::string refused() const;
   /* Whether Play would act at once. */
   bool ready() const;
   /* How many seconds beyond what has been played are planned and read from the disk, for a card that is faster than time. */
@@ -136,6 +138,7 @@ private:
   juce::CriticalSection lock;          // for what the planner and the reader share, and what is open. Never taken by the sound card's thread
   std::shared_ptr<const Project> project;
   Maker maker;                         // of the next one
+  std::string wrong, stuck;            // why it could not be made, and why what was made cannot be played
   std::optional<Levels> levels;        // what was turned since it was opened
   std::vector<Turned> turned;          // effects that somebody turns, and nobody has heard of yet
   bool stale = false, anew = false;    // the project is not what is heard now: `maker` has that. `anew`: it takes another show

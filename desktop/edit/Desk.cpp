@@ -488,6 +488,7 @@ void Desk::tick() {
   if (pool.tick()) { reading = true; notify(); }
   if (reading && ! pool.busy()) sync(); // all at once, since each time costs something
   if (! opened.empty() && ! pool.busy()) { if (say) say (opened + lostSounds (pool.lost (soundsOf (now)))); opened.clear(); if (arrived && ! resumed) arrived(); }
+  if (player.playing()) if (const auto why = player.refused(); ! why.empty()) { pause(); if (say) say ("This song can’t be played. The fault is in the app, and the song is not damaged (" + why + ")."); } // or the playhead would stand still without a word
   const auto t = juce::Time::getMillisecondCounter();
   if (opening && ! pool.busy() && t - openedAt > PROVEN) { opening = false; kept = false; }
   if (! kept && ! opening && ! held && t - lastEdit >= QUIET && ! worker.busy()) { kept = true; note(); }
