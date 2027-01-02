@@ -303,6 +303,16 @@ namespace {
     /* A room's answer, of any length, is what it is on paper: the work is only done at other times. */
     void rooms() {
       constexpr int Q = audio::QUANTUM, LONG = 300 * Q;
+      {
+        beginTest ("A sound that begins in its middle begins at the same sample as in Chrome, also by a hair");
+        auto sound = std::make_shared<audio::Sample>(); sound->rate = RATE; auto& x = sound->sides.emplace_back();
+        for (int i = 0; i < 1000; i++) x.push_back ((float) i);
+        for (const auto& [from, first] : { std::pair (700.4, 700.f), { 700.4990, 700.f }, { 700.4997, 701.f }, { 700.5, 701.f } }) {
+          audio::Context ctx (RATE);
+          auto& tape = ctx.make<audio::Tape> (sound); tape.setLoop (true); tape.start (0, from / RATE); ctx.commit();
+          ctx.begin(); expectEquals (tape.pull().side (0)[0], first, juce::String (from, 4)); ctx.end();
+        }
+      }
       for (const int length : { 1, 64, 65, 700, 1024, 1025, 5000, 8192, 8193, 30000 }) for (const int sides : { 1, 2, 4 }) {
         if (sides == 4 && length != 30000) continue;
         beginTest ("A room of " + juce::String (length) + " samples and " + juce::String (sides) + " sides");

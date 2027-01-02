@@ -366,9 +366,10 @@ namespace {
     void others (std::vector<std::string> left) {
       if (left.empty()) { told.add ("The other demo songs play as well."); finish ({}); return; }
       const String id (left.front()); left.erase (left.begin());
+      const auto before = shell.desk().song().name;
       shell.openDemo (id.toStdString());
-      until ("The demo song " + id + " was not opened.", 60, [this] { return dynamic_cast<ui::MissingSheet*> (shell.asked()) != nullptr; }, [this, id, left] {
-        shell.asked()->dismiss();
+      until ("The demo song " + id + " was not opened.", 60, [this, before] { const auto& d = shell.desk(); return d.song().name != before && d.busy().empty() && ! d.loading() && (shell.asked() || daw::Project::from (d.song().json()).missing().empty()); }, [this, id, left] {
+        if (shell.asked()) shell.asked()->dismiss();
         auto& d = shell.desk();
         d.playPause();
         until ("The demo song " + id + " was not played.", 30, [&d] { return d.player.position() > 1.5; }, [this, &d, left] { d.stop(); d.stop(); others (left); });
