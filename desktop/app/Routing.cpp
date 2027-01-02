@@ -20,6 +20,8 @@ void turnFreeze (Press& b) { if (b.icon == Icon::wait) { b.turn = (float) (juce:
 Colour paperOf (const Track& t) { const auto c = t.color < 0 ? BUS : palette (t.color); return t.isFrozen() ? Colour (222, 238, 247).interpolatedWith (c, .38f) : c; }
 void tint (juce::Component& c, const Track& t) { if (t.color < 0) tint (c, BUS); else tint (c, t.isFrozen() ? 0 : t.color); }
 bool follows (const Track& t, const char* lane) { return t.lane (lane); }
+bool stuck (Host& h, const std::string& id, const std::string& lane, const juce::String& what) { if (h.pen().could (id, lane)) return false; h.say (what + " follows its automation."); return true; }
+bool may (Host& h, const std::string& id, const std::string& lane, const juce::String& what) { if (h.pen().may (id, lane)) return true; h.say (what + " follows its automation."); return false; }
 double heard (const Desk& d, const Track& t, const char* lane, double set) {
   if (! t.lane (lane)) return set;
   const std::string_view id (lane);
@@ -34,9 +36,13 @@ Handle handleOf (Host& h, const std::string& id, const char* lane) {
   const std::string_view what (lane);
   const auto member = what == "volume" ? &daw::Strip::volume : what == "left" ? &daw::Strip::left : what == "right" ? &daw::Strip::right : &daw::Strip::pan;
   return { [&h, id, lane, member] { const auto* t = h.desk().at (id); return t ? heard (h.desk(), *t, lane, t->strip.*member) : 0; },
-           [&h, id, member] (double v) { h.desk().turn ([&] (Song& s) { turnStrip (s, id, [&] (daw::Strip& x) { x.*member = v; }); }); },
-           [&h, id, lane] { const auto* t = h.desk().at (id); return t && follows (*t, lane); },
+           [&h, id, lane, member] (double v) { if (h.pen().may (id, lane)) h.desk().turn ([&] (Song& s) { turnStrip (s, id, [&] (daw::Strip& x) { x.*member = v; }); }); },
+           [&h, id, lane] { return ! h.pen().could (id, lane); },
            [&h, id, volume = what == "volume"] { h.say ((volume ? "The volume of " : "The pan of ") + str (h.desk().song().stripName (id)) + " follows its automation."); } };
+}
+namespace {
+  constexpr const char* SIDES[] { "volume", "trimL", "trimR" }; // what makes the level of one side
+  bool open (Host& h, const std::string& id) { return std::ranges::all_of (SIDES, [&] (const char* x) { return h.pen().could (id, x); }); }
 }
 Handle sideOf (Host& h, const std::string& id, bool right) {
   return { [&h, id, right] {
@@ -46,13 +52,18 @@ Handle sideOf (Host& h, const std::string& id, bool right) {
              s.volume = heard (h.desk(), *t, "volume", s.volume); s.trimL = heard (h.desk(), *t, "trimL", s.trimL); s.trimR = heard (h.desk(), *t, "trimR", s.trimR);
              return std::max (Dial::volume.min, sideLevel (s, right));
            },
-           [&h, id, right] (double v) { h.desk().turn ([&] (Song& s) { if (auto* t = s.edit (id)) setSideLevel (t->strip, right, v); }); },
-           [&h, id] { const auto* t = h.desk().at (id); return t && (follows (*t, "volume") || follows (*t, "trimL") || follows (*t, "trimR")); },
+           [&h, id, right] (double v) { if (! open (h, id)) return; for (const char* x : SIDES) h.pen().may (id, x); h.desk().turn ([&] (Song& s) { if (auto* t = s.edit (id)) setSideLevel (t->strip, right, v); }); },
+           [&h, id] { return ! open (h, id); },
            [&h, id] { h.say ("The volume of " + str (h.desk().song().stripName (id)) + " follows its automation."); } };
 }
 Handle masterOf (Host& h) {
-  return { [&h] { const double v = h.desk().song().volume; return v <= .001 ? -60. : std::clamp (20 * std::log10 (v), -60., 6.); },
-           [&h] (double dB) { h.desk().turn ([&] (Song& s) { s.volume = dB <= -60 ? 0 : std::pow (10, dB / 20); }); }, {}, {} };
+  return { [&h] {
+             if (const auto v = moving::now (h.desk().song(), {}, "volume", h.desk().player.position()); v && v->is_number()) return std::clamp (v->get<double>(), -60., 6.);
+             const double v = h.desk().song().volume;
+             return v <= .001 ? -60. : std::clamp (20 * std::log10 (v), -60., 6.);
+           },
+           [&h] (double dB) { if (h.pen().may ({}, "volume")) h.desk().turn ([&] (Song& s) { s.volume = dB <= -60 ? 0 : std::pow (10, dB / 20); }); },
+           [&h] { return ! h.pen().could ({}, "volume"); }, [&h] { h.say ("The master volume follows its automation."); } };
 }
 
 // ---------- buses
@@ -200,7 +211,9 @@ void Routing::remove (const std::string& strip, const std::string& effect) {
   host.desk().change ([&] (Song& s) { removeEffect (s, strip, effect); });
   host.say ("Deleted " + label + " from " + name (strip) + ". Undo brings it back.");
 }
-void Routing::flip (const std::string& strip, const std::string& effect) { host.desk().change ([&] (Song& s) { if (auto* e = effectOf (s, strip, effect)) e->on = ! e->on; }); }
+void Routing::flip (const std::string& strip, const std::string& effect) {
+  if (may (host, strip, "fx." + effect + ".on", "Whether the effect is on")) host.desk().change ([&] (Song& s) { if (auto* e = effectOf (s, strip, effect)) e->on = ! e->on; });
+}
 void Routing::move (const std::string& strip, const std::string& effect, const std::string& to, int at) {
   if (placeOf (strip, effect) < 0 || ! host.desk().change ([&] (Song& s) { moveEffect (s, strip, effect, to, at); })) return;
   const auto& list = chainOf (host.desk().song(), to);

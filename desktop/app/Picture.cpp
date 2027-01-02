@@ -43,8 +43,9 @@ bool Subject::refresh() {
 void Subject::turn (const Changes& all, const std::string& key) {
   Changes free;
   for (const auto& c : all) {
-    if (moving (host.desk(), strip, "fx." + id + "." + c.first, dial (c.first))) { host.say (str (dial (c.first).label) + " follows its automation."); continue; }
-    if (valueOf (type, *had, c.first) != c.second) free.push_back (c);
+    const auto lane = "fx." + id + "." + c.first;
+    if (host.pen().could (strip, lane) && value (c.first) == (c.second.is_number() ? c.second.get<double>() : NAN)) continue;
+    if (valueOf (type, *had, c.first) != c.second || moving (host.desk(), strip, lane, dial (c.first))) if (may (host, strip, lane, str (dial (c.first).label))) free.push_back (c);
   }
   if (free.empty()) return;
   host.desk().adjust (id + "." + key, [&] (Song& s) { if (auto* e = effectOf (s, strip, id)) for (const auto& [f, v] : free) setField (type, e->data.edit(), f, v); });

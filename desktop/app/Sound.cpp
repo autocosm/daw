@@ -110,8 +110,9 @@ Sound::Sound (Host& h, const juce::File& own) : settings ({
       return ! p ? Json() : t->type == "drums" && single() ? drumValue (*p, id) : settingOf (t->type, *p, id);
     },
     [this] (const std::string& id, const Json& v) { edit ([&] (const std::string& type, Json& s) { if (auto* p = paramsIn (type, s)) { if (type == "drums" && single()) setDrum (*p, id, v); else setSetting (type, *p, id, v); } }); },
-    [this] (const Field& f) { const auto* t = track(); return t ? moving (host.desk(), t->id, lane (f.id), f.dial) : std::nullopt; },
-    [this] (const juce::String& label) { host.say (label + " follows its automation."); } }),
+    [this] (const Field& f) { const auto* t = track(); return t ? led (host, t->id, lane (f.id)) : std::nullopt; },
+    [this] (const Field& f, bool now) { const auto* t = track(); return ! t || (now ? may (host, t->id, lane (f.id), str (f.label)) : ! stuck (host, t->id, lane (f.id), str (f.label))); },
+    [this] (const Field& f) { const auto* t = track(); return t && ! host.pen().could (t->id, lane (f.id)); } }),
   host (h), shelf (own),
   views ({}, { "Graph", "Knobs", "Routing", "Modules" }, [this] { return (int) looks(); }, [this] (int i) { look ((SynthView::Look) i); }, 400), wave (h) {
   views.setTitle ("View"); addChildComponent (views); addAndMakeVisible (wave); page.addChildComponent (sampled);
@@ -325,8 +326,8 @@ void Sound::drum() {
     d.label = song.stripName (x.to);
     auto k = std::make_unique<Knob> (d, Handle {
       [this, strip, to = x.to] { const auto* y = host.desk().at (strip); const auto* z = y ? sendOf (*y, to) : nullptr; return z ? heard (host.desk(), *y, ("send." + to).c_str(), z->level) : 0; },
-      [this, strip, to = x.to] (double v) { host.desk().turn ([&] (Song& s) { setSend (s, strip, to, v); }); },
-      [this, strip, to = x.to] { const auto* y = host.desk().at (strip); return y && y->lane ("send." + to); },
+      [this, strip, to = x.to] (double v) { if (host.pen().may (strip, "send." + to)) host.desk().turn ([&] (Song& s) { setSend (s, strip, to, v); }); },
+      [this, strip, to = x.to] { return ! host.pen().could (strip, "send." + to); },
       [this] { host.say ("The send follows its automation."); } });
     k->dial = 42;
     page.addAndMakeVisible (*k);
@@ -376,8 +377,8 @@ void Sound::bus() {
       d.label = t->name;
       auto k = std::make_unique<Knob> (d, Handle {
         [this, id = t->id, to = b.id] { const auto* x = host.desk().at (id); const auto* y = x ? sendOf (*x, to) : nullptr; return y ? heard (host.desk(), *x, ("send." + to).c_str(), y->level) : 0; },
-        [this, id = t->id, to = b.id] (double v) { host.desk().turn ([&] (Song& x) { setSend (x, id, to, v); }); },
-        [this, id = t->id, to = b.id] { const auto* x = host.desk().at (id); return x && x->lane ("send." + to); },
+        [this, id = t->id, to = b.id] (double v) { if (host.pen().may (id, "send." + to)) host.desk().turn ([&] (Song& x) { setSend (x, id, to, v); }); },
+        [this, id = t->id, to = b.id] { return ! host.pen().could (id, "send." + to); },
         [this] { host.say ("The send follows its automation."); } });
       k->dial = 42;
       page.addAndMakeVisible (*k);

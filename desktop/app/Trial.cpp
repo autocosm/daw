@@ -18,6 +18,7 @@ namespace {
     Trial (ui::Shell& s, const std::function<void (const juce::String&)>& p) : shell (s), d (s.desk()), view (*s.tracks()), tools (view.tools), picture (p) {}
     void run();
     void notes();
+    void automation();
     void mixer();
     void drums();
     void tabs (const std::string& strip);
@@ -149,6 +150,73 @@ namespace {
     tools.pick (was); tools.pick (other, true);
     d.snap = snap;
     juce::ignoreUnused (SNARE, HAT, RIGHT);
+  }
+
+  /* The lanes: of a track, of the pedal inside a block of notes, of the gain of a block of sound, and of the master. */
+  void Trial::automation() {
+    enum { BASS = 3, AIR = 6, PIANO = 8 };
+    const bool snap = d.snap, was = view.moves.open();
+    const auto song = d.song();
+    const double bar = 240 / song.bpm;
+    d.snap = true;
+    view.zoomRows (48, 0); view.zoom (40, 0.); view.scrollTo (0, 0);
+    const int plain = view.rowsTall();
+    d.pick ({});
+    shell.keyPressed (juce::KeyPress ('a')); d.tick();
+    want (view.moves.open() != was && view.rowsTall() > plain + (int) song.tracks.size() * ui::Moves::MORE, "A does not show automation.");
+    const auto bass = row (BASS).id, air = row (AIR).id, piano = row (PIANO).id;
+    want (view.moves.offer (bass).getNumItems() >= 1, "There is nothing to choose below a track.");
+    ui::Curve* lane = nullptr;
+    const auto take = [&] (const std::string& owner, const std::string& id) {
+      view.moves.add (owner, id); d.tick();
+      lane = view.moves.find (owner, id); over = lane;
+      want (lane != nullptr, "There is no lane for " + str (id) + ".");
+      if (lane) { const int y = lane->getY(); want (y >= 0 && lane->getBottom() <= view.lanes.getHeight(), "The new lane for " + str (id) + " is out of sight."); }
+      return lane != nullptr;
+    };
+    const auto p = [&] (double t, double down_) { return juce::Point<float> ((float) view.at.x (t), (float) (down_ * lane->getHeight())); };
+    const auto press = [&] (juce::Point<float> x, int mods = 0) { down (x, mods); up (x, x, mods); };
+    const auto pull = [&] (juce::Point<float> a, juce::Point<float> b, int mods = 0) { down (a, mods); move (a, b, mods); up (a, b, mods); };
+    const auto points = [&] { const auto x = moving::pointsOf (d.song(), bass, "volume"); return x; };
+
+    if (take (bass, "volume")) {
+      press (p (bar, .25)); d.tick();
+      press (p (2 * bar, .75)); d.tick();
+      want (points().size() == 3 && same (points()[1].first, bar) && points()[1].second.get<double>() > points()[2].second.get<double>(), "Pressing in a lane does not make points.");
+      const auto song_ = d.song();
+      want (ui::handleOf (shell, bass, "volume").locked(), "A fader can be turned against its automation.");
+      once ("Dragging a point", [&] { pull (lane->spot (0, 2), lane->spot (0, 2) + juce::Point<float> ((float) (bar * view.at.pps) + 3, 0)); picture ("Lanes"); }, [&] { return points().size() == 3 && same (points()[2].first, 3 * bar); });
+      once ("A point that only goes up", [&] { pull (lane->spot (0, 1), lane->spot (0, 1) + juce::Point<float> (1, -5)); }, [&] { return same (points()[1].first, bar) && points()[1].second.get<double>() > song_.track (bass)->lanes->at (0).at ("points")[1][1].get<double>(); });
+      once ("A frame, and the arrows", [&] { pull (p (bar * .5, .02), p (bar * 2.5, .97), SHIFT); want (lane->chosen().size() == 2, "The frame does not pick two points."); lane->keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); }, [&] { return points()[1].first > bar + .01 && points()[2].first > 2 * bar + .01; });
+      once ("Copying points", [&] { lane->keyPressed (juce::KeyPress ('a', juce::ModifierKeys (KEY), 0)); lane->keyPressed (juce::KeyPress ('c', juce::ModifierKeys (KEY), 0)); d.seek (4 * bar); lane->keyPressed (juce::KeyPress ('v', juce::ModifierKeys (KEY), 0)); d.seek (0); }, [&] { return points().size() == 6 && same (points()[4].first, 5 * bar, .01); });
+      once ("Deleting a point", [&] { down (lane->spot (0, 1)); up (lane->spot (0, 1), lane->spot (0, 1)); lane->keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)); }, [&] { return points().size() == 2; });
+      once ("A point at the playhead", [&] { d.seek (bar / 2); lane->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)); d.seek (0); }, [&] { return points().size() == 4 && same (points()[1].first, bar / 2, .01); });
+      once ("Deleting a lane", [&] { view.moves.drop (bass, "volume"); }, [&] { return points().empty() && ! view.moves.find (bass, "volume"); });
+      lane = view.moves.find (bass, "volume"); over = lane;
+    }
+    if (take (piano, "ctl.sustain")) {
+      const auto k = blocks (PIANO)[0];
+      once ("The pedal", [&] { press (p (k.start + bar, .1)); press (p (k.start + 1.5 * bar, .9)); picture ("Pedal"); }, [&] { const auto l = daw::edit::Steering::of (*row (PIANO).clip (k.id)).lists[0]; return l.size() == 2 && l[0].second == 1 && l[1].second == 0; }, 2);
+    }
+    if ((lane = view.moves.find (air, "block.gain"))) {
+      over = lane;
+      view.bring (lane->getY(), lane->getHeight());
+      const auto k = blocks (AIR)[0];
+      const double half = k.start + std::min (k.length / 2, 8.);
+      const auto flat = [&] { return juce::Point<float> ((float) view.at.x (half), lane->spot (0, 0).y); };
+      once ("The line of a gain lane", [&] { pull (flat(), flat() + juce::Point<float> (0, 8)); picture ("Gain lane"); }, [&] { return blocks (AIR)[0].gain < -2 && blocks (AIR)[0].curve.empty(); });
+      once ("A point in a gain lane", [&] { const auto at_ = flat(); press (at_); down (at_); up (at_, at_); event (at_, at_, juce::ModifierKeys::leftButtonModifier, 2, false, &juce::Component::mouseDoubleClick); pull (at_, at_ + juce::Point<float> (1, 9)); }, [&] { return blocks (AIR)[0].curve.size() == 3 && daw::edit::blocks::dbAt (blocks (AIR)[0], half - k.start) < -2; }, 2);
+    } else want (false, "There is no lane for the gain of a block.");
+    if (take ({}, "volume")) {
+      press (p (bar, .8)); d.tick();
+      want (moving::pointsOf (d.song(), {}, "volume").size() == 2 && ui::masterOf (shell).locked(), "The master has no automation.");
+      picture ("Master lane");
+    }
+    over = &view.lanes;
+    for (int i = 0; i < 12 && ! (d.song() == song) && d.canUndo(); i++) { d.undo(); d.tick(); }
+    want (d.song() == song, "The song is not what it was before its automation.");
+    view.showMoves (was); d.snap = snap;
+    view.zoomRows (66, 0); view.scrollTo (0, 0);
   }
 
   /* The piano roll, on the block at the beginning of the example's piano. */
@@ -687,7 +755,7 @@ namespace {
 juce::String tryField (ui::Shell& s, const std::string& strip, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.field (strip); return t.wrong; }
 juce::String tryDrums (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.drums(); return t.wrong; }
 juce::String tryMixer (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.mixer(); return t.wrong; }
-juce::String tryTools (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.run(); return t.wrong; }
+juce::String tryTools (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.run(); if (t.wrong.isEmpty()) t.automation(); return t.wrong; }
 juce::String tryNotes (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.notes(); return t.wrong; }
 
 std::vector<juce::File> makeArrivals (const juce::File& folder) {

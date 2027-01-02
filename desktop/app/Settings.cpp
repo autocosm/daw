@@ -12,10 +12,12 @@ namespace {
   }
 }
 
+Json Settings::now (const Field& f) const { if (source.moving) if (auto v = source.moving (f)) return std::move (*v); return source.get (f.id); }
+
 void Settings::show (const std::vector<Field>& list) {
-  std::map<std::string, Item> now;
+  std::map<std::string, Item> next;
   for (const auto& f : list) {
-    if (const auto had = items.find (f.id); had != items.end() && alike (had->second.field, f)) { had->second.field.group = f.group; now[f.id] = std::move (had->second); continue; }
+    if (const auto had = items.find (f.id); had != items.end() && alike (had->second.field, f)) { had->second.field.group = f.group; next[f.id] = std::move (had->second); continue; }
     Item x;
     x.field = f;
     const auto id = f.id;
@@ -23,25 +25,25 @@ void Settings::show (const std::vector<Field>& list) {
       juce::StringArray names;
       std::vector<Json> values;
       for (const auto& o : f.options) { names.add (str (o.label)); values.push_back (o.value); }
-      x.choice = std::make_unique<OneOf> (str (f.label), names, [this, id, values] { const auto it = std::ranges::find (values, source.get (id)); return it == values.end() ? -1 : (int) (it - values.begin()); }, [this, f, values] (int i) {
+      x.choice = std::make_unique<OneOf> (str (f.label), names, [this, f, values] { const auto it = std::ranges::find (values, now (f)); return it == values.end() ? -1 : (int) (it - values.begin()); }, [this, f, values] (int i) {
         if (i < 0 || i >= (int) values.size()) return;
-        if (source.moving && source.moving (f)) { if (source.refused) source.refused (str (f.label)); sync(); return; }
+        if (source.turn && ! source.turn (f, true)) { sync(); return; }
         source.set (f.id, values[(size_t) i]);
       }, std::ranges::all_of (values, [] (const Json& v) { return v.is_string() && OneOf::isWave (v.get<std::string>()); }) ? 2000 : 250);
       if (std::ranges::all_of (values, [] (const Json& v) { return v.is_string() && OneOf::isWave (v.get<std::string>()); })) { std::vector<std::string> kinds; for (const auto& v : values) kinds.push_back (v.get<std::string>()); x.choice->waves (kinds, f.label == f.group); }
     } else {
       x.knob = std::make_unique<Knob> (f.dial, Handle {
-        [this, f] { if (source.moving) if (const auto v = source.moving (f)) return *v; const auto v = source.get (f.id); return v.is_number() ? v.get<double>() : f.dial.standard; },
-        [this, id] (double v) { source.set (id, v); },
-        [this, f] { return source.moving && source.moving (f).has_value(); },
-        [this, f] { if (source.refused) source.refused (str (f.label)); } });
+        [this, f] { const auto v = now (f); return v.is_number() ? v.get<double>() : v.is_boolean() ? (double) v.get<bool>() : f.dial.standard; },
+        [this, f] (double v) { if (! source.turn || source.turn (f, true)) source.set (f.id, v); },
+        [this, f] { return source.locked && source.locked (f); },
+        [this, f] { if (source.turn) source.turn (f, false); } });
       x.knob->dial = 42;
       x.knob->setTitle (str (f.group.empty() ? f.label : f.group + ": " + f.label));
     }
     addAndMakeVisible (x.what());
-    now[f.id] = std::move (x);
+    next[f.id] = std::move (x);
   }
-  items = std::move (now);
+  items = std::move (next);
   groups.clear();
   for (const auto& f : list) {
     const auto name = str (f.group);

@@ -9,7 +9,7 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
 | 4 | The first version to work in | done: the window, the Tracks view, playing, opening and saving; editing blocks; the piano roll; the Mixer and knobs for everything; export |
-| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Ask Claude | in progress. Done: a tab for each effect, interface size, demo songs, bus colors, Noise Gate, gain lines on blocks, pictures to drag for all effects that it plays, the instruments' panels with the patch bay, the Play view with the steps of the drums, the Mix view with the Field, freezing tracks, what each track costs. To come: automation, Mastering, Stunts, Room and Clash, String Model, Sampler, Envelope Filter, De-Bleed, Ask Claude |
+| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Ask Claude | in progress. Done: a tab for each effect, interface size, demo songs, bus colors, Noise Gate, gain lines on blocks, pictures to drag for all effects that it plays, the instruments' panels with the patch bay, the Play view with the steps of the drums, the Mix view with the Field, freezing tracks, what each track costs, automation lanes and writing automation. To come: Mastering, Stunts, Room and Clash, String Model, Sampler, Envelope Filter, De-Bleed, Ask Claude |
 | 6 | Recording from inputs, MIDI keyboards and controllers | |
 | 7 | Installers | |
 
@@ -124,11 +124,13 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `edit/Import`, `edit/MidiFile` | Sound and MIDI files that become tracks and blocks |
 | `edit/Export` | A song as finished files: one mix, or one for each bus |
 | `edit/Freeze`, `edit/Load` | Recording what a track's notes sound like, and accepting that as audio; what the song asks of the computer, and why the sound dropped out |
+| `edit/Moving`, `edit/Stretches`, `edit/Pen` | What can move through the song, and the points of its lanes; the rows that are drawn, with the pedal, the wheels and the gain of blocks; recording what somebody turns |
 | `edit/Desk` | What the app has in hand: the open song, undo, what is chosen, its files and the player. It has no window, so that the tests can use it |
 | `edit/Store`, `edit/Pool` | Saving, opening and keeping what is not saved; the sounds and their pictures, read in the background |
 | `app/Shell`, `app/Commands` | The window: what lies where, and the keys; what the commands do, their menus, and files that are brought in |
 | `app/Tracks`, `app/Ribbons`, `app/Sheets` | The Tracks view, the two ribbons at the top, the windows that ask something |
 | `edit/Routes`, `edit/Fields` | Buses, sends and effect chains, and several tracks made into one; every setting of an effect or an instrument as something to turn or to choose |
+| `app/Moves` | The automation lanes below the tracks |
 | `app/Panel`, `app/PianoRoll`, `app/Keybed` | The panel below the tracks with its tabs; the piano roll in it; the keys, wheels and pedal at the foot |
 | `app/Mixer`, `app/Routing` | The Mixer; what can be done to buses, sends and effects from anywhere, and its menus |
 | `engine/Ears`, `edit/Placement` | The sound of every strip at once; where each sits by frequency, pan and loudness |

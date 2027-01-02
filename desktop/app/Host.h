@@ -1,6 +1,7 @@
 #pragma once
 /* What the parts of the window ask of the whole. */
 #include "../edit/Freeze.h"
+#include "../edit/Pen.h"
 #include "../edit/Touch.h"
 #include "Controls.h"
 
@@ -16,6 +17,8 @@ public:
   /* What is played by hand, and what is made of it while it is recorded. */
   virtual daw::edit::Touch& touch() = 0;
   virtual daw::edit::Take& take() = 0;
+  /* What writes automation. */
+  virtual daw::edit::Pen& pen() = 0;
   virtual void record() = 0; // or stops it
   /* Where the sound of every strip is, for whoever draws it. */
   virtual class Hearing& hearing() = 0;
@@ -73,9 +76,12 @@ public:
   virtual std::pair<float, float> peak (const std::string& strip) const = 0;
 };
 
-/* The settings of a strip that automation moves are shown as they are now, and cannot be turned. `lane` is "volume", "pan", "left" or "right". */
+/* The settings of a strip that automation moves are shown as they are now, and cannot be turned unless that is recorded. `lane` is "volume", "pan", "left" or "right". */
 double heard (const daw::edit::Desk&, const daw::edit::Track&, const char* lane, double set);
 bool follows (const daw::edit::Track&, const char* lane);
+/* Says that a setting follows its automation, if it does and somebody cannot turn it now. `may` is for the moment before it is turned, and gives back whether it can be. */
+bool stuck (Host&, const std::string& strip, const std::string& lane, const juce::String& what);
+bool may (Host&, const std::string& strip, const std::string& lane, const juce::String& what);
 Handle handleOf (Host&, const std::string& strip, const char* lane);
 /* The level of one side of a split strip. */
 Handle sideOf (Host&, const std::string& strip, bool right);

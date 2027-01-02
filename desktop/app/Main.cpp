@@ -176,8 +176,31 @@ namespace {
             told.add ("Recorded two notes, " + String (k.start + (*k.notes)[0].t - 1.5, 3) + " seconds after they were due.");
             picture ("Notes, recorded");
             d.stop(); d.undo(); shell.keybed()->setTyping (false);
-            bring();
+            write();
           });
+        });
+      });
+    }
+    /* Turns a knob that has no lane yet while automation is written. */
+    void write() {
+      auto& d = shell.desk();
+      const auto id = d.song().tracks[3]->id;
+      const auto before = d.song();
+      shell.tracks()->showMoves (true);
+      shell.pen().write (true);
+      d.seek (1); d.playPause();
+      auto knob = std::make_shared<ui::Handle> (ui::handleOf (shell, id, "volume"));
+      until ("It does not play while it writes automation.", 20, [&d] { return d.player.position() > 1.5; }, [this, &d, id, before, knob] {
+        knob->set (-10);
+        until ("It stopped while it wrote automation.", 20, [&d, knob] { knob->set (-10 - 4 * d.player.position()); return d.player.position() > 2.5; }, [this, &d, id, before, knob] {
+          shell.tracks()->reveal (id); picture ("Writing automation");
+          d.stop(); shell.pen().write (false); d.tick();
+          const auto points = daw::edit::moving::pointsOf (d.song(), id, "volume");
+          if (points.size() < 3 || points.back().first < 2 || std::abs (points.back().second.get<double>() + 20) > 3 || ! knob->locked()) { finish ("What was turned did not become automation: " + String (points.size()) + " points."); return; }
+          d.undo(); d.tick(); shell.tracks()->showMoves (false);
+          if (! daw::edit::moving::pointsOf (d.song(), id, "volume").empty() || d.song().track (id)->strip.volume != before.track (id)->strip.volume) { finish ("Undo does not take written automation away."); return; }
+          told.add ("A fader was turned while automation was written, and undone.");
+          bring();
         });
       });
     }

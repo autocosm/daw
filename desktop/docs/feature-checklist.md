@@ -141,8 +141,8 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 ## Automation
 
-- [ ] 5 · Lanes under tracks, buses and the master: draw, move, copy and delete points
-- [ ] 5 · Write automation: record any knob or point while the song plays
+- [x] 5 · Lanes under tracks, buses and the master, and of the gain of audio blocks: draw, move, copy and delete points
+- [x] 5 · Write automation: record any knob or point while the song plays, and the pedal and the wheels
 
 ## Mixer
 

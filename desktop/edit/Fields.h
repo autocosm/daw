@@ -17,6 +17,10 @@ struct Field {
   bool heeds = false;           // chooses another track. `options` has what it is without one
 };
 
+/* What the catalog says of a setting of an effect or an instrument, or nothing. */
+const Json* described (const std::string& type, const std::string& field, bool instrument);
+/* The group and the name that it is shown with. `data` is what a project keeps of the effect, and nothing for an instrument. */
+std::pair<std::string, std::string> placed (const std::string& type, const Json& described, const Json& data);
 /* Of an effect. `data` is what a project keeps of it. */
 std::vector<Field> fieldsOf (const std::string& type, const Json& data);
 /* How a setting of an effect is turned, whether or not it does anything now, and what there is to choose from if it is a list. */

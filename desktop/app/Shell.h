@@ -42,6 +42,7 @@ public:
   juce::PropertiesFile& settings() override { return settings_; }
   daw::edit::Touch& touch() override { return touch_; }
   daw::edit::Take& take() override { return take_; }
+  daw::edit::Pen& pen() override { return pen_; }
   void record() override;
   Hearing& hearing() override { return ears; }
   Main main() const override { return above; }
@@ -157,6 +158,7 @@ private:
   Desk desk_;
   daw::edit::Take take_ { desk_ };
   daw::edit::Touch touch_ { desk_, take_ };
+  daw::edit::Pen pen_ { desk_ };
   daw::edit::Freezer ice { desk_ };
   daw::edit::Workload work;
   Hearing ears { *this };

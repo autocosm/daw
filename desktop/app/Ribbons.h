@@ -29,7 +29,7 @@ private:
     bool hot = false; // the sound dropped out a moment ago
   };
   struct Master : juce::Component { // the fader rides on its own meter
-    explicit Master (Host& h) : host (h) { setTitle ("Master volume"); }
+    explicit Master (Host& h) : host (h), handle (masterOf (h)) { setTitle ("Master volume"); }
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
@@ -37,6 +37,8 @@ private:
     double place() const;
     void put (double);
     Host& host;
+    Handle handle;
+    bool held = false;
     Fall fall;
     double seen = -1, at = 0;
     float last = 0;
@@ -69,7 +71,7 @@ private:
   Host& host;
   Press sign { "4/4" };
   NumberField tempo;
-  Press play { Icon::play, "Play" }, stop { Icon::stop, "Stop" }, record { Icon::record, "Record notes" };
+  Press play { Icon::play, "Play" }, stop { Icon::stop, "Stop" }, record { Icon::record, "Record notes" }, write { Icon::write, "Write automation" };
   Press loop { Icon::loop, "Loop" }, click { Icon::click, "Metronome click" }, count { "1234" }, snap { Icon::snap, "Snap to grid" };
   Press mode { Icon::sun, "Switch to light mode" };
   int signWide = 0;
