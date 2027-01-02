@@ -26,7 +26,7 @@ cmake --build build --config Release --parallel
 
 The app's typeface, [Excon](https://www.fontshare.com/fonts/excon), is downloaded as well and built into the app, as its license allows. It must not lie in a repository. Without it, or with `-DDAW_FONT=OFF`, the app uses the computer's own.
 
-On Linux, the packages that JUCE needs are listed in [the workflow](../.github/workflows/desktop.yml). `-DDAW_APP=OFF` leaves out the app, and needs none of them.
+On Linux, the packages that JUCE needs are listed in [the workflow](../.github/workflows/desktop.yml). `-DDAW_APP=OFF` leaves out the app, and needs only `libcurl4-openssl-dev` of them, for downloading the Sampler's recordings.
 
 GitHub builds all three systems for every pull request that changes `desktop/` or `shared/`. The apps are at the bottom of the run's page, under Artifacts. They are not signed yet, so the first start needs a step more, see [Install](../README.md#desktop-app).
 
@@ -37,6 +37,8 @@ GitHub builds all three systems for every pull request that changes `desktop/` o
 `Homemade DAW` opens the projects of the Chrome version, from their folders or as a zip, and saves them again. What it can't play yet, it lists when a project opens, and keeps it in the project. Its four demo songs are in `shared/demos`. It keeps what has not been saved in its own folder a second after each change, and goes on from there at the next start, also after a crash. That folder, with the settings, is called "Homemade DAW" and lies in `~/Library/Application Support`, `%APPDATA%` or `~/.config`.
 
 ![The steps of the drums in the Play view of the desktop app](../docs/images/desktop-drums.png)
+
+![The String Model in the desktop app, with the string, its harmonics and its body to drag](../docs/images/desktop-strings.png)
 
 `--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks and notes, the Mixer, the tabs, every effect, every kind of sound and the steps of the drums, plays the four demo songs, brings files in, exports a mix and the buses, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else. With `--size 1024x660` the window is that large, as on a small screen. `--drums` tries only the drums, and `--effects` stops after the pictures of the effects.
 

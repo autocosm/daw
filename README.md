@@ -73,7 +73,7 @@ To build it yourself, see [Build and run](desktop/README.md#build-and-run).
 
 ## Status
 
-As of January 1, 2027. The Chrome version is fully built out. The desktop app is being ported from it in phases:
+As of January 2, 2027. The Chrome version is fully built out. The desktop app is being ported from it in phases:
 
 | Phase | What it brings | Status |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ As of January 1, 2027. The Chrome version is fully built out. The desktop app is
 | 2 | Engine: projects play and render as in Chrome | Done |
 | 3 | All instruments and effects | Done |
 | 4 | First version to work in: Tracks, block editing, piano roll, Mixer, export | Done |
-| 5 | The rest of the screens | In progress. Done: draggable effect pictures, instrument panels with the patch bay, the Mix view with the Field, Drums in Play, freeze, automation, the String Model and the Sampler, interface size. To come: Mastering, Stunts, Room and Clash, Ask Claude |
+| 5 | The rest of the screens | In progress. Done: all 21 effects with pictures to drag, all 8 sound modules with their panels and the patch bay, the Mix view with the Field, Drums in Play, freeze, automation, interface size. To come: Mastering, Stunts, Room and Clash, Ask Claude |
 | 6 | Recording from inputs, and MIDI keyboards | Planned |
 | 7 | Signed installers, and a user guide for the desktop app | Planned |
 
