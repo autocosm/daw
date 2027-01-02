@@ -9,7 +9,7 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
 | 4 | The first version to work in | done: the window, the Tracks view, playing, opening and saving; editing blocks; the piano roll; the Mixer and knobs for everything; export |
-| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Ask Claude | begun: a tab for each effect, interface size, demo songs, bus colors, Noise Gate, gain lines on blocks, pictures to drag for all effects that it plays, the instruments' panels with the patch bay, the Play view with the steps of the drums, the Mix view with the Field, freezing tracks, what each track costs |
+| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Ask Claude | in progress. Done: a tab for each effect, interface size, demo songs, bus colors, Noise Gate, gain lines on blocks, pictures to drag for all effects that it plays, the instruments' panels with the patch bay, the Play view with the steps of the drums, the Mix view with the Field, freezing tracks, what each track costs. To come: automation, Mastering, Stunts, Room and Clash, String Model, Sampler, Envelope Filter, De-Bleed, Ask Claude |
 | 6 | Recording from inputs, MIDI keyboards and controllers | |
 | 7 | Installers | |
 
@@ -36,7 +36,9 @@ GitHub builds all three systems for every pull request that changes `desktop/` o
 
 `Homemade DAW` opens the projects of the Chrome version, from their folders or as a zip, and saves them again. What it can't play yet, it lists when a project opens, and keeps it in the project. Its four demo songs are in `shared/demos`. It keeps what has not been saved in its own folder a second after each change, and goes on from there at the next start, also after a crash. That folder, with the settings, is called "Homemade DAW" and lies in `~/Library/Application Support`, `%APPDATA%` or `~/.config`.
 
-`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks and notes, the Mixer, the tabs, every effect and every kind of sound, opens a demo song, brings files in, exports a mix and the buses, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else. With `--size 1024x660` the window is that large, as on a small screen.
+![The steps of the drums in the Play view of the desktop app](../docs/images/desktop-drums.png)
+
+`--check <folder>` has it go through some work by itself: it makes an example song, opens it, plays it if there is a sound card, uses every tool for blocks and notes, the Mixer, the tabs, every effect, every kind of sound and the steps of the drums, opens a demo song, brings files in, exports a mix and the buses, changes the song, undoes that, saves it and opens it again, and leaves pictures and a report in the folder. It touches nothing else. With `--size 1024x660` the window is that large, as on a small screen. `--drums` tries only the drums, and `--effects` stops after the pictures of the effects.
 
 ### The test app
 
@@ -67,11 +69,11 @@ build/daw-tests edit      # editing, saving, undo and recovery
 build/daw-tests engine    # needs no recordings
 build/daw-tests reference # the test projects
 build/daw-tests presets   # every preset of every instrument and effect, 460 or so
-build/daw-tests songs     # opens, exports, edits and saves three whole songs
+build/daw-tests songs     # opens, exports, edits and saves whole songs
 node back.js              # then has Chrome open and export what was saved, and compares
 ```
 
-`record.js` also renders every preset of every instrument and effect in `shared/catalog.json`, and three made-up songs. The recordings are too big for the repository, but they come out the same each time. Make them again after a change to the sound of the Chrome version. GitHub runs `edit`, `engine` and `reference` for every pull request, but not `presets` and `songs`: run those yourself after a change to an instrument or an effect. `DAW_ONLY=effects/delay` picks some of them by name.
+`record.js` also renders every preset of every instrument and effect in `shared/catalog.json`, and a few made-up songs. The recordings are too big for the repository, but they come out the same each time. Make them again after a change to the sound of the Chrome version. GitHub runs `edit`, `engine` and `reference` for every pull request, but not `presets` and `songs`: run those yourself after a change to an instrument or an effect. `DAW_ONLY=effects/delay` picks some of them by name.
 
 How close it has to be: a millionth of full scale, which is what is left of rounding. Slopes of automation may be two millionths apart, since Chrome works them out with fewer digits. Where a sound has another sample rate than the song, the two convert it in different ways, and a difference of 0.4 % is allowed. A preset may be off by a thousandth of its own loudness (-60 dB). Most are below -100 dB. What is left is rounding that a bend or a loop of echoes makes larger.
 

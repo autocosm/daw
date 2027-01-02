@@ -13,7 +13,8 @@ There are two versions, and they open and save the same projects.
 | **[8 sound modules](docs/sounds/README.md), [21 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the String Model, the Sampler, the Envelope Filter and De-Bleed. With pictures to drag |
 | **Patch bay with cables and step sequencers** | Yes | Yes |
 | **[Mix view](docs/mix/README.md) with the Field** | Yes | Yes |
-| **A Room to place sounds in and Clash in the Mix view, automation lanes, [Play](docs/README.md) with drum patterns and stunts** | Yes | Not yet |
+| **[Drums](docs/sounds/drums.md) in the Play view: patterns, steps, and every drum a track of its own** | Yes | Yes |
+| **[Room](docs/mix/room.md) and Clash in the Mix view, automation lanes, [Stunts](docs/play/stunts.md) in the Play view** | Yes | Not yet |
 | **Freeze tracks, see what each track costs** | Yes | Yes |
 | **[Mastering view](docs/mastering.md), Ask Claude** | Yes | Not yet |
 | **Recording from a microphone or line input** | No | Planned |
@@ -71,7 +72,7 @@ To build it yourself, see [Build and run](desktop/README.md#build-and-run).
 
 ## Status
 
-As of December 27, 2026. The Chrome version is fully built out. The desktop app is being ported from it in phases:
+As of January 1, 2027. The Chrome version is fully built out. The desktop app is being ported from it in phases:
 
 | Phase | What it brings | Status |
 | --- | --- | --- |
@@ -80,7 +81,7 @@ As of December 27, 2026. The Chrome version is fully built out. The desktop app 
 | 2 | Engine: projects play and render as in Chrome | Done |
 | 3 | All instruments and effects | Done |
 | 4 | First version to work in: Tracks, block editing, piano roll, Mixer, export | Done |
-| 5 | The rest of the screens: draggable effect pictures, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Ask Claude | In progress |
+| 5 | The rest of the screens | In progress. Done: draggable effect pictures, instrument panels with the patch bay, the Mix view with the Field, Drums in Play, freeze, interface size. To come: automation, Mastering, Stunts, Room and Clash, Ask Claude, and the two sound modules and two effects that don't play yet |
 | 6 | Recording from inputs, and MIDI keyboards | Planned |
 | 7 | Signed installers, and a user guide for the desktop app | Planned |
 

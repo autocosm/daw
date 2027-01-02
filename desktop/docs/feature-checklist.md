@@ -90,7 +90,7 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [x] 5 · A small button that hides and shows the whole lower area
 - [x] 5 · A tab for each effect, in the order of the sound: lamp, dragging, names that give way, all of them in a menu; "+" with the effects by kind; presets as a list
 - [x] 5 · Interface size from 75 to 150%
-- [ ] 5 · Play, Arrange and Mix: the switch is there, Play and Mix come with their views
+- [x] 5 · Play, Arrange and Mix. Play has Drums so far, and Mix the Field
 - [x] 4 · Light and dark
 - [x] 4 · Knobs: drag, Shift for fine steps, double-click to put back, type a value
 - [x] 4 · Right-click menus on tracks, blocks, notes, drums, effects and sends
