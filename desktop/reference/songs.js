@@ -94,6 +94,32 @@ const Songs = {
     beat.setLanes(lanes);
   },
 
+  /* Two microphones in one room, and what each of them picks up of the other, in mono and in stereo, which De-Bleed takes out with automation. And Envelope Filters in all their ways. */
+  async spill(project) {
+    const {add, fx, notes, roll} = Songs.tools(project, 'Spill', 120), rate = 44100, n = rate * 12;
+    let seed = 11; const noise = () => (seed = seed * 16807 % 2147483647) / 1073741823.5 - 1;
+    const make = async (name, sides, f) => { const b = new AudioBuffer({length: n, numberOfChannels: sides, sampleRate: rate}); for (let c = 0; c < sides; c++) f(b.getChannelData(c), c); return project.pool.make(name, name, b, () => DAW.writeWav({left: b.getChannelData(0), right: b.getChannelData(sides - 1), rate}, 32).buffer); };
+    // the other microphone: hits with hiss and a tone in them, twice a second, and a voice of a few tones with pauses for this one
+    const hits = [0, 1].map(c => { const d = new Float32Array(n); let low = 0; for (let i = 0; i < n; i++) { const t = i / rate, u = t * 2 % 1; low += .3 * (noise() - low); d[i] = (.5 * low + .1 * noise()) * Math.exp(-u * 7) + .2 * Math.exp(-u * 4) * Math.sin(2 * Math.PI * (c ? 330 : 220) * t); } return d; });
+    const voice = Float32Array.from({length: n}, (_, i) => { const t = i / rate, on = t % 3 > 1.2 && t % 3 < 2.6 ? Math.min(1, (t % 3 - 1.2) * 20, (2.6 - t % 3) * 20) : 0; return on * .25 * [1, 2, 3, 5].reduce((s, k) => s + Math.sin(2 * Math.PI * 170 * k * t + .6 * Math.sin(2 * Math.PI * 5 * t)) / k, 0); });
+    const path = [[205, .3], [411, -.12], [902, .08], [2310, .05], [4007, -.03]], spill = (from, k) => i => path.reduce((s, [d, g]) => s + g * k * (from[i - d] ?? 0), 0);
+    const other = await make('hits', 1, d => d.set(hits[0])), wide = await make('wide', 2, (d, c) => d.set(hits[c]));
+    const mic = await make('voice', 1, d => { const s = spill(hits[0], 1); for (let i = 0; i < n; i++) d[i] = voice[i] + s(i) + .001 * noise(); });
+    const pair = await make('pair', 2, (d, c) => { const a = spill(hits[0], c ? .3 : .8), b = spill(hits[1], c ? .9 : .2); for (let i = 0; i < n; i++) d[i] = voice[i] * (c ? .7 : 1) + a(i) + b(i) + .001 * noise(); });
+    const track = (name, item, strip) => { const c = project.addChannel('audio', name); c.setStrip(strip); c.clips = [{id: name, kind: 'audio', name, fileId: item.id, start: 0, offset: 0, length: 12}]; return c; };
+    const one = track('Voice', mic, {volume: -6}), two = track('Hits', other, {volume: -60}), three = track('Pair', pair, {volume: -9}), four = track('Wide', wide, {volume: -12});
+    const a = fx(one, 'debleed', 'Snare without the hi-hat'), b = fx(three, 'debleed', 'Two singers in one room'), c = fx(one, 'envelope', 'Say yeah');
+    a.key = two.id; b.key = four.id; a.know(await a.learn(project)); b.know(await b.learn(project));
+    one.setLanes([{id: `fx.${a.id}.duck`, points: [[0, 0], [4, 30], [9, 6]]}, {id: `fx.${a.id}.cancel`, points: [[0, 1], [6, .2], [12, 1]]}]);
+    three.setLanes([{id: `fx.${b.id}.low`, points: [[2, 20], [5, 900], [9, 200]]}, {id: `fx.${b.id}.amount2`, points: [[3, 0], [8, 12]]}]);
+    const beat = add('drums', 'Drums', null, {volume: -8}, notes(roll({36: 'x...x...x..xx...', 38: '....x.......x...'}, 6, .25)));
+    const pad = add('synth', 'Pad', null, {volume: -14}, notes([[0, 8, 57], [0, 8, 60], [0, 8, 64], [8, 8, 55], [8, 8, 60], [8, 8, 64]])), bass = add('synth', 'Bass', 'Rubber bass', {volume: -8, stereo: false}, notes(Array.from({length: 48}, (_, i) => [i / 2, .45, [33, 33, 36, 31][i >> 3 & 3], i % 3 ? 70 : 110])));
+    const opened = fx(pad, 'envelope', 'Opened by the drums'), wah = fx(bass, 'envelope', 'Classic wah pedal'), moved = fx(four, 'envelope', 'Wide shimmer'); opened.key = beat.id; moved.set('link', 'apart');
+    pad.setLanes([{id: `fx.${opened.id}.start`, points: [[0, -50], [6, -20]]}, {id: `fx.${opened.id}.hold`, points: [[1, .02], [6, .3]]}, {id: `fx.${opened.id}.spread`, points: [[2, 0], [8, 1.5]]}]);
+    bass.setLanes([{id: `fx.${wah.id}.pedal`, points: [[0, 0], [2, 1], [4, .2], [7, .9]]}, {id: `fx.${wah.id}.mode`, points: [[0, 'pedal'], [8, 'follow'], [10, 'trigger']]}, {id: `fx.${wah.id}.drive`, points: [[3, 0], [9, 24]]}]);
+    four.setLanes([{id: `fx.${moved.id}.rate`, points: [[0, .5], [10, 6]]}, {id: `fx.${moved.id}.type`, points: [[0, 'peak'], [5, 'low'], [8, 'talk']]}]);
+  },
+
   /* What the songs above are made with. */
   tools(project, name, bpm) {
     project.edit(() => project.fresh(name));

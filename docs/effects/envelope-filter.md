@@ -155,4 +155,4 @@ For a pedal that rocks in time by itself, choose **Foot on the beat**.
 
 How far it opens depends on how loud the track is, so press **Set levels** after choosing a preset. Put it before a compressor: once the loudness is evened out, there is less for it to follow. On a bass, raise **Low cut** so that the low end stays solid while the rest moves.
 
-The Envelope Filter is in the Chrome version. The desktop app doesn't have it yet: it keeps the effect in the song, and plays the track without it.
+The Envelope Filter sounds the same in the Chrome version and in the desktop app.

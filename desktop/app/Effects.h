@@ -29,6 +29,7 @@ private:
   struct Kinds; struct Power;
   const daw::edit::Fx* now() const { return daw::edit::effectOf (host.desk().song(), strip, open); }
   std::vector<daw::edit::Field> fields() const;
+  void advise (const daw::edit::Preset&);
   void arrange();
   void look();
   Host& host;

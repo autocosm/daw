@@ -110,11 +110,23 @@ Effects::Effects (Host& h) : settings ({
   power->onClick = [this] { host.routing().flip (strip, open); };
   presets.pick = [this] (const Preset& p) {
     host.desk().change ([&] (Song& s) { const auto* t = strip.empty() ? nullptr : host.desk().at (strip); const bool wet = t && t->fx; if (auto* x = effectOf (s, strip, open)) usePreset (*x, p, wet); });
+    advise (p);
   };
   remove.size = 12.5f; remove.onClick = [this] { host.routing().remove (strip, open); };
 }
 Effects::~Effects() = default;
 
+/* What is left to do after a preset. */
+void Effects::advise (const Preset& p) {
+  const auto* e = now();
+  if (! e) return;
+  const auto& s = host.desk().song();
+  const auto key = e->data->is_object() ? e->data->value ("key", std::string()) : std::string();
+  const bool others = s.tracks.size() + s.buses.size() > 1, has = ! key.empty() && host.desk().at (key);
+  if (e->type == "debleed" && ! has) host.say (others ? "Now choose the other microphone under Take out." : "This needs another track to take out.");
+  if (e->type == "envelope" && p.group == "With another track" && ! has) host.say (others ? "Now choose the track it reacts to under Other track." : "This one needs another track to react to.");
+  if (e->type == "envelope" && p.group == "Wah pedal" && valueOf ("envelope", *e->data, "wobble") == 0) host.say ("Drag the pink point to play the pedal. With Write on, the moves are recorded while the song plays.");
+}
 std::vector<Field> Effects::fields() const {
   const auto* e = now();
   if (! e) return {};
@@ -188,7 +200,7 @@ void Effects::sync() {
   }
   if (view) view->sync();
   if (view) host.desk().player.glass.look (open, view->beside()); else host.desk().player.glass.leave (open);
-  settings.knobsFirst = e && view && (e->type == "eq" || e->type == "multiband" || e->type == "gate" || e->type == "width");
+  settings.knobsFirst = e && view && (e->type == "eq" || e->type == "multiband" || e->type == "gate" || e->type == "envelope" || e->type == "debleed" || e->type == "width");
   settings.show (fields());
   resized();
   repaint(); kinds->repaint(); presets.repaint();

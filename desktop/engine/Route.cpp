@@ -73,20 +73,20 @@ Route::Route (const Project& p, double rate) {
     int64_t at = start (c), need = 0;
     for (const auto& e : chain (c).effects) {
       at += e.latency (rate);
-      for (const auto& id : e.heeds()) if (const int k = place (id); k >= 0 && k != c && (c == MASTER || ! reaches (c, k))) need = std::max (need, through (k) - at);
+      for (const auto& id : e.heeds()) if (const int k = place (id); k >= 0 && k != c && (c == MASTER || ! reaches (c, k))) need = std::max (need, through (k) - at + e.sooner (rate));
     }
     return holds[c] = need;
   };
   through = [&] (int c) { return start (c) + held (c) + effects (c); };
 
-  /* An effect hears another track in time with what comes out of it. */
+  /* An effect hears another track in time with what comes out of it, or sooner. */
   const auto waits = [&] (int c) {
     std::vector<Timing::Waits> all;
     int64_t at = start (c) + held (c);
     for (const auto& e : chain (c).effects) {
       at += e.latency (rate);
       auto& mine = all.emplace_back();
-      for (const auto& id : e.keys()) if (const int k = place (id); k >= 0 && k != c) mine[id] = std::max<int64_t> (0, at - through (k));
+      for (const auto& id : e.keys()) if (const int k = place (id); k >= 0 && k != c) mine[id] = std::max<int64_t> (0, at - e.sooner (rate) - through (k));
     }
     return all;
   };

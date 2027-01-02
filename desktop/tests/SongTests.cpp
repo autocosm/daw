@@ -3,6 +3,7 @@
 #include "../edit/Blocks.h"
 #include "../edit/Export.h"
 #include "../edit/Fields.h"
+#include "../edit/Learn.h"
 #include "../edit/Routes.h"
 #include "DeskSet.h"
 
@@ -43,7 +44,7 @@ namespace {
     }
     void runTest() override {
       const auto home = juce::File (DAW_TESTS).getSiblingFile ("reference/out/songs");
-      for (const auto* song : { "example", "band", "machine", "sloped", "drums" }) try {
+      for (const auto* song : { "example", "band", "machine", "sloped", "drums", "spill" }) try {
         if (! juce::String (song).contains (juce::SystemStats::getEnvironmentVariable ("DAW_ONLY", {}))) continue;
         beginTest (juce::String ("The song \"") + song + "\"");
         const auto from = home.getChildFile (song);
@@ -54,6 +55,17 @@ namespace {
         if (x.desk.song().clips() == 0) continue;
         const auto make = [&] (const juce::String& called) { const auto done = Export (x.desk.song(), x.desk.pool, { .bits = 32 }, room.at, called.toStdString()).run ([] (double, const std::string&) { return true; }); logMessage ("  " + juce::String::fromUTF8 (done.note.c_str())); return done.file; };
         compare (make ("Mix"), from.getChildFile ("mix.wav"));
+        for (const auto& t : x.desk.song().tracks) for (const auto& e : t->effects) if (hasLearned (e)) { // learns the same from the same two tracks
+          auto then = x.desk.song(); // Chrome learned before the song had any other effects
+          for (auto& s : then.tracks) std::erase_if (s.edit().effects, [] (const auto& f) { return f.type != "debleed"; });
+          const auto got = Lesson (then, t->id, e.id, x.desk.pool, 44100).run ([] (double) { return true; });
+          expect (got.has_value(), "It learns nothing");
+          if (! got) continue;
+          const auto& was = e.data->at ("learned");
+          const auto n = [&] (const char* k, double by) { const double a = was.at (k).get<double>(), b = got->at (k).get<double>(); logMessage ("  " + juce::String (k) + ": " + juce::String (b, 6) + " here, " + juce::String (a, 6) + " in Chrome"); expectWithinAbsoluteError (b, a, by); };
+          n ("arrive", 1e-5); n ("fall", .2); n ("clean", .3); n ("level", .2); n ("high", .02 * was.at ("high").get<double>());
+          for (const char* k : { "first", "left" }) for (size_t i = 0; i < was.at (k).size(); i++) expectWithinAbsoluteError (got->at (k)[i].get<double>(), was.at (k)[i].get<double>(), .5, juce::String (k) + " " + juce::String (i));
+        }
         edit (x.desk); x.settle();
         const auto to = from.getChildFile ("edited");
         to.deleteRecursively();

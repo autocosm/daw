@@ -9,7 +9,7 @@ The Homemade DAW as an app of its own for Mac, Windows and Linux, in C++. It is 
 | 2 | The engine: projects with blocks of sound, played and rendered | done |
 | 3 | All instruments and effects: they play from a project, the screens to change them come later | done |
 | 4 | The first version to work in | done: the window, the Tracks view, playing, opening and saving; editing blocks; the piano roll; the Mixer and knobs for everything; export |
-| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Ask Claude | in progress. Done: a tab for each effect, interface size, demo songs, bus colors, Noise Gate, gain lines on blocks, pictures to drag for all effects that it plays, the instruments' panels with the patch bay, the Play view with the steps of the drums, the Mix view with the Field, freezing tracks, what each track costs, automation lanes and writing automation. To come: Mastering, Stunts, Room and Clash, String Model, Sampler, Envelope Filter, De-Bleed, Ask Claude |
+| 5 | The rest of the screens: effect pictures to drag, the Field, automation, Mastering, patch bay, Drums in Play, freeze, Ask Claude | in progress. Done: a tab for each effect, interface size, demo songs, bus colors, Noise Gate, gain lines on blocks, Envelope Filter and De-Bleed, pictures to drag for all effects, the instruments' panels with the patch bay, the Play view with the steps of the drums, the Mix view with the Field, freezing tracks, what each track costs, automation lanes and writing automation. To come: Mastering, Stunts, Room and Clash, String Model, Sampler, Ask Claude |
 | 6 | Recording from inputs, MIDI keyboards and controllers | |
 | 7 | Installers | |
 
@@ -123,6 +123,7 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `edit/Roll`, `edit/Touch`, `edit/Take` | Editing the notes of a block; what is played by hand, wherever it comes from; recording it |
 | `edit/Import`, `edit/MidiFile` | Sound and MIDI files that become tracks and blocks |
 | `edit/Export` | A song as finished files: one mix, or one for each bus |
+| `edit/Learn`, with `engine/effects/BleedLearn` | How De-Bleed learns from two tracks in the background |
 | `edit/Freeze`, `edit/Load` | Recording what a track's notes sound like, and accepting that as audio; what the song asks of the computer, and why the sound dropped out |
 | `edit/Moving`, `edit/Stretches`, `edit/Pen` | What can move through the song, and the points of its lanes; the rows that are drawn, with the pedal, the wheels and the gain of blocks; recording what somebody turns |
 | `edit/Desk` | What the app has in hand: the open song, undo, what is chosen, its files and the player. It has no window, so that the tests can use it |
@@ -139,7 +140,7 @@ How close it has to be: a millionth of full scale, which is what is left of roun
 | `app/MixView`, `app/Field` | The Mix view and its tabs; the Field, which is also in the EQ |
 | `edit/Patching` | The cables, modules and step sequencers of the two synths: what can be plugged where, and what it does then |
 | `app/Sound`, `app/Effects`, `app/Settings` | What a track sounds like and its effects, with plain knobs for all of it |
-| `app/Picture`, `app/Pictures`, `app/PictureEq`, `app/PictureBands`, `app/PictureMotion`, `app/PictureSpace`, `app/PictureDistortion`, `app/PicturePhase`, `app/PictureWidth` | What the pictures of effects share (points to drag, the live spectrum, S); the pictures themselves |
+| `app/Picture`, `app/Pictures`, `app/PictureEq`, `app/PictureBands`, `app/PictureEnvelope`, `app/PictureBleed`, `app/PictureMotion`, `app/PictureSpace`, `app/PictureDistortion`, `app/PicturePhase`, `app/PictureWidth` | What the pictures of effects share (points to drag, the live spectrum, S); the pictures themselves |
 | `app/Synths`, `app/PictureSound`, `app/PatchBay` | The panels of the two synths: graph, knobs, cables and modules; the pictures of a filter, envelopes, harmonics, steps, a sample and the scope |
 | `app/Frozen`, `app/Load` | What a frozen track shows instead of its instruments and notes; the window under Load |
 | `app/Exporting` | The window for exports |

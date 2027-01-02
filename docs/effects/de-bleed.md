@@ -116,4 +116,4 @@ A/B and Hear removed are only for listening, and are never saved or exported.
 - It needs the other microphone. For noise that is only on one track, use the [Noise Gate](noise-gate.md).
 - The sound comes out about 66 ms late at 44.1 kHz, and all other tracks wait for it, so playback and export stay in time.
 
-De-Bleed is in the Chrome version. The desktop app doesn't have it yet: it keeps the effect in the song, and plays the track without it.
+De-Bleed sounds the same in the Chrome version and in the desktop app, and learns the same from the same two tracks.

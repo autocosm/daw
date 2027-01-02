@@ -43,7 +43,7 @@ namespace {
     }
     /* Opens every effect that has a picture on a track while the song plays. */
     void effects (size_t i) {
-      static constexpr std::pair<const char*, int> ALL[] { { "eq", 3 }, { "graphic", 2 }, { "gain", 1 }, { "compressor", 1 }, { "multiband", 2 }, { "gate", 1 }, { "gate", 4 }, { "saturation", 2 }, { "reverb", 1 }, { "maximizer", 1 },
+      static constexpr std::pair<const char*, int> ALL[] { { "eq", 3 }, { "graphic", 2 }, { "gain", 1 }, { "compressor", 1 }, { "multiband", 2 }, { "gate", 1 }, { "gate", 4 }, { "envelope", 1 }, { "envelope", 7 }, { "envelope", 12 }, { "envelope", 16 }, { "envelope", 22 }, { "debleed", 1 }, { "saturation", 2 }, { "reverb", 1 }, { "maximizer", 1 },
         { "phaser", 2 }, { "flanger", 1 }, { "chorus", 1 }, { "ring", 7 }, { "rotary", 2 }, { "delay", 5 }, { "delay", 13 }, { "space", 12 }, { "distortion", 2 }, { "phase", 11 }, { "width", 3 } }; // and a preset of each
       auto& d = shell.desk();
       const auto id = d.song().tracks[3]->id;
@@ -53,16 +53,26 @@ namespace {
         return;
       }
       const auto [type, preset] = ALL[i];
-      d.change ([&, t = type, p = preset] (daw::edit::Song& s) { s.edit (id)->effects.clear(); usePreset (*effectOf (s, id, daw::edit::addEffect (s, id, t)), daw::edit::presetsOf (t)[(size_t) p], false); });
+      d.change ([&, t = type, p = preset] (daw::edit::Song& s) { s.edit (id)->effects.clear(); auto* e = effectOf (s, id, daw::edit::addEffect (s, id, t)); usePreset (*e, daw::edit::presetsOf (t)[(size_t) p], false); if (e->type == "debleed") daw::edit::setField (e->type, e->data.edit(), "key", s.tracks[4]->id); });
+      const bool learns = std::string_view (type) == "debleed";
       shell.routing().open (id); d.tick();
-      const auto since = juce::Time::getMillisecondCounter();
-      until (String ("The picture of this effect has no sound: ") + type, 20, [this, since] { const auto* p = shell.effects()->picture(); return p && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 1500u : 700u))); },
+      if (learns) { shell.learner().press (id, d.song().track (id)->effects[0].id); shell.learner().tick(); picture ("De-Bleed learns"); }
+      until (String ("The picture of this effect has no sound: ") + type, 20, [this, since = juce::Time::getMillisecondCounter(), learning = learns, id, part = -1.]() mutable {
+          const auto* p = shell.effects()->picture(); auto& desk = shell.desk();
+          if (learning) { // how long that takes is up to the computer, so the time begins anew as long as it gets on
+            const auto& e = desk.song().track (id)->effects[0];
+            if (const auto now = shell.learner().making (e.id); now && *now > part) { part = *now; waiting.end = juce::Time::getMillisecondCounter() + 20000; }
+            if (! hasLearned (e)) { if (! shell.learner().busy()) problem = "De-Bleed has learned nothing: " + shell.said(); return false; }
+            learning = false; since = juce::Time::getMillisecondCounter(); waiting.end = since + 20000;
+            if (card) { if (! desk.player.playing()) desk.playPause(); desk.seek (4); } // the song may be nearly over by now
+          }
+          return p && (! card || (p->heard() && juce::Time::getMillisecondCounter() - since > (onlyEffects ? 1500u : 700u))); },
         [this, i, type] {
           auto* p = shell.effects()->picture();
           const double from = juce::Time::getMillisecondCounterHiRes();
           for (int k = 0; k < 10; k++) p->createComponentSnapshot (p->getLocalBounds());
           if (const double ms = (juce::Time::getMillisecondCounterHiRes() - from) / 10; ms > slowest.first) slowest = { ms, type };
-          picture ("Effect " + String (i + 1) + ", " + type); shell.desk().undo(); shell.desk().tick(); effects (i + 1); });
+          picture ("Effect " + String (i + 1) + ", " + type); if (std::string_view (type) == "debleed") shell.desk().undo(); shell.desk().undo(); shell.desk().tick(); effects (i + 1); });
     }
     /* The same with the panels of instruments. */
     void instruments (int i) {

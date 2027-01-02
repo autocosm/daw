@@ -4,6 +4,7 @@
 #include "../edit/Fields.h"
 #include "../edit/Routes.h"
 #include "../engine/Player.h"
+#include "../engine/effects/Bleed.h"
 
 #include <juce_core/juce_core.h>
 
@@ -32,9 +33,16 @@ namespace {
       edit::Song s;
       for (const char* name : { "One", "Two" }) { const auto id = addTrack (s, "audio", name); auto& t = *s.edit (id); edit::Clip k; k.id = edit::newId(); k.fileId = "x"; k.sound = true; k.length = 8; t.clips.push_back (k); t.effects.clear(); if (s.tracks.size() == 1) t.effects.push_back (fx); }
       s.edit (s.tracks[1]->id)->strip.volume = -40;
+      if (fx.type == "debleed") s.edit (s.tracks[0]->id)->effects[0].data.edit()["key"] = s.tracks[1]->id;
       return std::make_shared<Project> (Project::from (s.json()));
     }
-    static Effect turned (const edit::Fx& fx) { Json d = *fx.data; d["id"] = fx.id; d["type"] = fx.type; d["on"] = fx.on; return Effect::from (d); }
+    /* A De-Bleed does nothing before it has learned: here that the other track comes half as loud, and two milliseconds later. */
+    static void teach (edit::Fx& fx) {
+      std::vector<uint8_t> bytes (8192 * 2); bytes[(882 + 88) * 2] = 0xff; bytes[(882 + 88) * 2 + 1] = 0x7f;
+      const auto flat = [] (double v) { auto a = Json::array(); for (int i = 0; i < daw::fx::BLEED_BANDS; i++) a.push_back (v); return a; };
+      fx.data.edit()["learned"] = Json { { "rate", RATE }, { "refs", 1 }, { "sides", 1 }, { "first", flat (-6) }, { "left", flat (-16) }, { "fall", 10 }, { "clean", 5 }, { "level", -6 }, { "arrive", 88 / RATE }, { "high", .5 }, { "data", juce::Base64::toBase64 (bytes.data(), bytes.size()).toStdString() } };
+    }
+    static Effect turned (const edit::Fx& fx, const std::string& key = {}) { Json d = *fx.data; if (! key.empty()) d["key"] = key; d["id"] = fx.id; d["type"] = fx.type; d["on"] = fx.on; return Effect::from (d); }
 
     struct Take { std::vector<float> l, r; };
     /* Plays on for some blocks, with the plan a second ahead as in the player. */
@@ -104,6 +112,7 @@ namespace {
         const bool echoes = type == "delay" || type == "reverb" || type == "space"; // what came before is heard for long
         auto base = edit::freshEffect (type);
         if (const auto& all = edit::presetsOf (type); all.size() > 1) edit::usePreset (base, all[1], false);
+        if (type == "debleed") teach (base);
         for (const auto& f : edit::fieldsOf (type, *base.data)) {
           if (f.heeds) continue;
           std::vector<Json> goals;
@@ -117,7 +126,7 @@ namespace {
             Show a (*before, sounds, RATE, BLOCK), b (*after, sounds, RATE, BLOCK), old (*before, sounds, RATE, BLOCK);
             Take x, y, z;
             play (a, 60, x); play (b, 60, y); play (old, 60, z);
-            const bool live = a.turn ({ before->channels[0].id, turned (next) });
+            const bool live = a.turn ({ before->channels[0].id, turned (next, before->channels[0].effects[0].key) });
             const bool another = after->channels[0].effects[0].latency (RATE) != before->channels[0].effects[0].latency (RATE);
             expect (live != another, what + (live ? " should take another show" : " should not take another show"));
             if (! live) continue;

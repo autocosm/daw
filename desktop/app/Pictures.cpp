@@ -396,6 +396,8 @@ std::unique_ptr<Picture> pictureOf (Subject& s) {
   if (s.type == "eq") return eqPicture (s);
   if (s.type == "multiband") return multibandPicture (s);
   if (s.type == "gate") return gatePicture (s);
+  if (s.type == "envelope") return envelopePicture (s);
+  if (s.type == "debleed") return bleedPicture (s);
   if (s.type == "delay") return delayPicture (s);
   if (s.type == "space") return spacePicture (s);
   if (s.type == "distortion") return distortionPicture (s);

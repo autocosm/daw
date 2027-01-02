@@ -124,11 +124,12 @@ int64_t Effect::latency (double rate) const {
   const auto taps = [rate] (const std::string& quality) -> int64_t { const int64_t n = quality == "low" ? 4096 : quality == "medium" ? 8192 : quality == "high" ? 16384 : 0; return rate > 64000 ? n * 2 : n; };
   const auto samples = [rate] (double seconds) { return (int64_t) whole (seconds * rate); };
   if (type == "eq") return taps (text (data, "linear")) / 2;
-  if (type == "saturation") return 192;
+  if (type == "saturation" || type == "envelope") return 192;
   if (type == "distortion") return 384;
   if (type == "maximizer") return samples (.008) + samples (.0015) + 16;
   if (type == "multiband") { const auto phase = text (params, "phase", "natural"); return phase == "natural" ? samples (std::clamp (number (params, "ahead"), 0.0, .02)) : taps (phase) / 2; }
   if (type == "gate") return samples (number (params, "ahead"));
+  if (type == "debleed") return key.empty() ? 0 : samples (.02) + (rate > 64000 ? 4096 : 2048);
   if (type == "phase") {
     bool turned = number (params, "mono", 20) > 20;
     for (const char* knob : { "rotate", "turn1", "turn2", "turn3", "turn4" }) turned = turned || number (params, knob) != 0;
@@ -136,9 +137,10 @@ int64_t Effect::latency (double rate) const {
   }
   return 0;
 }
+int64_t Effect::sooner (double rate) const { return type == "debleed" ? latency (rate) : 0; }
 bool Effect::idle() const {
   if (! text (data, "listen").empty()) return false; // somebody hears a part of it
-  if (! on) return true;
+  if (! on || (type == "debleed" && (key.empty() || ! at (data, "learned").is_object()))) return true; // that one has to learn first
   if (type != "eq" || std::abs (number (data, "gain")) > .01) return false;
   for (const auto& b : at (data, "bands")) {
     const auto kind = text (b, "type");
@@ -286,7 +288,7 @@ Project::Place Project::place (std::string_view id) const {
 }
 
 bool knowsEffect (std::string_view type) {
-  static const std::set<std::string, std::less<>> all { "eq", "graphic", "gate", "gain", "width", "compressor", "multiband", "maximizer", "reverb", "saturation", "distortion", "phaser", "flanger", "chorus", "delay", "ring", "rotary", "space", "phase" };
+  static const std::set<std::string, std::less<>> all { "eq", "graphic", "gate", "gain", "width", "compressor", "multiband", "maximizer", "reverb", "saturation", "distortion", "phaser", "flanger", "chorus", "envelope", "debleed", "delay", "ring", "rotary", "space", "phase" };
   return all.contains (type);
 }
 bool knowsSource (std::string_view type) {

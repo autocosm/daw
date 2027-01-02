@@ -79,8 +79,8 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [x] 3 · Width: four bands (22)
 - [x] 3 · Maximizer (11)
 - [x] 5 · Noise Gate: gate, expander and ducker
-- [ ] 5 · Envelope Filter: auto-wah, wah pedal, vowels (26)
-- [ ] 5 · De-Bleed: takes one microphone out of another
+- [x] 5 · Envelope Filter: auto-wah, wah pedal, vowels (26)
+- [x] 5 · De-Bleed: takes one microphone out of another, and learns how by itself
 - [x] 3 · Any effect in any order on tracks, buses and the master; off keeps its delay, so nothing moves
 
 ## The window

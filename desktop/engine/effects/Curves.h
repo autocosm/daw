@@ -47,6 +47,13 @@ double sweepWave (const Settings&, double turns);
 double sweptTo (const Settings&, double turns);
 double sweptDb (const Settings&, double f, double at);
 
+/* The Envelope Filter: one filter or some side by side, each with a `q` and a place in `times` for every stage, as its blocks want them. How far a level opens
+   it, from 0 to 1. And what it does to a frequency when it is `place` of the way open and `octaves` off to one side, in decibels, without Drive. */
+struct WahFilter { audio::Biquad::Type type; double rest, open; std::vector<double> q; double gain, boost = 0; std::array<double, 2> times { 1, 1 }; };
+std::vector<WahFilter> wahFilters (const Settings&);
+double wahReach (const Settings&, double level);
+double wahDb (const Settings&, const std::vector<WahFilter>&, double f, double place, double octaves, double rate);
+
 /* Seconds between the repeats of a delay, left and right, or how long a step is. A sound sent to one side: what reaches that side and the other. */
 extern const std::array<double, 14> DELAY_NOTES; // quarter notes
 std::array<double, 2> delayTimes (const Settings&, double beat);

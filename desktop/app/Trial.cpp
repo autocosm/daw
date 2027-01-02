@@ -711,6 +711,32 @@ namespace {
     every ("distortion", "Classic crunch", { { "Focus", { "focusFreq", "focus" } }, { "Low", { "lowFreq", "low" } }, { "Mid", { "midFreq", "mid" } }, { "High", { "highFreq", "high" } }, { "Tight", { "tight" } }, { "Top", { "top" } }, { "Clean below", { "clean" } }, { "Drive and lean", { "lean", "drive" } } });
     every ("phase", "", { { "Turn 1", { "freq1", "turn1" } }, { "Turn 2", { "freq2", "turn2" } }, { "Turn 3", { "freq3", "turn3" } }, { "Turn 4", { "freq4", "turn4" } }, { "Rotate", { "rotate" } }, { "Mono below", { "mono" } }, { "Time", { "delay" } } });
     every ("width", "Pad all around", { { "Band 2", { "width2", "split1" } }, { "Band 2 spread", { "spread2" } }, { "Band 2 pan", { "pan2" } }, { "Border 1", { "split1" } }, { "Mono below", { "under" } } });
+    every ("envelope", "Rubber envelope", { { "Rest", { "rest", "res" } }, { "Peak", { "open", "res" } }, { "Start", { "start" } }, { "Full", { "full" } }, { "Attack", { "attack" } }, { "Release", { "release" } }, { "Bend", { "bend" } }, { "Reacts up to", { "high" } }, { "Reacts from", { "low" } } });
+    every ("envelope", "Synth pluck", { { "Hold", { "hold" } }, { "Dynamics", { "dyn" } } });
+    every ("envelope", "Classic wah pedal", { { "Pedal", { "pedal" } }, { "Wobble", { "rate", "wobble" } } });
+    every ("envelope", "Say yeah", { { "Rest vowel", { "f2a", "f1a" } }, { "Peak vowel", { "f2b", "f1b" } } });
+    once ("The S of the Envelope Filter", [&] { open ("envelope", "Funky auto-wah"); pull ("S", 0, 0); want (d.listening() == "key", "S does not play what it reacts to."); d.change ([&] (Song& s) { setField ("envelope", effectOf (s, id, fx()->id)->data.edit(), "mode", "pedal"); }); d.tick(); shell.follow(); want (d.listening().empty(), "It goes on with the pedal."); }, [&] { return true; }, 2);
+    once ("De-Bleed without another track", [&] { open ("debleed", "Podcast, two people"); want (! pic()->node ("Point 1")->isVisible() && ! pic()->node ("Length and Cancel")->isVisible(), "It shows what it has not learned."); pull ("Duck", 0, 20); want (value ("duck") > 20, "Duck does not move."); }, [&] { return true; }, 2);
+    {
+      std::string other; for (const auto& t : d.song().tracks) if (t->id != id && ! t->clips.empty()) { other = t->id; break; }
+      once ("De-Bleed learns when a track is chosen", [&] {
+        open ("debleed", "Podcast, two people"); ui::Choice* list = nullptr; for (auto* c : pic()->head()->getChildren()) if (c->getTitle() == "Take out") list = dynamic_cast<ui::Choice*> (c);
+        if (! list) { want (false, "There is no list of tracks."); return; }
+        for (int i = 0; i < list->getNumItems(); i++) if (list->getItemText (i) == str (d.song().track (other)->name)) list->setSelectedItemIndex (i, juce::sendNotificationSync);
+        want (shell.learner().making (fx()->id).has_value(), "It does not begin.");
+        for (auto [end, part] = std::pair (juce::Time::getMillisecondCounter() + 20000, -1.); shell.learner().busy() && juce::Time::getMillisecondCounter() < end; ) { // as long as it gets on
+          juce::Thread::sleep (10); shell.learner().tick(); d.tick();
+          if (const auto now = shell.learner().making (fx()->id); now && *now > part) { part = *now; end = juce::Time::getMillisecondCounter() + 20000; }
+        }
+        want (hasLearned (*fx()), "It has learned nothing: " + shell.said()); shell.follow(); picture ("De-Bleed");
+        if (! hasLearned (*fx())) return;
+        const double f = value ("freq2"), a = value ("amount2"); pull ("Point 2", 30, -20); want (value ("freq2") > f * 1.1 && value ("amount2") > a + 1, "A point does not follow the mouse.");
+        pull ("S", 0, 0); want (d.listening() == "point2", "S does not play what is taken away."); pull ("S", 0, 0);
+        const double t = value ("tail"), s = value ("sense"), u = value ("high"); pull ("Tail", 20, 0); pull ("Sensitivity", 0, 20); pull ("Up to", -40, 0);
+        want (value ("tail") > t && value ("sense") < s - 1 && value ("high") < u, "Tail, Sensitivity or the range does not move.");
+        pull ("Point 1", 0, 0); want (shell.effects()->settings.find ("width1") && ! shell.effects()->settings.find ("width2"), "The knobs are not those of the point that was picked.");
+      }, [&] { return true; }, 7);
+    }
     once ("Steps of the Delay", [&] {
       open ("delay", "Three, three, two"); const auto& p = *pic(); const double was = value ("level4");
       juce::Component* step = nullptr; for (auto* c : p.getChildren()) if (c->getTitle() == "Step 4 level") step = c;

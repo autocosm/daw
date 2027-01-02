@@ -87,6 +87,16 @@ namespace {
     if (type == "synth") return id == "oscAWidth" ? p.is ("oscAShape", "pulse") : id == "oscBWidth" ? p.is ("oscBShape", "pulse") : true;
     if (type == "compressor") return id != "color" || ! p.is ("flavor", "vca");
     if (type == "gate") { const bool rule = p.is ("mode", "expand"); return id == "close" || id == "hold" ? ! rule : id == "ratio" || id == "knee" ? rule : true; }
+    if (type == "envelope") {
+      const bool follow = p.is ("mode", "follow"), pedal = p.is ("mode", "pedal"), switched = ! follow && ! pedal, talk = p.is ("type", "talk");
+      if (id == "start" || id == "attack" || id == "release" || id == "low" || id == "high") return ! pedal;
+      if (id == "full" || id == "bend") return follow || (switched && p.num ("dyn") > 0);
+      if (id == "dyn" || id == "hold") return switched;
+      if (id == "pedal") return pedal;
+      if (id == "rest" || id == "open") return ! talk;
+      if (id == "f1a" || id == "f2a" || id == "f1b" || id == "f2b") return talk;
+      return id == "rate" ? ! tempo : id == "note" ? tempo : true;
+    }
     if (type == "distortion") return id != "mic" || ! p.is ("cab", "none");
     if (type == "phaser" || type == "flanger" || type == "chorus") return id == "rate" ? ! tempo : id == "note" ? tempo : true;
     if (type == "width") {
@@ -152,6 +162,8 @@ namespace {
     if (type == "graphic") return { "Bands", label };
     if (type == "distortion") return { "Tone", label };
     if (type == "phase") return { "Turns by frequency", label };
+    if (type == "debleed") return { "Point " + k, upper (label.substr (8)) };
+    if (type == "envelope" && id[0] == 'f' && id.size() == 3) return { "Vowels", label };
     if (type == "width" && (n == 0 || stem == "split")) return { "Bands", label };
     if (type == "delay") return { stem == "level" ? "Level of each step" : "Pan of each step", k };
     if (type == "space") return { stem.starts_with ("eq") ? "EQ of the reverb" : "Decay by frequency", label };
@@ -311,6 +323,8 @@ std::vector<Field> fieldsOf (const std::string& type, const Json& data) {
   if (type == "gate") heeds ("Other track", "None");
   if (type == "phase") heeds ("Compare with", "Left and right");
   if (type == "ring") heeds ("Carrier", "Oscillator");
+  if (type == "envelope") heeds ("Other track", "None");
+  if (type == "debleed") heeds ("Take out", "Choose a track");
   return out;
 }
 Dial dialOf (const std::string& type, const std::string& field) {
@@ -339,7 +353,12 @@ Json valueOf (const std::string& type, const Json& data, const std::string& fiel
 void setField (const std::string& type, Json& data, const std::string& field, Json v) {
   if (! data.is_object()) data = Json::object();
   if (type == "eq") { setEq (data, field, v); return; }
-  if (field == "key") { data["key"] = v.is_string() ? v : Json (""); return; }
+  if (field == "key") {
+    if (! v.is_string()) v = "";
+    if (v != text (data, "key")) data.erase ("learned"); // what De-Bleed has learned is about that track
+    data["key"] = v;
+    return;
+  }
   put ("effects", type, data["params"], field, v);
   data["preset"] = "";
 }

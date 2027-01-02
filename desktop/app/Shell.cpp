@@ -46,7 +46,7 @@ Shell::Shell (Look& l, juce::PropertiesFile& s, const juce::File& data_) : audio
   desk_.heard = [this] { heard(); };
   desk_.say = [this] (const std::string& t) { say (str (t)); };
   desk_.arrived = [this] { missing(); };
-  ice.changed = [this] { heard(); };
+  ice.changed = learner_.changed = [this] { heard(); };
   desk_.trouble = [this] (const std::string& t) { trouble (t); };
   audio.cardChanged = [this] { take_.finish(); take_.late = pen_.late = audio.late(); desk_.card (audio.sampleRate()); };
   auto& r = *ribbon;
@@ -82,7 +82,7 @@ Shell::~Shell() {
   audio.deafen(); audio.played = nullptr; audio.midiChanged = nullptr;
   frames.reset(); stopTimer();
   audio.cardChanged = nullptr;
-  ice.changed = nullptr; ice.stop();
+  ice.changed = learner_.changed = nullptr; ice.stop(); learner_.stop();
   desk_.heard = nullptr; desk_.say = nullptr; desk_.arrived = nullptr; desk_.trouble = nullptr;
   if (callout) callout->dismiss();
   sheet.reset(); bed.reset(); panel.reset(); console.reset(); effects_.reset(); voice.reset(); roll.reset(); rows.reset(); play.reset(); mixing.reset(); ribbon.reset(); top.reset();
@@ -104,6 +104,7 @@ void Shell::timerCallback() {
   pen_.tick (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown());
   desk_.tick();
   ice.tick();
+  learner_.tick();
   measure();
   if (const bool on_ = desk_.player.playing(); on_ != played) { played = on_; if (! on_) touch_.releaseNotes(); }
   if (const bool f = juce::Process::isForegroundProcess(); f != focused) { focused = f; if (! f) bed->lift (true); } // the keys come up elsewhere
