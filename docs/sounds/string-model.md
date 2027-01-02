@@ -2,7 +2,7 @@
 
 [Sound modules](README.md) · Code: [`string-core.js`](../../src/string-core.js), [`strings.js`](../../src/strings.js) and [`strings-view.js`](../../src/strings-view.js)
 
-Works out how a string moves, sample by sample, instead of playing a recording or filtering a wave. For guitars, basses, bowed strings, pianos, harps, sitars, and strings nobody could build. It is in the Chrome version only so far.
+Works out how a string moves, sample by sample, instead of playing a recording or filtering a wave. For guitars, basses, bowed strings, pianos, harps, sitars, and strings nobody could build.
 
 ![The String Model panel](../images/string-model.png)
 

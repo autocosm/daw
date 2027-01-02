@@ -10,7 +10,7 @@ There are two versions, and they open and save the same projects.
 | --- | --- | --- |
 | **What it is** | The complete DAW, in the browser | The same DAW in C++, for macOS, Windows and Linux |
 | **Arranging, piano roll, Mixer, export** | Yes | Yes |
-| **[8 sound modules](docs/sounds/README.md), [21 effects](docs/effects/README.md)** | Yes, with pictures to drag | They all play but the String Model and the Sampler. With pictures to drag |
+| **[8 sound modules](docs/sounds/README.md), [21 effects](docs/effects/README.md)** | Yes, with pictures to drag | Yes, with pictures to drag. The Sampler needs [its recordings in a folder](docs/sounds/sampler.md#in-the-desktop-app) |
 | **Patch bay with cables and step sequencers** | Yes | Yes |
 | **[Mix view](docs/mix/README.md) with the Field** | Yes | Yes |
 | **[Drums](docs/sounds/drums.md) in the Play view: patterns, steps, and every drum a track of its own** | Yes | Yes |
@@ -82,7 +82,7 @@ As of January 1, 2027. The Chrome version is fully built out. The desktop app is
 | 2 | Engine: projects play and render as in Chrome | Done |
 | 3 | All instruments and effects | Done |
 | 4 | First version to work in: Tracks, block editing, piano roll, Mixer, export | Done |
-| 5 | The rest of the screens | In progress. Done: draggable effect pictures, instrument panels with the patch bay, the Mix view with the Field, Drums in Play, freeze, automation, interface size. To come: Mastering, Stunts, Room and Clash, Ask Claude, and the two sound modules that don't play yet |
+| 5 | The rest of the screens | In progress. Done: draggable effect pictures, instrument panels with the patch bay, the Mix view with the Field, Drums in Play, freeze, automation, the String Model and the Sampler, interface size. To come: Mastering, Stunts, Room and Clash, Ask Claude |
 | 6 | Recording from inputs, and MIDI keyboards | Planned |
 | 7 | Signed installers, and a user guide for the desktop app | Planned |
 

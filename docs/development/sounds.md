@@ -100,6 +100,8 @@ Type `strings`. `src/string-core.js` is the string, `src/strings.js` everything 
 - Whatever is by chance comes from `DAW.chance`, so exports, frozen tracks and background recordings repeat.
 - A setting that should move while a note sounds must be in `LIVE` (strings.js) and in `PARAMS` (string-core.js). A setting of one instrument is listed in `own`.
 
+- The desktop app has the string in `desktop/engine/instruments/StringModel`, the rest in `Strings.cpp`, and the pictures in `desktop/app/PictureStrings.cpp`.
+
 Checked by rendering: plucked and struck notes from 28 to 100 are within 0.1 cents of their pitch, and decay times are as asked. Bowed ones are within
 about 9 cents, magnets within 13 on the lowest notes and 5 above. The same export twice differs by less than -130 dB. Presets were brought to alike loudness by measuring, not by ear.
 
@@ -121,6 +123,9 @@ Type `sampler`. `src/sampler.js` is the sound, `src/sampler-library.js` lists th
 - `zone(note, layer)` rather takes another layer than a key more than five semitones further away. The Wurlitzer's layers were not recorded on the same keys.
 - Tremolo and stereo width are the same for all notes (`Desk`). The tremolo's place follows from the song's, and its rate can't be automated (`fixed`), so that parts recorded at different times join.
 - To add an instrument: a function that lists its files as (path, key, layer) and a line in `SETS` in the script, a run of it, and presets in sampler.js.
+
+- The desktop app reads the same files from a folder on the computer (`desktop/engine/instruments/Recordings`, chosen in `desktop/app/PictureSampler.cpp`): `Music/Homemade DAW/Samples` or the folder that was picked. Rendering and freezing read them
+  first, and freezing stops with a sentence if they are not there. `daw-render` takes the folder with `--samples`. The tests make recordings of their own, so they need none of the real ones.
 
 Checked by rendering: Wurlitzer and lo-fi piano are within 1 cent of their pitch, the grand is as it was recorded (-5 cents at the bottom to +12 at C7). Loops keep their level within 3 dB. The same export twice differs by less than -140 dB,
 and a frozen track is the same as a live one. Presets were brought to alike loudness by measuring, not by ear.

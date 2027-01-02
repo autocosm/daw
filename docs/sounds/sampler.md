@@ -2,7 +2,7 @@
 
 [Sound modules](README.md) · Code: [`sampler.js`](../../src/sampler.js), [`sampler-library.js`](../../src/sampler-library.js) and [`sampler-view.js`](../../src/sampler-view.js)
 
-Plays recorded instruments. There are three so far: a Yamaha grand piano, a lo-fi piano and a Wurlitzer 200A electric piano. It is in the Chrome version only so far.
+Plays recorded instruments. There are three so far: a Yamaha grand piano, a lo-fi piano and a Wurlitzer 200A electric piano.
 
 ![The Sampler panel](../images/sampler.png)
 
@@ -15,6 +15,10 @@ Plays recorded instruments. There are three so far: a Yamaha grand piano, a lo-f
 The recordings are not part of the app. Those of an instrument load the first time a track needs them, and stay in this browser for the next time. The middle layer comes first, so you can play before all of it is there.
 
 They come from [Open Samples](https://github.com/pumodi/open-samples), which is free to use in music. They are not in this repository, so a copy of the DAW from here has no Sampler sounds until you [make them](../development/sounds.md#the-sampler).
+
+### In the desktop app
+
+The desktop app plays the same recordings from a folder on your computer. It looks for a folder "Samples" in "Homemade DAW" in your Music folder, with the folders `grand`, `lofi` and `wurlitzer` in it. To use another place, press **Folder…** in the Sampler's panel. Without the recordings those tracks are silent, and the app says so when a project opens.
 
 ## The panel
 
