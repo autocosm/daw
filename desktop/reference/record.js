@@ -7,11 +7,13 @@
      --only=pan      only what has this in its name
      --out=folder    where to, instead of desktop/reference/out
      --jobs=4        how many windows work at the same time
+     --samples=folder   real recordings for the Sampler, instead of made-up ones
 
    out/engine/<test>/         a project folder, the same as a zip, and its renders. See shared/test-projects.js
    out/engine/tests.json      what the desktop tests go through
    out/effects/<type>/        every preset of every effect on the same sound
    out/instruments/<type>/    every preset of every sound source, playing the same notes
+   out/samples/               made-up recordings for the Sampler
    out/songs/<name>/          made-up songs, as a project and as a mix
    out/levels.json            how long and how loud each of them is
    shared/catalog.json        all settings and presets. This one belongs into the repository,
@@ -25,7 +27,7 @@ const {tests, chord, noise, after, wav} = require('../../shared/test-projects.js
 const ROOT = path.resolve(__dirname, '../..'), args = process.argv.slice(2), option = (name, other) => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? other;
 const OUT = path.resolve(option('out', path.join(__dirname, 'out'))), ONLY = option('only', ''), JOBS = +option('jobs', Math.max(1, Math.min(4, os.cpus().length)));
 const PARTS = ['engine', 'effects', 'instruments', 'songs', 'catalog', 'demos'], asked = args.filter(a => !a.startsWith('--')), parts = asked.length ? asked : PARTS;
-for (const a of args) if (a.startsWith('--') && !/^--(only|out|jobs)=/.test(a)) { console.error(`There is no option ${a}. See the top of this file.`); process.exit(2); }
+for (const a of args) if (a.startsWith('--') && !/^--(only|out|jobs|samples)=/.test(a)) { console.error(`There is no option ${a}. See the top of this file.`); process.exit(2); }
 for (const a of parts) if (!PARTS.includes(a)) { console.error(`There is no part "${a}". Choose from ${PARTS.join(', ')}.`); process.exit(2); }
 
 const write = (file, bytes) => { const to = path.resolve(OUT, file); if (!to.startsWith(OUT + path.sep)) throw new Error('Outside of the folder: ' + file); fs.mkdirSync(path.dirname(to), {recursive: true}); fs.writeFileSync(to, bytes); };
@@ -80,6 +82,24 @@ const signal = () => {
   return wav({rate, sides: out}, 32);
 };
 
+/* A made-up recording for the Sampler, since the real ones are not part of the repository: a tone with harmonics that fades, or stands still where the Sampler goes
+   round. They are made when Chrome asks for them, and kept under out/samples for the desktop app. Their names say MP3, as the real ones, but they are WAV files. */
+const {samplerLibrary: kits} = (() => { const DAW = {}; new Function('DAW', fs.readFileSync(path.join(ROOT, 'src/sampler-library.js'), 'utf8'))(DAW); return DAW; })();
+const recording = (id, name) => {
+  const kit = kits.find(k => k.id === id), [key, layer] = name.split('-').map(Number), zone = kit?.zones.find(z => z[0] === key && z[1] === layer);
+  if (!zone) return null;
+  const rate = 44100, [, , , cents, from, to, fall = 0] = zone, n = Math.round(rate * (to ? to + .02 : 2.5)), hz = 440 * 2 ** ((key - 69 + cents / 100) / 12), sides = [];
+  for (let c = 0; c < kit.sides; c++) {
+    const d = new Float32Array(n);
+    for (let h = 1; h <= 4 + layer && h * hz < 16000; h++) for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      d[i] += Math.sin(2 * Math.PI * hz * h * t + h * c * .4) * .4 / h * 10 ** (-(to ? fall * Math.min(t, from) : 24 * t) / 20) * Math.min(1, t * 400, (n - i) / 200);
+    }
+    sides.push(d);
+  }
+  return wav({rate, sides}, 16);
+};
+
 const TYPES = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.json': 'application/json'};
 /* Gives the browser the DAW, and what is under OUT as /made/. Takes the renders. */
 const server = http.createServer((q, r) => {
@@ -87,6 +107,14 @@ const server = http.createServer((q, r) => {
   if (name === '/save') {
     const got = [];
     q.on('data', d => got.push(d)).on('end', () => { try { write(url.searchParams.get('to'), Buffer.concat(got)); r.end(); } catch (e) { r.writeHead(400).end(e.message); } });
+    return;
+  }
+  if (name.startsWith('/samples/')) {
+    const [id, file] = name.slice(9).split('/'), real = option('samples', '');
+    const bytes = real ? fs.readFileSync(path.join(real, id, path.basename(file))) : recording(id, path.parse(file).name);
+    if (!bytes) { r.writeHead(404).end(); return; }
+    if (!real) write(`samples/${id}/${file}`, bytes);
+    r.writeHead(200, {'content-type': 'audio/mpeg'}); r.end(bytes);
     return;
   }
   const [base, rest] = name.startsWith('/made/') ? [OUT, name.slice(6)] : [ROOT, name === '/' ? 'index.html' : name.slice(1)], file = path.resolve(base, rest);
@@ -144,7 +172,7 @@ const server = http.createServer((q, r) => {
     for (const [type, names] of Object.entries(list.instruments)) names.forEach((n, i) => plan(`instruments/${type}/${n}`, page => page.evaluate(([t, i]) => Reference.instrument(t, i), [type, i])));
     list.kits.forEach((n, i) => plan(`instruments/drums/${n}`, page => page.evaluate(i => Reference.kit(i), i)));
   }
-  if (parts.includes('songs')) for (const n of ['example', 'band', 'machine', 'sloped', 'drums']) plan('songs/' + n, page => page.evaluate(n => Reference.song(n), n));
+  if (parts.includes('songs')) for (const n of ['example', 'band', 'machine', 'sloped', 'drums', 'spill', 'plucked', 'sodium', 'lanterns', 'tide', 'snap']) plan('songs/' + n, page => page.evaluate(n => Reference.song(n), n));
 
   const {length} = work;
   let done = 0;

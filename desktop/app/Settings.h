@@ -12,9 +12,11 @@ public:
   struct Source {
     std::function<Json (const std::string& id)> get;
     std::function<void (const std::string& id, const Json&)> set;
-    /* Whether automation moves it, and where it is then. */
-    std::function<std::optional<double> (const daw::edit::Field&)> moving;
-    std::function<void (const juce::String& label)> refused;
+    /* Where automation has it now, if it moves it. */
+    std::function<std::optional<Json> (const daw::edit::Field&)> moving;
+    /* Called when somebody takes it, and with `now` just before it is turned. It gives back whether it can be, and says so if not. */
+    std::function<bool (const daw::edit::Field&, bool now)> turn;
+    std::function<bool (const daw::edit::Field&)> locked;
   };
   explicit Settings (Source s) : source (std::move (s)) {}
   void show (const std::vector<daw::edit::Field>&);
@@ -34,6 +36,7 @@ private:
     juce::Component* what() const { return knob ? static_cast<juce::Component*> (knob.get()) : choice.get(); }
   };
   struct Group { juce::String name; std::vector<Item*> knobs, choices; juce::Rectangle<int> at {}; };
+  Json now (const daw::edit::Field&) const;
   Source source;
   std::map<std::string, Item> items;
   std::vector<Group> groups;

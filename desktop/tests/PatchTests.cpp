@@ -29,6 +29,10 @@ namespace {
         const Schema *all = &Schema::source ("synth"), *other = &Schema::source ("additive");
         for (const auto& l : patch::links (one)) expect (all->find (l.knob) >= 0, l.knob);
         for (const auto& l : patch::links (two)) expect (other->find (l.knob) >= 0, l.knob);
+        for (const std::string type : { "strings", "sampler" }) {
+          expect (patch::has (type) && ! patch::links (type).empty() && ! patch::targets (type).empty(), type);
+          for (const auto& l : patch::links (type)) expect (Schema::source (type).find (l.knob) >= 0, type + ", " + l.knob);
+        }
       }
       beginTest ("Modules come and go with their cables");
       {
@@ -45,6 +49,19 @@ namespace {
         expect (s.is ("m1Kind", "steps") && s.text ("m1Steps") == p["m1Steps"].get<std::string>());
         setSetting ("synth", p, "m1Steps", "0.5 -1"); setSetting ("synth", p, "m1Note", 5); setSetting ("synth", p, "m1Shape", "fall");
         expect (p["m1Steps"] == "0.5 -1" && settingOf ("synth", p, "m1Note") == 5 && settingOf ("synth", p, "m1Shape") == "fall", "Words are kept as they are");
+      }
+      beginTest ("Other recordings bring their sound along, unless somebody has turned a knob");
+      {
+        const std::string type = "sampler";
+        const auto played = [&] (const Json& s) { const auto v = settingOf (type, s["params"], "instrument"); return v.is_string() ? v.get<std::string>() : std::string(); };
+        Json s = freshSource (type); useInstrument (type, s, libraryOf (type, s).front());
+        expect (played (s) == "grand"); chooseRecordings (s, "wurlitzer");
+        expect (played (s) == "wurlitzer" && ! presetName (type, s).empty(), "The first of its presets is used");
+        const auto first = presetName (type, s);
+        setSetting (type, s["params"], "attack", .5);
+        chooseRecordings (s, "grand");
+        expect (played (s) == "grand" && settingOf (type, s["params"], "attack") == .5, "What was set by hand is gone");
+        expect (presetName (type, s).empty(), "It still goes by the name of " + first);
       }
       beginTest ("Steps and harmonics are written as the Chrome version does");
       {

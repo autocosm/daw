@@ -2,6 +2,7 @@
 
 #include "../edit/Routes.h"
 #include "../engine/Render.h"
+#include "../engine/instruments/Recordings.h"
 
 #include <cmath>
 #include <numbers>
@@ -18,6 +19,7 @@ namespace {
     Trial (ui::Shell& s, const std::function<void (const juce::String&)>& p) : shell (s), d (s.desk()), view (*s.tracks()), tools (view.tools), picture (p) {}
     void run();
     void notes();
+    void automation();
     void mixer();
     void drums();
     void tabs (const std::string& strip);
@@ -149,6 +151,73 @@ namespace {
     tools.pick (was); tools.pick (other, true);
     d.snap = snap;
     juce::ignoreUnused (SNARE, HAT, RIGHT);
+  }
+
+  /* The lanes: of a track, of the pedal inside a block of notes, of the gain of a block of sound, and of the master. */
+  void Trial::automation() {
+    enum { BASS = 3, AIR = 6, PIANO = 8 };
+    const bool snap = d.snap, was = view.moves.open();
+    const auto song = d.song();
+    const double bar = 240 / song.bpm;
+    d.snap = true;
+    view.zoomRows (48, 0); view.zoom (40, 0.); view.scrollTo (0, 0);
+    const int plain = view.rowsTall();
+    d.pick ({});
+    shell.keyPressed (juce::KeyPress ('a')); d.tick();
+    want (view.moves.open() != was && view.rowsTall() > plain + (int) song.tracks.size() * ui::Moves::MORE, "A does not show automation.");
+    const auto bass = row (BASS).id, air = row (AIR).id, piano = row (PIANO).id;
+    want (view.moves.offer (bass).getNumItems() >= 1, "There is nothing to choose below a track.");
+    ui::Curve* lane = nullptr;
+    const auto take = [&] (const std::string& owner, const std::string& id) {
+      view.moves.add (owner, id); d.tick();
+      lane = view.moves.find (owner, id); over = lane;
+      want (lane != nullptr, "There is no lane for " + str (id) + ".");
+      if (lane) { const int y = lane->getY(); want (y >= 0 && lane->getBottom() <= view.lanes.getHeight(), "The new lane for " + str (id) + " is out of sight."); }
+      return lane != nullptr;
+    };
+    const auto p = [&] (double t, double down_) { return juce::Point<float> ((float) view.at.x (t), (float) (down_ * lane->getHeight())); };
+    const auto press = [&] (juce::Point<float> x, int mods = 0) { down (x, mods); up (x, x, mods); };
+    const auto pull = [&] (juce::Point<float> a, juce::Point<float> b, int mods = 0) { down (a, mods); move (a, b, mods); up (a, b, mods); };
+    const auto points = [&] { const auto x = moving::pointsOf (d.song(), bass, "volume"); return x; };
+
+    if (take (bass, "volume")) {
+      press (p (bar, .25)); d.tick();
+      press (p (2 * bar, .75)); d.tick();
+      want (points().size() == 3 && same (points()[1].first, bar) && points()[1].second.get<double>() > points()[2].second.get<double>(), "Pressing in a lane does not make points.");
+      const auto song_ = d.song();
+      want (ui::handleOf (shell, bass, "volume").locked(), "A fader can be turned against its automation.");
+      once ("Dragging a point", [&] { pull (lane->spot (0, 2), lane->spot (0, 2) + juce::Point<float> ((float) (bar * view.at.pps) + 3, 0)); picture ("Lanes"); }, [&] { return points().size() == 3 && same (points()[2].first, 3 * bar); });
+      once ("A point that only goes up", [&] { pull (lane->spot (0, 1), lane->spot (0, 1) + juce::Point<float> (1, -5)); }, [&] { return same (points()[1].first, bar) && points()[1].second.get<double>() > song_.track (bass)->lanes->at (0).at ("points")[1][1].get<double>(); });
+      once ("A frame, and the arrows", [&] { pull (p (bar * .5, .02), p (bar * 2.5, .97), SHIFT); want (lane->chosen().size() == 2, "The frame does not pick two points."); lane->keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); }, [&] { return points()[1].first > bar + .01 && points()[2].first > 2 * bar + .01; });
+      once ("Copying points", [&] { lane->keyPressed (juce::KeyPress ('a', juce::ModifierKeys (KEY), 0)); lane->keyPressed (juce::KeyPress ('c', juce::ModifierKeys (KEY), 0)); d.seek (4 * bar); lane->keyPressed (juce::KeyPress ('v', juce::ModifierKeys (KEY), 0)); d.seek (0); }, [&] { return points().size() == 6 && same (points()[4].first, 5 * bar, .01); });
+      once ("Deleting a point", [&] { down (lane->spot (0, 1)); up (lane->spot (0, 1), lane->spot (0, 1)); lane->keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)); }, [&] { return points().size() == 2; });
+      once ("A point at the playhead", [&] { d.seek (bar / 2); lane->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)); d.seek (0); }, [&] { return points().size() == 4 && same (points()[1].first, bar / 2, .01); });
+      once ("Deleting a lane", [&] { view.moves.drop (bass, "volume"); }, [&] { return points().empty() && ! view.moves.find (bass, "volume"); });
+      lane = view.moves.find (bass, "volume"); over = lane;
+    }
+    if (take (piano, "ctl.sustain")) {
+      const auto k = blocks (PIANO)[0];
+      once ("The pedal", [&] { press (p (k.start + bar, .1)); press (p (k.start + 1.5 * bar, .9)); picture ("Pedal"); }, [&] { const auto l = daw::edit::Steering::of (*row (PIANO).clip (k.id)).lists[0]; return l.size() == 2 && l[0].second == 1 && l[1].second == 0; }, 2);
+    }
+    if ((lane = view.moves.find (air, "block.gain"))) {
+      over = lane;
+      view.bring (lane->getY(), lane->getHeight());
+      const auto k = blocks (AIR)[0];
+      const double half = k.start + std::min (k.length / 2, 8.);
+      const auto flat = [&] { return juce::Point<float> ((float) view.at.x (half), lane->spot (0, 0).y); };
+      once ("The line of a gain lane", [&] { pull (flat(), flat() + juce::Point<float> (0, 8)); picture ("Gain lane"); }, [&] { return blocks (AIR)[0].gain < -2 && blocks (AIR)[0].curve.empty(); });
+      once ("A point in a gain lane", [&] { const auto at_ = flat(); press (at_); down (at_); up (at_, at_); event (at_, at_, juce::ModifierKeys::leftButtonModifier, 2, false, &juce::Component::mouseDoubleClick); pull (at_, at_ + juce::Point<float> (1, 9)); }, [&] { return blocks (AIR)[0].curve.size() == 3 && daw::edit::blocks::dbAt (blocks (AIR)[0], half - k.start) < -2; }, 2);
+    } else want (false, "There is no lane for the gain of a block.");
+    if (take ({}, "volume")) {
+      press (p (bar, .8)); d.tick();
+      want (moving::pointsOf (d.song(), {}, "volume").size() == 2 && ui::masterOf (shell).locked(), "The master has no automation.");
+      picture ("Master lane");
+    }
+    over = &view.lanes;
+    for (int i = 0; i < 12 && ! (d.song() == song) && d.canUndo(); i++) { d.undo(); d.tick(); }
+    want (d.song() == song, "The song is not what it was before its automation.");
+    view.showMoves (was); d.snap = snap;
+    view.zoomRows (66, 0); view.scrollTo (0, 0);
   }
 
   /* The piano roll, on the block at the beginning of the example's piano. */
@@ -504,6 +573,7 @@ namespace {
     const auto point = [&] (const char* plot, const juce::String& name, float dx, float dy) {
       auto* p = now.synth() ? now.synth()->find (plot) : nullptr; auto* n = p ? p->node (name) : nullptr;
       if (! n || ! n->isVisible()) { want (false, name + " is not there."); return; }
+      dx *= std::max (1.f, (float) p->getWidth() / 600); dy *= std::max (1.f, (float) p->getHeight() / 250); // a larger picture takes a longer way for the same change
       over = n; const auto a = n->getBounds().toFloat().getCentre();
       const auto at = [&] (juce::Point<float> q) { return n->getLocalPoint (p, q); };
       event (at (a), at (a), juce::ModifierKeys::leftButtonModifier, 1, false, &juce::Component::mouseDown);
@@ -561,6 +631,63 @@ namespace {
       point ("Harmonics", "Morph", 50, 0); want (is ("additive", "morph") > m + .05, "Morph does not move.");
       picture ("harmonics");
       now.look (Look::routing); d.tick(); picture ("the patch bay of the Additive synth");
+    }, [&] { return true; });
+    once ("The pictures of the String Model", [&] {
+      now.look (Look::graph); open ("strings", "Steel-string guitar");
+      const auto v = [&] (const char* f) { return is ("strings", f); };
+      const double at = v ("position"), force = v ("force"), ring = v ("ring"), stiff = v ("stiff"), large = v ("bodySize"), much = v ("bodyMix");
+      point ("The string", "Where and how hard it is played", -40, -12); want (v ("position") > at + .03 && v ("force") > force + .05, "The pick does not follow its point.");
+      point ("How long each harmonic rings", "Ring", 0, 20); want (v ("ring") < ring * .8, "Ring does not move.");
+      point ("How long each harmonic rings", "Damping and stiffness", 20, 0); want (v ("stiff") > stiff + .02, "Stiffness does not move.");
+      point ("Body", "Body size and amount", -40, 25); want (v ("bodySize") > large * 1.1 && v ("bodyMix") < much - .05, "The body does not move.");
+      auto* own = now.synth() ? now.synth()->own() : nullptr;
+      want (own && own->find ("mute") && own->find ("strum") && ! own->find ("vibDepth"), "A guitar has other knobs than it should.");
+      picture ("the pictures of a guitar");
+      open ("strings", "Cello"); own = now.synth() ? now.synth()->own() : nullptr;
+      want (own && own->find ("vibDepth") && ! own->find ("mute"), "A cello has other knobs than it should.");
+      if (own) if (auto* k = own->find ("vibDepth")) { const double had = v ("vibDepth"); const juce::Point<float> p ((float) k->getWidth() / 2, 18); pull (k, p, p - juce::Point<float> (0, 30)); want (v ("vibDepth") > had, "A knob of the cello does not turn."); }
+      d.turn ([&] (Song& s) { for (auto& [type, x] : s.edit (id)->sources) if (type == "strings") setSetting ("strings", x.edit()["params"], "listen", "pickup"); }); d.tick();
+      const double heard = v ("pickup"); point ("The string", "Pickup", -30, 0); want (v ("pickup") > heard, "The pickup does not move.");
+      picture ("the pictures of a cello");
+      now.look (Look::routing); d.tick(); picture ("the patch bay of the String Model");
+    }, [&] { return true; });
+    once ("The pictures of the Sampler", [&] {
+      now.look (Look::graph); open ("sampler", "Concert grand");
+      const auto v = [&] (const char* f) { return is ("sampler", f); };
+      const auto kit = [&] { const auto x = settingOf ("sampler", of ("sampler"), "instrument"); return x.is_string() ? x.get<std::string>() : std::string(); };
+      const auto called = [&] { return presetName ("sampler", *d.song().strip (id)->source ("sampler")); };
+      auto* kits = now.synth() ? now.synth()->kits() : nullptr;
+      if (! kits) { want (false, "There are no instruments of the Sampler."); return; }
+      kits->choose ("wurlitzer"); d.tick(); want (kit() == "wurlitzer" && called() == "Stage Wurlitzer", "Another instrument does not bring its first preset.");
+      const double touch = v ("touch"), start = v ("start"), endless = v ("endless");
+      point ("Keys and layers", "Touch", 0, -20); want (v ("touch") > touch + .1, "Touch does not move.");
+      point ("A note", "Start", 25, 0); want (v ("start") > start + .05, "The start does not move.");
+      point ("A note", "Endless", 0, -20); want (v ("endless") > endless + .1, "Endless does not move.");
+      const double had = v ("start");
+      kits->choose ("lofi"); d.tick(); want (kit() == "lofi" && called().empty() && v ("start") == had, "Another instrument changes what somebody set.");
+      auto* map = now.synth()->find ("Keys and layers");
+      if (map) { over = map; const juce::Point<float> p ((float) map->getWidth() * (39.5f / 88), (float) map->getHeight() * .4f); down (p); want (shell.touch().down() == std::set<int> { 60 }, "A press does not play the key."); up (p, p); want (shell.touch().down().empty(), "The key stays down."); }
+      const auto* note = now.synth()->find ("A note"); if (note) { const auto* n = note->node ("Endless"); want (n && ! n->isVisible(), "A recording without a loop cannot be endless."); }
+      picture ("the pictures of the Sampler");
+      now.look (Look::routing); d.tick(); picture ("the patch bay of the Sampler");
+      const auto all = daw::inst::Recordings::current();
+      daw::inst::Recordings::use (std::make_shared<const daw::inst::Recordings> (juce::File()));
+      now.look (Look::graph); d.tick(); picture ("a Sampler without recordings");
+      { // the button, without a connection
+        auto& fetch = shell.fetch(); const auto load = fetch.load;
+        fetch.load = [] (const juce::String&, const std::function<bool (int64_t)>&) -> juce::MemoryBlock { throw std::runtime_error ("No."); };
+        juce::Button* get = nullptr; if (auto* k = now.synth()->kits()) for (auto* c : k->getChildren()) if (auto* b = dynamic_cast<juce::Button*> (c); b && b->getButtonText() == "Get the recordings" && b->isVisible()) get = b;
+        want (get != nullptr, "There is no button to get the recordings.");
+        if (get) {
+          get->onClick(); want (fetch.busy() && get->getButtonText() == "Stop", "The recordings are not fetched."); shell.follow(); picture ("a Sampler that gets its recordings");
+          for (int i = 0; i < 4000 && fetch.busy(); i++) { juce::Thread::sleep (5); fetch.tick(); }
+          want (! fetch.busy() && shell.said().startsWith ("The recordings could not be downloaded"), "It does not say that there is no connection: " + shell.said());
+          shell.follow(); want (get->isVisible() && get->getButtonText() == "Get the recordings", "The recordings can't be asked for again.");
+        }
+        fetch.load = load;
+      }
+      now.look (Look::knobs); d.tick(); picture ("its knobs");
+      daw::inst::Recordings::use (all);
     }, [&] { return true; });
     now.look (Look::knobs); d.tick();
   }
@@ -643,6 +770,32 @@ namespace {
     every ("distortion", "Classic crunch", { { "Focus", { "focusFreq", "focus" } }, { "Low", { "lowFreq", "low" } }, { "Mid", { "midFreq", "mid" } }, { "High", { "highFreq", "high" } }, { "Tight", { "tight" } }, { "Top", { "top" } }, { "Clean below", { "clean" } }, { "Drive and lean", { "lean", "drive" } } });
     every ("phase", "", { { "Turn 1", { "freq1", "turn1" } }, { "Turn 2", { "freq2", "turn2" } }, { "Turn 3", { "freq3", "turn3" } }, { "Turn 4", { "freq4", "turn4" } }, { "Rotate", { "rotate" } }, { "Mono below", { "mono" } }, { "Time", { "delay" } } });
     every ("width", "Pad all around", { { "Band 2", { "width2", "split1" } }, { "Band 2 spread", { "spread2" } }, { "Band 2 pan", { "pan2" } }, { "Border 1", { "split1" } }, { "Mono below", { "under" } } });
+    every ("envelope", "Rubber envelope", { { "Rest", { "rest", "res" } }, { "Peak", { "open", "res" } }, { "Start", { "start" } }, { "Full", { "full" } }, { "Attack", { "attack" } }, { "Release", { "release" } }, { "Bend", { "bend" } }, { "Reacts up to", { "high" } }, { "Reacts from", { "low" } } });
+    every ("envelope", "Synth pluck", { { "Hold", { "hold" } }, { "Dynamics", { "dyn" } } });
+    every ("envelope", "Classic wah pedal", { { "Pedal", { "pedal" } }, { "Wobble", { "rate", "wobble" } } });
+    every ("envelope", "Say yeah", { { "Rest vowel", { "f2a", "f1a" } }, { "Peak vowel", { "f2b", "f1b" } } });
+    once ("The S of the Envelope Filter", [&] { open ("envelope", "Funky auto-wah"); pull ("S", 0, 0); want (d.listening() == "key", "S does not play what it reacts to."); d.change ([&] (Song& s) { setField ("envelope", effectOf (s, id, fx()->id)->data.edit(), "mode", "pedal"); }); d.tick(); shell.follow(); want (d.listening().empty(), "It goes on with the pedal."); }, [&] { return true; }, 2);
+    once ("De-Bleed without another track", [&] { open ("debleed", "Podcast, two people"); want (! pic()->node ("Point 1")->isVisible() && ! pic()->node ("Length and Cancel")->isVisible(), "It shows what it has not learned."); pull ("Duck", 0, 20); want (value ("duck") > 20, "Duck does not move."); }, [&] { return true; }, 2);
+    {
+      std::string other; for (const auto& t : d.song().tracks) if (t->id != id && ! t->clips.empty()) { other = t->id; break; }
+      once ("De-Bleed learns when a track is chosen", [&] {
+        open ("debleed", "Podcast, two people"); ui::Choice* list = nullptr; for (auto* c : pic()->head()->getChildren()) if (c->getTitle() == "Take out") list = dynamic_cast<ui::Choice*> (c);
+        if (! list) { want (false, "There is no list of tracks."); return; }
+        for (int i = 0; i < list->getNumItems(); i++) if (list->getItemText (i) == str (d.song().track (other)->name)) list->setSelectedItemIndex (i, juce::sendNotificationSync);
+        want (shell.learner().making (fx()->id).has_value(), "It does not begin.");
+        for (auto [end, part] = std::pair (juce::Time::getMillisecondCounter() + 20000, -1.); shell.learner().busy() && juce::Time::getMillisecondCounter() < end; ) { // as long as it gets on
+          juce::Thread::sleep (10); shell.learner().tick(); d.tick();
+          if (const auto now = shell.learner().making (fx()->id); now && *now > part) { part = *now; end = juce::Time::getMillisecondCounter() + 20000; }
+        }
+        want (hasLearned (*fx()), "It has learned nothing: " + shell.said()); shell.follow(); picture ("De-Bleed");
+        if (! hasLearned (*fx())) return;
+        const double f = value ("freq2"), a = value ("amount2"); pull ("Point 2", 30, -20); want (value ("freq2") > f * 1.1 && value ("amount2") > a + 1, "A point does not follow the mouse.");
+        pull ("S", 0, 0); want (d.listening() == "point2", "S does not play what is taken away."); pull ("S", 0, 0);
+        const double t = value ("tail"), s = value ("sense"), u = value ("high"); pull ("Tail", 20, 0); pull ("Sensitivity", 0, 20); pull ("Up to", -40, 0);
+        want (value ("tail") > t && value ("sense") < s - 1 && value ("high") < u, "Tail, Sensitivity or the range does not move.");
+        pull ("Point 1", 0, 0); want (shell.effects()->settings.find ("width1") && ! shell.effects()->settings.find ("width2"), "The knobs are not those of the point that was picked.");
+      }, [&] { return true; }, 7);
+    }
     once ("Steps of the Delay", [&] {
       open ("delay", "Three, three, two"); const auto& p = *pic(); const double was = value ("level4");
       juce::Component* step = nullptr; for (auto* c : p.getChildren()) if (c->getTitle() == "Step 4 level") step = c;
@@ -670,14 +823,15 @@ namespace {
     d.turn ([&] (Song& s) { for (auto* list : { &s.tracks, &s.buses }) for (auto& t : *list) if (t->strip.solo || t->strip.mute) { auto& x = t.edit().strip; x.solo = x.mute = false; } });
     d.tick(); f.follow();
     want (f.find ("grip").has_value() || (f.setFocus (id), f.follow(), f.find ("grip").has_value()), "The Field has no handles.");
-    once ("Panning a sound", [&] { pull ("grip", { 90, 4 }); }, [&] { const auto s = strip(); return s.left > 0 && same (s.right - s.left, .4, .01) && bands() == daw::fx::flatBands(); });
-    once ("Moving a sound up", [&] { pull ("grip", { 2, -60 }); }, [&] { const auto b = bands(); return b[1].gain < -.5 && b[6].gain > .5 && same (b[1].gain, -b[6].gain, .02) && same (strip().left, -.2); });
-    once ("Panning and lifting a sound", [&] { pull ("grip", { -80, 50 }); }, [&] { const auto b = bands(); return b[1].gain > .5 && strip().right < .12; });
-    once ("Spreading a sound", [&] { pull ("R", { 60, 0 }); }, [&] { const auto s = strip(); return s.right > .25 && same (s.left, -s.right, .002); });
-    once ("Moving one side", [&] { pull ("L", { -60, 0 }, ALT); }, [&] { const auto s = strip(); return s.left < -.25 && same (s.right, .2); });
+    const float far = std::max (80.f, (float) f.getWidth() * .1f), high = std::max (60.f, (float) f.getHeight() * .1f); // a larger picture takes a longer way for the same change
+    once ("Panning a sound", [&] { pull ("grip", { far, 4 }); }, [&] { const auto s = strip(); return s.left > 0 && same (s.right - s.left, .4, .01) && bands() == daw::fx::flatBands(); });
+    once ("Moving a sound up", [&] { pull ("grip", { 2, -high }); }, [&] { const auto b = bands(); return b[1].gain < -.5 && b[6].gain > .5 && same (b[1].gain, -b[6].gain, .02) && same (strip().left, -.2); });
+    once ("Panning and lifting a sound", [&] { pull ("grip", { -far, high * .85f }); }, [&] { const auto b = bands(); return b[1].gain > .5 && strip().right < .12; });
+    once ("Spreading a sound", [&] { pull ("R", { far * .75f, 0 }); }, [&] { const auto s = strip(); return s.right > .25 && same (s.left, -s.right, .002); });
+    once ("Moving one side", [&] { pull ("L", { -far * .75f, 0 }, ALT); }, [&] { const auto s = strip(); return s.left < -.25 && same (s.right, .2); });
     once ("Pulling the edge of a sound", [&] { pull ("edge", { 30, 0 }); }, [&] { const auto b = bands(); return std::ranges::any_of (b, [] (const auto& x) { return x.on && same (x.gain, 30 / 4.5, .6); }); });
     d.change ([&] (Song& s) { addEffect (s, id, "eq"); }); d.tick();
-    once ("Dragging a band of the Field", [&] { pull ("3", { 27, -40 }); }, [&] { const auto b = bands()[3]; return same (b.gain, 6, .6) && b.freq > 1000; });
+    once ("Dragging a band of the Field", [&] { pull ("3", { 27, -high }); }, [&] { const auto b = bands()[3]; return same (b.gain, 6, .6) && b.freq > 1000; });
     once ("The arrow keys in the Field", [&] { f.setFocus (id); f.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); f.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); }, [&] { return same (strip().right, .24, .002); });
     d.undo(); d.undo(); d.tick();
     over = &view.lanes;
@@ -687,7 +841,7 @@ namespace {
 juce::String tryField (ui::Shell& s, const std::string& strip, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.field (strip); return t.wrong; }
 juce::String tryDrums (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.drums(); return t.wrong; }
 juce::String tryMixer (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.mixer(); return t.wrong; }
-juce::String tryTools (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.run(); return t.wrong; }
+juce::String tryTools (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.run(); if (t.wrong.isEmpty()) t.automation(); return t.wrong; }
 juce::String tryNotes (ui::Shell& s, const std::function<void (const juce::String&)>& picture) { Trial t (s, picture); t.notes(); return t.wrong; }
 
 std::vector<juce::File> makeArrivals (const juce::File& folder) {
@@ -717,4 +871,20 @@ std::vector<juce::File> makeArrivals (const juce::File& folder) {
   if (auto o = f.createOutputStream()) m.writeTo (*o);
   out.push_back (f);
   return out;
+}
+
+void makeRecordings (const juce::File& folder) {
+  constexpr double RATE = 11025;
+  for (const auto& kit : daw::inst::Recordings::kits()) {
+    const auto to = folder.getChildFile (juce::String (kit.id));
+    to.createDirectory();
+    for (const auto& z : kit.zones) {
+      const double hz = 440 * std::exp2 ((z.key - 69 + z.cents / 100) / 12), still = z.loop ? z.loop->first : 9;
+      const int n = (int) (RATE * (z.loop ? z.loop->second + .05 : 2.5));
+      std::vector<float> x ((size_t) n);
+      for (int h = 1; h <= 4 && h * hz < RATE / 2; h++) for (int i = 0; i < n; i++) { const double t = i / RATE; x[(size_t) i] += (float) (std::sin (2 * std::numbers::pi * hz * h * t) * .4 / (h * h) * std::pow (10., -(z.loop ? z.fall * std::min (t, still) : 24 * t) / 20) * std::min (1., t * 400)); }
+      daw::WavWriter w (to.getChildFile (juce::String (z.key) + "-" + juce::String (z.layer) + ".mp3"), RATE, 16);
+      w.write (x.data(), x.data(), n); w.close();
+    }
+  }
 }

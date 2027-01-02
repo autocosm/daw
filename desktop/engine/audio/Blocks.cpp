@@ -725,7 +725,7 @@ void Tape::process() {
   if (loop && at >= end) at = std::min (loopStart < 0 ? 0 : loopStart * sample->rate, (double) size - 1);
   const double turned = rate.final() * std::pow (2, detune.final() / 1200), step = std::clamp (sample->rate / ctx.rate * turned, 0.0, 1024.0);
   if (step > turn) { o.zero(); return; }
-  if (! begun && turned == 1) at = std::round (at); // from a whole sample, so that the sound stays as it is
+  if (! begun && turned == 1) at = (double) frameOf (at, 1, false); // from a whole sample, so that the sound stays as it is, and the same one as in Chrome
   begun = true;
   if (s.part < 0) at += std::abs (s.part * step);
   o.silent = false;

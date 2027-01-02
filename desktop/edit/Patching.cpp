@@ -18,8 +18,15 @@ namespace {
       { { "lfo1", "pitch", "lfoPitch" }, { "lfo1", "cutoff", "lfoFilter" }, { "lfo1", "volume", "lfoAmp" }, { "env2", "cutoff", "fAmount" }, { "key", "cutoff", "keyTrack" }, { "oscB", "fm", "fm" } } },
     ADDITIVE { {},
       { { "pitch", "Pitch", 24, "st" }, { "morph", "Morph", 1, "%" }, { "bright", "Brightness", 1, "%" }, { "stretch", "Stretch", 1, "%" }, { "noise", "Breath", 1, "%" }, { "volume", "Volume", 1, "%" }, { "pan", "Pan", 1, "%" }, { "lfo1", "Rate of LFO 1", 4, "oct" } },
-      { { "lfo1", "pitch", "lfoPitch" }, { "lfo1", "morph", "lfoMorph" }, { "lfo1", "volume", "lfoAmp" }, { "env2", "morph", "fMorph" }, { "env2", "bright", "fBright" }, { "velocity", "bright", "velBright" } } };
-  const Synth& of (const std::string& type) { return type == "synth" ? SUBTRACTIVE : type == "additive" ? ADDITIVE : NONE; }
+      { { "lfo1", "pitch", "lfoPitch" }, { "lfo1", "morph", "lfoMorph" }, { "lfo1", "volume", "lfoAmp" }, { "env2", "morph", "fMorph" }, { "env2", "bright", "fBright" }, { "velocity", "bright", "velBright" } } },
+    STRINGS { {},
+      { { "pitch", "Pitch", 24, "st" }, { "position", "Position", .4, "%" }, { "force", "Force", 1, "%" }, { "damp", "Damping", 1, "%" }, { "stiff", "Stiffness", 1, "%" }, { "pickup", "Pickup", .4, "%" }, { "own", "Instrument", 1, "%" },
+        { "volume", "Volume", 1, "%" }, { "pan", "Pan", 1, "%" }, { "lfo1", "Rate of LFO 1", 4, "oct" } },
+      { { "lfo1", "pitch", "lfoPitch" }, { "lfo1", "volume", "lfoAmp" }, { "velocity", "force", "velTone" } } },
+    SAMPLER { {},
+      { { "pitch", "Pitch", 24, "st" }, { "cutoff", "Brightness", 6, "oct" }, { "resonance", "Resonance", 24, "dB" }, { "volume", "Volume", 1, "%" }, { "pan", "Pan", 1, "%" }, { "lfo1", "Rate of LFO 1", 4, "oct" } },
+      { { "lfo1", "pitch", "lfoPitch" }, { "lfo1", "cutoff", "lfoFilter" }, { "lfo1", "volume", "lfoAmp" }, { "env2", "cutoff", "fAmount" }, { "velocity", "cutoff", "fVel" } } };
+  const Synth& of (const std::string& type) { return type == "synth" ? SUBTRACTIVE : type == "additive" ? ADDITIVE : type == "strings" ? STRINGS : type == "sampler" ? SAMPLER : NONE; }
 
   std::string word (const Json& p, const std::string& id) { if (! p.is_object()) return {}; const auto it = p.find (id); return it != p.end() && it->is_string() ? it->get<std::string>() : std::string(); }
   double number (const Json& p, const std::string& id) { if (! p.is_object()) return 0; const auto it = p.find (id); return it != p.end() && it->is_number() ? it->get<double>() : 0; }

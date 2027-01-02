@@ -17,6 +17,6 @@ Every track has one sound module. Pick it from the menu on the track, and set it
 
 Pitch bend, the sustain pedal and the mod wheel are recorded with the notes. Nearly every setting can be [automated](../development/automation.md).
 
-**In the desktop app** all modules but the String Model and the Sampler, which so far are in the Chrome version only, sound just as they do in Chrome, with the same panels: graphs to drag, knobs, the patch bay, and the steps of the drums in the Play view. The String Model and the Sampler come in [phase 5](../../README.md#status). The pictures on these pages are from the Chrome version.
+**In the desktop app** all modules sound just as they do in Chrome, with the same panels: graphs to drag, knobs, the patch bay, and the steps of the drums in the Play view. The Sampler [downloads its recordings](sampler.md#in-the-desktop-app) when you ask it to. The pictures on these pages are from the Chrome version.
 
 The settings and presets on these pages are read from the code. See [how to update them](../README.md#keeping-these-pages-up-to-date). For how the modules are built, see the [developer notes](../development/sounds.md).

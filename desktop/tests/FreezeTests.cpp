@@ -134,12 +134,12 @@ namespace {
       const Room room;
       Set x (room.at.getChildFile ("data"));
       Freezer ice (x.desk);
-      x.desk.create ({ "Cold", 120, 4, 4, { { "synth", "Lead" }, { "strings", "Koto" }, { "drums", "Drums" } } }); x.settle();
-      const auto id = x.desk.song().tracks[0]->id, koto = x.desk.song().tracks[1]->id, kit = x.desk.song().tracks[2]->id;
+      x.desk.create ({ "Cold", 120, 4, 4, { { "synth", "Lead" }, { "sampler", "Piano" }, { "drums", "Drums" } } }); x.settle();
+      const auto id = x.desk.song().tracks[0]->id, piano = x.desk.song().tracks[1]->id, kit = x.desk.song().tracks[2]->id;
       const auto files = [&] { return x.desk.room().findChildFiles (juce::File::findFiles, false, "ice-*").size(); };
       ice.press (id);
       expect (! ice.busy() && x.last() == "Lead has no notes to record yet.", x.last());
-      x.desk.change ([&] (Song& s) { for (const auto& i : { id, koto, kit }) s.edit (i)->clips = { notes ("Part", 0, 40, { { 0, 30, 60 }, { 0, 1, 36 } }) }; });
+      x.desk.change ([&] (Song& s) { for (const auto& i : { id, piano, kit }) s.edit (i)->clips = { notes ("Part", 0, 40, { { 0, 30, 60 }, { 0, 1, 36 } }) }; });
       ice.press (id);
       x.desk.change ([&] (Song& s) { s.edit (id)->clips[0].notes.edit()[0].note = 62; });
       wait (x, ice);
@@ -147,8 +147,8 @@ namespace {
       ice.press (id); ice.press (id);
       expect (! ice.busy() && x.last() == "Stopped freezing.", x.last());
       const int had = files();
-      ice.press (koto); wait (x, ice);
-      expect (! x.desk.song().track (koto)->isFrozen() && x.last().find ("can\u2019t play the sound of Koto yet") != std::string::npos, x.last());
+      ice.press (piano); wait (x, ice);
+      expect (! x.desk.song().track (piano)->isFrozen() && x.last().find ("The recordings that Piano plays are not on this computer") == 0, x.last());
       expectEquals (files(), had, "What was stopped leaves no files");
       x.desk.change ([&] (Song& s) { const auto fx = addEffect (s, id, "compressor"); auto pads = (*s.track (kit)->source ("drums"))["pads"]; effectOf (s, id, fx)->data.edit()["key"] = kit + "/" + pads[0]["id"].get<std::string>(); });
       ice.press (kit); wait (x, ice);

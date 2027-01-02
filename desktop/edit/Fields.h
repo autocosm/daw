@@ -17,6 +17,10 @@ struct Field {
   bool heeds = false;           // chooses another track. `options` has what it is without one
 };
 
+/* What the catalog says of a setting of an effect or an instrument, or nothing. */
+const Json* described (const std::string& type, const std::string& field, bool instrument);
+/* The group and the name that it is shown with. `data` is what a project keeps of the effect, and nothing for an instrument. */
+std::pair<std::string, std::string> placed (const std::string& type, const Json& described, const Json& data);
 /* Of an effect. `data` is what a project keeps of it. */
 std::vector<Field> fieldsOf (const std::string& type, const Json& data);
 /* How a setting of an effect is turned, whether or not it does anything now, and what there is to choose from if it is a list. */
@@ -48,6 +52,8 @@ int chosenPart (const std::string& source, const Json& settings);
 void useInstrument (const std::string& source, Json& settings, const Preset&);
 /* The name of what plays: a preset, a file, a kit. Empty for a sound of one's own. */
 std::string presetName (const std::string& source, const Json& settings);
+/* Has a Sampler play other recordings. A preset that nobody has turned anything of makes way for the first one of those. Otherwise only the recordings change. */
+void chooseRecordings (Json& settings, const std::string& instrument);
 std::string partName (const Json& part); // of an instrument on a MIDI track
 
 /* A file for an audio track to play from the keys, or for one of its drums, whose name is then the file's unless it has one of its own. */

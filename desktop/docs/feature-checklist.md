@@ -53,8 +53,8 @@ For each: the sound itself, all its presets, and automation of every setting. Co
 - [x] 3 · Drum machine: five kits, patterns, rolls, swing, own samples, a drum's own bus
 - [x] 3 · Pitch bend with its range, mod wheel, sustain pedal
 - [x] 4 · Save an own preset of a sound
-- [ ] 5 · String Model: strings modeled by physics (33 presets)
-- [ ] 5 · Sampler: grand piano, lo-fi piano and Wurlitzer, from recordings that stay out of the repository (17)
+- [x] 5 · String Model: strings modeled by physics (33 presets)
+- [x] 5 · Sampler: grand piano, lo-fi piano and Wurlitzer, from recordings that stay out of the repository and that the app downloads when asked to (17)
 
 ## Effects
 
@@ -79,8 +79,8 @@ For each: the sound, all its presets, and automation. The order is that of the p
 - [x] 3 · Width: four bands (22)
 - [x] 3 · Maximizer (11)
 - [x] 5 · Noise Gate: gate, expander and ducker
-- [ ] 5 · Envelope Filter: auto-wah, wah pedal, vowels (26)
-- [ ] 5 · De-Bleed: takes one microphone out of another
+- [x] 5 · Envelope Filter: auto-wah, wah pedal, vowels (26)
+- [x] 5 · De-Bleed: takes one microphone out of another, and learns how by itself
 - [x] 3 · Any effect in any order on tracks, buses and the master; off keeps its delay, so nothing moves
 
 ## The window
@@ -141,8 +141,8 @@ For each: the sound, all its presets, and automation. The order is that of the p
 
 ## Automation
 
-- [ ] 5 · Lanes under tracks, buses and the master: draw, move, copy and delete points
-- [ ] 5 · Write automation: record any knob or point while the song plays
+- [x] 5 · Lanes under tracks, buses and the master, and of the gain of audio blocks: draw, move, copy and delete points
+- [x] 5 · Write automation: record any knob or point while the song plays, and the pedal and the wheels
 
 ## Mixer
 

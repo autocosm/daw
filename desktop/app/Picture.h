@@ -222,6 +222,8 @@ std::unique_ptr<Picture> pictureOf (Subject&);
 std::unique_ptr<Picture> eqPicture (Subject&);
 std::unique_ptr<Picture> multibandPicture (Subject&);
 std::unique_ptr<Picture> gatePicture (Subject&);
+std::unique_ptr<Picture> envelopePicture (Subject&);
+std::unique_ptr<Picture> bleedPicture (Subject&);
 std::unique_ptr<Picture> motionPicture (Subject&); // phaser, flanger, chorus, ring modulator and rotary speaker
 std::unique_ptr<Picture> delayPicture (Subject&);
 std::unique_ptr<Picture> spacePicture (Subject&);

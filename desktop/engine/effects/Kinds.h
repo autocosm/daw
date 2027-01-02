@@ -7,6 +7,8 @@ namespace daw::fx {
 std::unique_ptr<Effect> makeEq (Hand&, const daw::Effect&);
 std::unique_ptr<Effect> makeCompressor (Hand&, const daw::Effect&);
 std::unique_ptr<Effect> makeGate (Hand&, const daw::Effect&);
+std::unique_ptr<Effect> makeDebleed (Hand&, const daw::Effect&);
+std::unique_ptr<Effect> makeEnvelope (Hand&, const daw::Effect&);
 std::unique_ptr<Effect> makeGain (Hand&, const daw::Effect&);
 std::unique_ptr<Effect> makeGraphic (Hand&, const daw::Effect&);
 std::unique_ptr<Effect> makeReverb (Hand&, const daw::Effect&);

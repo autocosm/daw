@@ -156,8 +156,8 @@ void SoundField::setBand (const std::string& strip, int i, const Changes& all, c
   for (const auto& [f, v] : all) {
     const auto id = nameOf (i, f.c_str());
     if (f == "type" && ! eq::numbered (i)) continue; // it is what it is
-    if (moving (host.desk(), strip, "fx." + e->id + "." + id, dialOf ("eq", id))) { host.say (str (dialOf ("eq", id).label) + " follows its automation."); continue; }
-    if (valueOf ("eq", *e->data, id) != v) free.emplace_back (id, v);
+    const auto lane = "fx." + e->id + "." + id;
+    if ((valueOf ("eq", *e->data, id) != v || moving (host.desk(), strip, lane, dialOf ("eq", id))) && may (host, strip, lane, str (dialOf ("eq", id).label))) free.emplace_back (id, v);
   }
   if (free.empty()) return;
   put (key, {}, [&, effect = e->id] (Song& s) { if (auto* x = effectOf (s, strip, effect)) for (const auto& [f, v] : free) setField ("eq", x->data.edit(), f, v); });
@@ -172,7 +172,8 @@ void SoundField::needEq (const std::string& strip, const std::string& key) {
 void SoundField::setPan (const std::string& strip, const std::function<void (daw::Strip&)>& f, const std::string& key) {
   const auto* t = song().strip (strip);
   if (! t) return;
-  if (follows (*t, "pan") || follows (*t, "left") || follows (*t, "right")) { host.say ("Pan follows its automation."); return; }
+  for (const char* lane : { "pan", "left", "right" }) if (stuck (host, strip, lane, "Pan")) return;
+  if (t->strip.stereo) { for (const char* lane : { "left", "right" }) host.pen().may (strip, lane); } else host.pen().may (strip, "pan");
   put (key, [strip] (Step& s) { if (std::ranges::find (s.placed, strip) == s.placed.end()) s.placed.push_back (strip); }, [&] (Song& s) { if (auto* x = s.edit (strip)) f (x->strip); });
   host.hearing().refresh();
 }

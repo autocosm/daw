@@ -26,7 +26,7 @@ Head::Head (Tracks& v, Host& h, std::string track_) : id (std::move (track_)), v
   }),
   pan (Dial::pan, handleOf (h, id, "pan")), volume (Dial::volume, handleOf (h, id, "volume")),
   sides ([this] { const auto* t = track(); return t ? std::pair { heard (host.desk(), *t, "left", t->strip.left), heard (host.desk(), *t, "right", t->strip.right) } : std::pair { -1., 1. }; },
-         [this] (double l, double r) { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.left = l; x.right = r; }); }) {
+         [this] (double l, double r) { for (const char* x : { "left", "right" }) if (! host.pen().may (id, x)) return; host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.left = l; x.right = r; }); }) {
   for (juce::Component* c : std::initializer_list<juce::Component*> { &close, &name, &kind, &mute, &solo, &mode, &ice, &pan, &volume, &sides }) addAndMakeVisible (c);
   addChildComponent (fold); fold.framed = false; fold.iconSize = 16; fold.onClick = [this] { host.routing().fold (id); };
   close.framed = false; close.iconSize = 12;
@@ -34,7 +34,7 @@ Head::Head (Tracks& v, Host& h, std::string track_) : id (std::move (track_)), v
   mode.round = ice.round = 5; mode.iconSize = 16; ice.iconSize = 14;
   solo.fill = SOLO; solo.fillInk = INK; ice.fill = ICE; ice.fillInk = INK;
   mute.name ("Mute"); solo.name ("Solo");
-  sides.locked = [this] { return follows (*track(), "left") || follows (*track(), "right"); }; sides.refused = [this] { host.say ("The pan of " + str (track()->name) + " follows its automation."); };
+  sides.locked = [this] { return ! host.pen().could (id, "left") || ! host.pen().could (id, "right"); }; sides.refused = [this] { host.say ("The pan of " + str (track()->name) + " follows its automation."); };
   close.onClick = [this] { host.removeTracks ({ id }); };
   mute.onClick = [this] { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.mute = ! x.mute; }); };
   solo.onClick = [this] { host.desk().turn ([&] (Song& s) { auto& x = s.edit (id)->strip; x.solo = ! x.solo; }); };
@@ -400,8 +400,8 @@ void Signs::remove (const std::string& id) {
 }
 
 // ---------- the blocks
-const Track* Lanes::trackAt (int y) const { const auto r = y >= 0 ? view.rowAt (y + view.at.top) : std::nullopt; return r && r->strip.empty() ? host.desk().song().tracks[(size_t) r->track].get() : nullptr; }
-std::string Lanes::drumAt (int y) const { const auto r = y >= 0 ? view.rowAt (y + view.at.top) : std::nullopt; return r ? r->strip : std::string(); }
+const Track* Lanes::trackAt (int y) const { const auto r = y >= 0 ? view.rowAt (y + view.at.top) : std::nullopt; return r && r->track >= 0 && r->kind != Tracks::Row::Kind::drum ? host.desk().song().tracks[(size_t) r->track].get() : nullptr; }
+std::string Lanes::drumAt (int y) const { const auto r = y >= 0 ? view.rowAt (y + view.at.top) : std::nullopt; return r && r->kind == Tracks::Row::Kind::drum ? r->strip : std::string(); }
 const Clip* Lanes::clipAt (juce::Point<int> p) const {
   const auto* t = trackAt (p.y);
   if (! t) return nullptr;
@@ -439,7 +439,7 @@ void Lanes::paint (juce::Graphics& g) {
     const juce::Rectangle<int> r (0, row.y - view.at.top, getWidth(), row.high);
     if (r.getBottom() <= clip.getY()) continue;
     if (r.getY() > clip.getBottom()) break;
-    if (row.strip.empty()) drawRow (g, *all[(size_t) row.track], r); else drawDrum (g, *all[(size_t) row.track], row.strip, r);
+    if (row.kind == Tracks::Row::Kind::track) drawRow (g, *all[(size_t) row.track], r); else if (row.kind == Tracks::Row::Kind::drum) drawDrum (g, *all[(size_t) row.track], row.strip, r);
   }
 }
 /* A tick for each hit, as tall as it is loud. Blocks in which the drum does not play are pale. */
@@ -532,7 +532,7 @@ void Lanes::drawClip (juce::Graphics& g, const Track& track, const Clip& k, juce
   g.setColour (paint); g.fillRoundedRectangle (box, round);
   g.reduceClipRegion (box.getSmallestIntegerContainer().getIntersection (getLocalBounds()));
   g.setColour (ink);
-  if (k.sound) { drawWave (g, k, x0, a, b, top + LABEL, high - LABEL - 2, track.strip.stereo); g.setColour (ink); drawFades (g, k, x0, top, high, true); if (! track.isFrozen()) drawGain (g, k, x0, a, b, top, high); }
+  if (k.sound) { drawWave (g, k, x0, a, b, top + LABEL, high - LABEL - 2, track.strip.stereo); g.setColour (ink); drawFades (g, k, x0, top, high, true); if (! track.isFrozen() && ! view.moves.open()) drawGain (g, k, x0, a, b, top, high); }
   else drawNotes (g, track, k, x0, a, b, top + LABEL + 2, high - LABEL - 7);
   g.setColour (ink);
   drawName (g, k, a, b, top);
@@ -651,15 +651,16 @@ void Lanes::drawWave (juce::Graphics& g, const Clip& k, float x0, float a, float
 }
 
 // ---------- the whole
-Tracks::Tracks (Host& h) : ruler (*this, h), signs (*this, h), lanes (*this, h), tools (*this, h), host (h),
+Tracks::Tracks (Host& h) : ruler (*this, h), signs (*this, h), lanes (*this, h), tools (*this, h), moves (*this, h, left), host (h),
   wide ("Zoom horizontally", 2, 1500, [this] { return at.pps; }, [this] (double v) { zoom (v); }), high ("Zoom vertically", 34, 260, [this] { return (double) at.row; }, [this] (double v) { zoomRows (v); }) {
   auto& s = host.settings();
   at.pps = std::clamp (s.getDoubleValue ("pps", 40), 1., View::WIDEST); at.row = std::clamp (s.getIntValue ("row", 66), 34, 260); open = s.getBoolValue ("signs", true);
   addAndMakeVisible (left);
-  for (juce::Component* c : std::initializer_list<juce::Component*> { &ruler, &signs, &lanes, &tools, &add, &noMute, &noSolo, &wide, &high, &fit, &fold, &more, &down, &along, &line }) addAndMakeVisible (c);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &ruler, &signs, &lanes, &tools, &moves, &add, &noMute, &noSolo, &auto_, &wide, &high, &fit, &fold, &more, &down, &along, &line }) addAndMakeVisible (c);
   addChildComponent (example); addChildComponent (merge); addChildComponent (gather);
   noMute.weight = noSolo.weight = Weight::bold; noSolo.fill = SOLO; noSolo.fillInk = INK;
   fold.framed = more.framed = false; fold.iconSize = 15;
+  auto_.onClick = [this] { showMoves (! moves.open()); };
   add.onClick = [this] { host.addTrack(); };
   fit.onClick = [this] { fitAll(); };
   for (auto* b : { &merge, &gather }) { b->setToggleState (true, juce::dontSendNotification); b->size = 12; }
@@ -693,20 +694,34 @@ std::vector<Tracks::Row> Tracks::plan() const {
   int y = 0, i = 0;
   for (const auto& t : host.desk().song().tracks) {
     out.push_back ({ i, {}, y, at.row }); y += at.row;
-    if (unfolded (*t)) for (auto& d : drumStrips (*t)) { out.push_back ({ i, std::move (d), y, View::SLIM }); y += View::SLIM; }
+    if (unfolded (*t)) for (auto& d : drumStrips (*t)) { out.push_back ({ i, std::move (d), y, View::SLIM, Row::Kind::drum }); y += View::SLIM; }
+    if (moves.open()) {
+      for (size_t k = moves.rowsOf (t->id).size(); k-- > 0; y += Moves::HIGH) out.push_back ({ i, t->id, y, Moves::HIGH, Row::Kind::lane });
+      out.push_back ({ i, t->id, y, Moves::MORE, Row::Kind::more }); y += Moves::MORE;
+    }
     i++;
+  }
+  if (moves.open()) {
+    y += Moves::BREAK;
+    const auto last = [&] (const std::string& id) {
+      out.push_back ({ -1, id, y, Moves::MORE, Row::Kind::more }); y += Moves::MORE;
+      for (size_t k = moves.rowsOf (id).size(); k-- > 0; y += Moves::HIGH) out.push_back ({ -1, id, y, Moves::HIGH, Row::Kind::lane });
+    };
+    for (const auto& b : host.desk().song().buses) last (b->id);
+    last ({});
   }
   return out;
 }
 int Tracks::rowsTall() const { const auto all = plan(); return all.empty() ? 0 : all.back().y + all.back().high; }
-int Tracks::yOf (int track) const { const auto all = plan(); for (const auto& r : all) if (r.track == track) return r.y; return all.empty() ? 0 : all.back().y + all.back().high; }
+int Tracks::yOf (int track) const { const auto all = plan(); for (const auto& r : all) if (r.track == track) return r.y; int end = 0; for (const auto& r : all) if (r.track >= 0) end = r.y + r.high; return end; }
 std::optional<Tracks::Row> Tracks::rowAt (int y) const { for (auto& r : plan()) if (y >= r.y && y < r.y + r.high) return r; return {}; }
 void Tracks::placeHeads() {
   size_t t = 0, d = 0;
   for (const auto& r : plan()) {
     const juce::Rectangle<int> b (0, r.y - at.top, View::GUTTER, r.high);
-    if (r.strip.empty()) { if (t < heads.size()) heads[t++]->setBounds (b); } else if (d < drums.size()) drums[d++]->setBounds (b);
+    if (r.kind == Row::Kind::track) { if (t < heads.size()) heads[t++]->setBounds (b); } else if (r.kind == Row::Kind::drum && d < drums.size()) drums[d++]->setBounds (b);
   }
+  moves.place();
 }
 double Tracks::position() const { return host.desk().player.position(); }
 double Tracks::span() const { const auto& s = host.desk().song(); return std::max ({ s.end() + 30, s.loop.end + 5, 60., position() + 10, rows().getWidth() / at.pps }); }
@@ -729,6 +744,8 @@ void Tracks::sync() {
     if (it != drums.end()) slim.push_back (std::move (*it)); else { slim.push_back (std::make_unique<DrumHead> (*this, host, id)); left.addAndMakeVisible (*slim.back()); }
   }
   drums = std::move (slim);
+  moves.sync();
+  auto_.setToggleState (moves.open(), juce::dontSendNotification); auto_.name (moves.open() ? "Hide automation" : "Show automation");
   limits(); placeHeads();
   for (auto& h : heads) h->sync();
   for (auto& h : drums) h->sync();
@@ -753,6 +770,7 @@ void Tracks::sync() {
 void Tracks::follow() {
   for (auto& h : heads) if (h->getBottom() > 0 && h->getY() < left.getHeight()) h->follow();
   for (auto& h : drums) if (h->getBottom() > 0 && h->getY() < left.getHeight()) h->follow();
+  moves.follow();
   const auto& d = host.desk();
   if (const auto& on_ = host.take().track(); ! on_.empty() || ! taking.empty()) {
     if (const int i = d.song().place (on_.empty() ? taking : on_); i >= 0) lanes.repaint (0, yOf (i) - at.top, lanes.getWidth(), at.row);
@@ -801,6 +819,7 @@ void Tracks::scrollTo (double l, int t) {
   if (at.top != was.top) placeHeads();
   if (at.left != was.left) { ruler.repaint(); signs.repaint(); }
   if (at.left != was.left || at.top != was.top) { lanes.repaint(); tools.repaint(); }
+  if (at.left != was.left) moves.redraw();
   placeLine();
 }
 void Tracks::nudge (int x) { if (x > getWidth() - 24) scrollTo (at.left + 24, at.top); else if (x < View::GUTTER + 12) scrollTo (at.left - 24, at.top); }
@@ -814,10 +833,11 @@ void Tracks::zoom (double pps, std::optional<double> x) {
 }
 void Tracks::zoomRows (double row, std::optional<int> y) {
   const int from = y.value_or (rows().getHeight() / 2);
-  const auto under = rowAt (at.top + from);
-  const double into = under ? (double) (at.top + from - under->y) / under->high : 0;
+  const auto was = plan();
+  const auto under = std::ranges::find_if (was, [&] (const Row& r) { return at.top + from >= r.y && at.top + from < r.y + r.high; });
+  const double into = under != was.end() ? (double) (at.top + from - under->y) / under->high : 0;
   at.row = juce::roundToInt (std::clamp (row, 34., 260.));
-  if (under) for (const auto& r : plan()) if (r.track == under->track && r.strip == under->strip) at.top = r.y + juce::roundToInt (into * r.high) - from;
+  if (under != was.end()) { const auto r = plan()[(size_t) (under - was.begin())]; at.top = r.y + juce::roundToInt (into * r.high) - from; }
   limits(); placeHeads();
   high.sync(); lanes.repaint(); tools.repaint(); left.repaint();
 }
@@ -832,14 +852,16 @@ void Tracks::fitAll() {
 void Tracks::reveal (const std::string& id) {
   const Place p (id);
   const int i = host.desk().song().place (p.track), h = rows().getHeight();
-  for (const auto& r : plan()) if (r.track == i && r.strip == (p.drum.empty() ? std::string() : id)) { if (r.y < at.top) scrollTo (at.left, r.y); else if (r.y + r.high > at.top + h) scrollTo (at.left, r.y + r.high - h); return; }
+  for (const auto& r : plan()) if (r.track == i && r.kind == (p.drum.empty() ? Row::Kind::track : Row::Kind::drum) && (p.drum.empty() || r.strip == id)) { if (r.y < at.top) scrollTo (at.left, r.y); else if (r.y + r.high > at.top + h) scrollTo (at.left, r.y + r.high - h); return; }
 }
 void Tracks::rename (const std::string& id) { reveal (id); for (auto& h : heads) if (h->id == id) h->rename(); for (auto& h : drums) if (h->id == id) h->rename(); }
+void Tracks::bring (int y, int tall) { y += at.top; const int h = rows().getHeight(); if (y < at.top) scrollTo (at.left, y); else if (y + tall > at.top + h) scrollTo (at.left, y + tall - h); }
+void Tracks::showMoves (bool b) { moves.show (b); first = true; sync(); }
 void Tracks::cover (juce::Component* c) { over_ = c; if (c) addChildComponent (*c); resized(); }
 void Tracks::covered (bool b) {
   if (! over_ || over_->isVisible() == b) return;
   over_->setVisible (b);
-  for (juce::Component* c : std::initializer_list<juce::Component*> { &lanes, &tools }) c->setVisible (! b);
+  for (juce::Component* c : std::initializer_list<juce::Component*> { &lanes, &tools, &moves }) c->setVisible (! b);
   example.setVisible (! b && host.desk().song().clips() == 0);
   placeLine();
 }
@@ -872,7 +894,7 @@ void Tracks::dragDrum (const std::string& strip, int y, bool done) {
   const int in = y - above() + at.top;
   int to = 0, was = 0, n = 0;
   dropAt = -1;
-  for (const auto& r : plan()) if (const auto it = std::ranges::find (peers, r.strip); ! r.strip.empty() && it != peers.end()) {
+  for (const auto& r : plan()) if (r.kind == Row::Kind::drum && std::ranges::find (peers, r.strip) != peers.end()) {
     const bool past = in > r.y + r.high / 2;
     if (r.strip == strip) was = n;
     if (! n) dropAt = r.y;
@@ -896,13 +918,13 @@ void Tracks::resized() {
   auto corner_ = top.removeFromLeft (View::GUTTER).reduced (7, 0);
   ruler.setBounds (top);
   const auto place = [&] (juce::Component& c, int w, int h = 26) { c.setBounds (corner_.removeFromLeft (w).withSizeKeepingCentre (w, h)); corner_.removeFromLeft (5); };
-  place (add, 33); place (noMute, 27); place (noSolo, 27);
+  place (add, 33); place (noMute, 27); place (noSolo, 27); place (auto_, 33);
   marks = corner_;
   auto right = corner_;
   fit.setBounds (right.removeFromRight (33).withSizeKeepingCentre (33, 26)); right.removeFromRight (7);
-  high.setBounds (right.removeFromRight (66).withSizeKeepingCentre (66, 18)); right.removeFromRight (16);
+  high.setBounds (right.removeFromRight (60).withSizeKeepingCentre (60, 18)); right.removeFromRight (16);
   right.removeFromRight (7);
-  wide.setBounds (right.removeFromRight (66).withSizeKeepingCentre (66, 18));
+  wide.setBounds (right.removeFromRight (60).withSizeKeepingCentre (60, 18));
   auto line_ = r.removeFromTop (31);
   auto name = line_.removeFromLeft (View::GUTTER);
   fold.setBounds (name.withWidth (26).withTrimmedLeft (6)); more.setBounds (name.withLeft (name.getRight() - 34).withTrimmedRight (8)); more.setVisible (open);
@@ -910,7 +932,7 @@ void Tracks::resized() {
   along.setBounds (r.removeFromBottom (12).withTrimmedLeft (View::GUTTER).withTrimmedRight (12));
   down.setBounds (r.removeFromRight (12));
   left.setBounds (r.removeFromLeft (View::GUTTER));
-  lanes.setBounds (r); tools.setBounds (r); if (over_) over_->setBounds (r);
+  lanes.setBounds (r); tools.setBounds (r); moves.setBounds (r); moves.place(); if (over_) over_->setBounds (r);
   example.setBounds (lanes.getBounds().withSizeKeepingCentre (158, 31).translated (0, 16));
   corner(); limits(); placeLine(); wide.sync(); high.sync();
 }

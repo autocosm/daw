@@ -29,6 +29,7 @@ private:
   struct Kinds; struct Power;
   const daw::edit::Fx* now() const { return daw::edit::effectOf (host.desk().song(), strip, open); }
   std::vector<daw::edit::Field> fields() const;
+  void advise (const daw::edit::Preset&);
   void arrange();
   void look();
   Host& host;
@@ -48,5 +49,7 @@ private:
 
 /* Where automation has a setting now, if it moves it at all. `lane` is as a project names it. */
 std::optional<double> moving (const daw::edit::Desk&, const std::string& strip, const std::string& lane, const daw::edit::Dial&);
+/* The same for any setting, such as a list. */
+std::optional<daw::Json> led (Host&, const std::string& strip, const std::string& lane);
 
 } // namespace ui

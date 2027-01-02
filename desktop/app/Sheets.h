@@ -166,7 +166,7 @@ private:
 /* What this version cannot play of a song that was just opened. */
 class MissingSheet : public Sheet {
 public:
-  MissingSheet (const juce::String& song, const std::vector<std::string>& what);
+  MissingSheet (const juce::String& song, const std::vector<std::string>& what, std::function<void()> get); // `get`: gets the recordings of the Sampler, if they are missing
 private:
   std::vector<std::unique_ptr<Words>> lines;
 };

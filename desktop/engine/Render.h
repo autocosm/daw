@@ -15,6 +15,7 @@ struct RenderOptions {
   std::vector<std::string> parts; // ids of buses or tracks, or REST, instead of the mix. All get the same length
   bool effects = true; // or all of them off, which leaves the time that they take
   int threads = 0; // 0: as many as fit this computer
+  std::string probe; // the id of an effect: then there are two parts, what comes into it and what it hears of the track that it reacts to, as they arrive there
   bool likeChrome = false; // leaves out whatever a lane does at the very end and after it, as the Chrome version does
   int block = 512; // samples at a time, which becomes a multiple of 128. The result is the same with any
   std::function<bool (double)> progress; // from 0 to 1. Returning false ends it

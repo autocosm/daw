@@ -1,6 +1,7 @@
 #include "Project.h"
 #include "Catalog.h"
 #include "Upgrade.h"
+#include "instruments/Recordings.h"
 
 #include <algorithm>
 #include <functional>
@@ -124,11 +125,12 @@ int64_t Effect::latency (double rate) const {
   const auto taps = [rate] (const std::string& quality) -> int64_t { const int64_t n = quality == "low" ? 4096 : quality == "medium" ? 8192 : quality == "high" ? 16384 : 0; return rate > 64000 ? n * 2 : n; };
   const auto samples = [rate] (double seconds) { return (int64_t) whole (seconds * rate); };
   if (type == "eq") return taps (text (data, "linear")) / 2;
-  if (type == "saturation") return 192;
+  if (type == "saturation" || type == "envelope") return 192;
   if (type == "distortion") return 384;
   if (type == "maximizer") return samples (.008) + samples (.0015) + 16;
   if (type == "multiband") { const auto phase = text (params, "phase", "natural"); return phase == "natural" ? samples (std::clamp (number (params, "ahead"), 0.0, .02)) : taps (phase) / 2; }
   if (type == "gate") return samples (number (params, "ahead"));
+  if (type == "debleed") return key.empty() ? 0 : samples (.02) + (rate > 64000 ? 4096 : 2048);
   if (type == "phase") {
     bool turned = number (params, "mono", 20) > 20;
     for (const char* knob : { "rotate", "turn1", "turn2", "turn3", "turn4" }) turned = turned || number (params, knob) != 0;
@@ -136,9 +138,10 @@ int64_t Effect::latency (double rate) const {
   }
   return 0;
 }
+int64_t Effect::sooner (double rate) const { return type == "debleed" ? latency (rate) : 0; }
 bool Effect::idle() const {
   if (! text (data, "listen").empty()) return false; // somebody hears a part of it
-  if (! on) return true;
+  if (! on || (type == "debleed" && (key.empty() || ! at (data, "learned").is_object()))) return true; // that one has to learn first
   if (type != "eq" || std::abs (number (data, "gain")) > .01) return false;
   for (const auto& b : at (data, "bands")) {
     const auto kind = text (b, "type");
@@ -286,17 +289,17 @@ Project::Place Project::place (std::string_view id) const {
 }
 
 bool knowsEffect (std::string_view type) {
-  static const std::set<std::string, std::less<>> all { "eq", "graphic", "gate", "gain", "width", "compressor", "multiband", "maximizer", "reverb", "saturation", "distortion", "phaser", "flanger", "chorus", "delay", "ring", "rotary", "space", "phase" };
+  static const std::set<std::string, std::less<>> all { "eq", "graphic", "gate", "gain", "width", "compressor", "multiband", "maximizer", "reverb", "saturation", "distortion", "phaser", "flanger", "chorus", "envelope", "debleed", "delay", "ring", "rotary", "space", "phase" };
   return all.contains (type);
 }
 bool knowsSource (std::string_view type) {
-  static const std::set<std::string, std::less<>> all { "audio", "midi", "waveform", "synth", "additive", "drums" };
+  static const std::set<std::string, std::less<>> all { "audio", "midi", "waveform", "synth", "additive", "strings", "sampler", "drums" };
   return all.contains (type);
 }
 std::vector<std::string> Project::missing() const {
   using Names = std::vector<std::string>;
   std::vector<std::pair<std::string, Names>> silent; // the tracks of every kind that cannot be played
-  Names past;
+  Names past, bare; // `bare`: those whose recordings are not here
   const auto once = [] (Names& all, const std::string& x) { if (std::ranges::find (all, x) == all.end()) all.push_back (x); };
   const auto called = [] (const char* part, const std::string& type) { const auto& all = at (Schema::catalog(), part); return text (at (all, type.c_str()), "label", type.empty() ? "something unknown" : type); };
   const auto look = [&] (const Chain& c) { for (const auto& e : c.effects) if (e.on && ! knowsEffect (e.type)) once (past, called ("effects", e.type) + " on " + c.name); };
@@ -304,6 +307,7 @@ std::vector<std::string> Project::missing() const {
     look (c);
     for (const auto& d : c.drums) look (d);
     if (c.kind != Channel::Kind::track) continue;
+    if (c.type == "sampler" && ! c.notes.empty() && ! c.frozen && ! inst::Recordings::current()->has (inst::Recordings::kit (text (at (c.source, "params"), "instrument", "")))) bare.push_back (c.name);
     if (! c.notes.empty() && ! c.frozen && ! knowsSource (c.type)) {
       const auto kind = called ("sources", c.type);
       auto it = std::ranges::find (silent, kind, [] (const auto& x) { return x.first; });
@@ -315,6 +319,7 @@ std::vector<std::string> Project::missing() const {
   const auto list = [] (const Names& all) { std::string out; for (size_t i = 0; i < all.size(); i++) out += (i == 0 ? "" : i + 1 < all.size() ? ", " : all.size() > 2 ? ", and " : " and ") + all[i]; return out; };
   Names out;
   for (const auto& [kind, names] : silent) out.push_back ((names.size() == 1 ? "Silent, since it is played by the " : "Silent, since they are played by the ") + kind + ": " + list (names) + ".");
+  if (! bare.empty()) out.push_back ("Silent, since the recordings of the Sampler are not on this computer: " + list (bare) + ".");
   if (! past.empty()) out.push_back ("Effects that are skipped: " + list (past) + ".");
   if (! at (at (json, "stunts"), "list").empty()) out.push_back ("The stunts are skipped.");
   return out;

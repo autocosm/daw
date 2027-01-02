@@ -129,6 +129,38 @@ FILES['Cut short.mid'] = FILES['Moves.mid'].subarray(0, 190);
     })});
   }
 
+  // what automation can move, and what comes of a recording
+  const moves = await page.evaluate(() => {
+    const {project, Lanes} = DAW, {engine} = project;
+    let s = 7;
+    const chance = () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    project.fresh('Moves');
+    const add = (type, name, effects = [], strip = {}) => { const c = project.addChannel(type, name); for (const e of effects) c.addEffect(e); Object.assign(c.strip, strip); return c; }, bus = project.addBus([], 'Bus');
+    const kinds = ['graphic', 'gain', 'width', 'compressor', 'multiband', 'gate', 'maximizer', 'reverb', 'saturation', 'distortion', 'phaser', 'flanger', 'chorus', 'delay', 'ring', 'rotary', 'space', 'phase'].filter(k => DAW.effects[k]);
+    for (const [i, type] of ['audio', 'waveform', 'synth', 'additive', 'midi', 'drums'].entries()) {
+      const c = add(type, 'Track ' + type, kinds.filter((_, k) => k % 6 === i), i ? {} : {stereo: true, split: true});
+      c.setSends([{to: bus.id, level: -9, pre: false}]);
+      if (type !== 'audio' && type !== 'midi' && type !== 'drums') c.source.loadPreset(DAW.types[type].presets[2]);
+      if (type === 'drums') { c.source.addPad({note: 37, name: 'Rim', kind: 'synth'}); c.source.addPad({note: 39, name: 'Clap', kind: 'bank'}); const d = c.kit[0]; d.addEffect('eq'); d.addEffect('compressor'); d.setSends([{to: bus.id, level: -3}]); }
+      if (type === 'midi') c.source.setParts([DAW.types.midi.part(3), DAW.types.midi.part(40)]);
+      for (const e of c.effects) { const all = e.constructor.presets ?? []; if (all.length > 2 && e.usePreset) e.usePreset(all[Math.floor(chance() * all.length)]); }
+    }
+    { const e = project.channels[0].effects.find(e => e.bands) ?? project.channels[0].addEffect('eq'); Object.assign(e.bands[2], {on: true, place: 'left', key: project.channels[1].id, duck: 6}); Object.assign(e.bands[8], {on: true, place: 'right', key: project.channels[1].id, duck: 6, freq: 900}); Object.assign(e.bands[3], {on: true, type: 'notch'}); }
+    for (const e of [...project.channels.flatMap(c => c.effects), ...engine.main.effects]) e.settle?.();
+    const chains = [...project.channels, ...engine.buses ?? [], engine.main], data = project.toJSON();
+    const list = chains.map(c => ({id: c === engine.main ? '' : c.id, groups: Lanes.choices(c).map(g => ({name: g.group, items: g.items.map(p => ({id: p.id, hold: p.hold, at: [.1, .37, .8].map(x => Lanes.valueAt(p, x))}))}))}));
+    const c = project.channels[0], specs = ['volume', 'left', 'trimL', ...c.effects.slice(0, 3).flatMap(e => [`fx.${e.id}.on`, ...Lanes.choices(c).find(g => g.items[0].id === `fx.${e.id}.on`).items.slice(1, 4).map(p => p.id)])], takes = [];
+    for (let n = 0; n < 120; n++) {
+      const id = specs[Math.floor(chance() * specs.length)], p = Lanes.spec(c, id), line = (from, k) => { let t = from; return Array.from({length: k}, () => [t += +(chance() * .6).toFixed(3), Lanes.valueAt(p, +chance().toFixed(3))]); };
+      const old = n % 4 ? line(0, 2 + Math.floor(chance() * 9)) : [], points = line(+(chance() * 3).toFixed(3), 1 + Math.floor(chance() * 14)), held = chance() < .3, end = points.at(-1)[0] + +(chance() * .4).toFixed(3);
+      let out = old;
+      DAW.Automation.prototype.commit.call({chains: {includes: () => true}, onlanes() {}, change: (_, __, points) => { out = points; }}, {chain: Object.assign(Object.create(c), {lanes: old.length ? [{id, points: old}] : []}), id, spec: p, points, held}, end);
+      if (!out) out = old;
+      takes.push({id, old, points, held, end, out, some: [.3, 1.11, 2.5].map(t => old.length ? Lanes.at(p, old, t) : null)});
+    }
+    return {project: data, list, first: c.id, takes};
+  });
+
   // which files are two sides of one recording
   const names = [['Piano L.wav', 'Piano R.wav'], ['Drums_left.aif', 'Vox.wav', 'Drums_right.aif'], ['GuitarL.wav', 'GuitarR.wav'], ['Take (L) 2.wav', 'Take (R) 2.wav'], ['L.wav', 'R.wav'], ['Real.wav', 'Rear.wav'], ['Pad.L.mp3', 'Pad.R.mp3', 'Pad.R.wav'], ['Left hand.wav', 'Right hand.wav'], ['bell.wav', 'bear.wav'], ['Amp1L.wav', 'Amp1R.wav', 'Amp2 R.wav', 'Amp2 L.wav'], ['no end L', 'no end R']];
   const sides = await page.evaluate(names => names.map(list => ({names: list, found: DAW.findSides(list)})), names);
@@ -147,9 +179,9 @@ FILES['Cut short.mid'] = FILES['Moves.mid'].subarray(0, 190);
     }
     return out;
   }, [[44100, 5, .05, .1, -14], [48000, 6, .3, .6, -9], [44100, 7, .02, .9, -9], [48000, 5, .5, 0, -16]]);
-  const all = {cases, files, landed, sides, loud}, to = path.join(__dirname, '../tests/edits.json');
+  const all = {cases, files, landed, sides, loud, moves}, to = path.join(__dirname, '../tests/edits.json');
   const short = (_, v) => typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(13) : v;
-  fs.writeFileSync(to, JSON.stringify(all, short).replace(/,"(before|steps|after|cases|files|landed|sides|loud)"/g, ',\n"$1"').replace(/\},\{"(files|names|before|rate)"/g, '},\n{"$1"') + '\n');
+  fs.writeFileSync(to, JSON.stringify(all, short).replace(/,"(before|steps|after|cases|files|landed|sides|loud|moves)"/g, ',\n"$1"').replace(/\},\{"(files|names|before|rate)"/g, '},\n{"$1"') + '\n');
   await browser.close(); server.close();
   console.log(`${cases.list.length} cases with ${cases.list.reduce((n, c) => n + c.steps.length, 0)} edits, ${landed.length} imports, ${fs.statSync(to).size >> 10} KB`);
 })().catch(e => { console.error(e); process.exit(1); });

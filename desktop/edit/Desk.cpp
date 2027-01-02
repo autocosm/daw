@@ -112,8 +112,19 @@ bool Desk::change (const std::function<void (Step&)>& about, const Edit& f) {
   if (about) about (s);
   for (const auto& t : now.tracks) if (t->type == "drums") if (const auto* had = before.track (t->id); had && had != t.get() && had->drums() != t->drums()) s.sounds.push_back (t->id); // names, places and ways of single drums are kept with their sounds
   edited();
+  if (edits) edits (before, true);
   return true;
 }
+void Desk::leave() { const auto all = jumps; for (const auto& [_, f] : all) f(); }
+void Desk::gather (int number, const Song& before, bool step) {
+  auto* l = history.last();
+  if (! step) { if (! l || l->gathered != number) history.mark (before).gathered = number; return; }
+  if (auto* b = history.beforeLast(); b && b->gathered == number) {
+    for (const auto list : { &Step::levels, &Step::placed, &Step::sounds }) for (const auto& x : l->*list) if (! std::ranges::count (b->*list, x)) (b->*list).push_back (x);
+    history.forget();
+  } else if (l) l->gathered = number;
+}
+void Desk::ungather (int number) { if (const auto* l = history.last(); l && l->gathered == number && l->song == now) history.forget(); }
 void Desk::adjust (const std::string& key, const Edit& f) { adjust (key, {}, f); }
 void Desk::adjust (const std::string& key, const std::function<void (Step&)>& about, const Edit& f, bool whole) {
   const auto at = juce::Time::getMillisecondCounter();
@@ -121,7 +132,7 @@ void Desk::adjust (const std::string& key, const std::function<void (Step&)>& ab
   else if (! change (about, f)) return;
   turned = { key, at };
 }
-void Desk::turn (const Edit& f) { const Song before = now; f (now); if (! (now == before)) edited(); }
+void Desk::turn (const Edit& f) { const Song before = now; f (now); if (now == before) return; edited(); if (edits) edits (before, false); }
 
 void Desk::begin (const std::function<void (Step&)>& about) { if (held) end(); turned.key.clear(); held = Hold { now, now, false, about }; }
 void Desk::keep (const Edit& f) {
@@ -149,7 +160,7 @@ void Desk::giveUp() {
 }
 
 void Desk::step (bool back) {
-  if (jumps) jumps();
+  leave();
   if (held) end();
   turned.key.clear();
   const auto id = now.id;
@@ -310,13 +321,13 @@ void Desk::loopOn (bool on) {
   } else turn ([&] (Song& s) { s.loop.on = on; });
 }
 void Desk::playPause() { if (player.playing()) pause(); else { player.play (countIn); notify(); } }
-void Desk::pause() { if (player.playing()) { if (jumps) jumps(); player.stop(); notify(); } }
+void Desk::pause() { if (player.playing()) { leave(); player.stop(); notify(); } }
 void Desk::stop() {
   if (player.playing()) pause();
   else player.seek (now.loop.on && now.loop.has() && player.position() > now.loop.start + .001 ? now.loop.start : 0);
   notify();
 }
-void Desk::seek (double t) { if (jumps) jumps(); player.seek (std::max (0., t)); notify(); }
+void Desk::seek (double t) { leave(); player.seek (std::max (0., t)); notify(); }
 void Desk::scrub (double t) {
   if (! dragged.on) { dragged = { true, player.playing(), false, 0 }; pause(); }
   if (t = std::max (0., t); t == player.position() && dragged.last) return;
@@ -342,7 +353,7 @@ void Desk::rename (const std::string& name) { if (! name.empty() && name != now.
 
 /* Puts another song in place of this one, as a step that can be undone. */
 void Desk::take (Opened o, std::optional<Song> saved) {
-  if (jumps) jumps();
+  leave();
   if (held) end();
   player.stop();
   if (! now.tracks.empty() || ! now.buses.empty() || changed() || history.canUndo()) history.mark (now); // and not the empty one that the app begins with
@@ -424,6 +435,7 @@ void Desk::save (const juce::File& to, std::function<void (bool)> then) {
   write (to, std::move (then));
 }
 void Desk::write (const juce::File& to, std::function<void (bool)> then) {
+  if (settled) settled();
   job = "Saving…"; notify();
   worker.add ([this, to, then, song = now, entries = pool.entries (soundsOf (now))]() -> Worker::After {
     try {
@@ -491,7 +503,7 @@ void Desk::tick() {
   if (player.playing()) if (const auto why = player.refused(); ! why.empty()) { pause(); if (say) say ("This song can’t be played. The fault is in the app, and the song is not damaged (" + why + ")."); } // or the playhead would stand still without a word
   const auto t = juce::Time::getMillisecondCounter();
   if (opening && ! pool.busy() && t - openedAt > PROVEN) { opening = false; kept = false; }
-  if (! kept && ! opening && ! held && t - lastEdit >= QUIET && ! worker.busy()) { kept = true; note(); }
+  if (! kept && ! opening && ! held && ! (midway && midway()) && t - lastEdit >= QUIET && ! worker.busy()) { kept = true; note(); }
   if (std::exchange (fresh, false) && heard) heard();
 }
 

@@ -1,5 +1,6 @@
 #include "Fields.h"
 #include "../engine/Catalog.h"
+#include "../engine/instruments/Recordings.h"
 #include "Edits.h"
 
 #include <algorithm>
@@ -85,8 +86,30 @@ namespace {
     if (type == "audio") return id != "root" || p.on ("pitch");
     if (type == "waveform") return id != "width" || p.is ("shape", "pulse");
     if (type == "synth") return id == "oscAWidth" ? p.is ("oscAShape", "pulse") : id == "oscBWidth" ? p.is ("oscBShape", "pulse") : true;
+    if (type == "strings") { // each of its instruments has knobs of its own
+      static const std::map<std::string, const char*> own { { "mute", "fretted" }, { "slap", "fretted" }, { "harmonic", "fretted" }, { "strum", "fretted" }, { "vibDepth", "bowed" }, { "vibRate", "bowed" }, { "vibDelay", "bowed" }, { "tremolo", "bowed" },
+                                                            { "knock", "keys" }, { "lift", "keys" }, { "bounce", "keys" }, { "buzz", "sitar" }, { "slide", "sitar" }, { "slideTime", "sitar" }, { "drum", "raw" } };
+      if (id == "pickup") return p.is ("listen", "pickup");
+      const auto it = own.find (id);
+      return it == own.end() || p.is ("kind", it->second);
+    }
+    if (type == "sampler" && (id == "endless" || id == "width")) {
+      const auto& name = p ("instrument");
+      const auto& kit = inst::Recordings::kit (name.is_string() ? name.get_ref<const std::string&>() : std::string());
+      return id == "width" ? kit.sides > 1 : kit.rings();
+    }
     if (type == "compressor") return id != "color" || ! p.is ("flavor", "vca");
     if (type == "gate") { const bool rule = p.is ("mode", "expand"); return id == "close" || id == "hold" ? ! rule : id == "ratio" || id == "knee" ? rule : true; }
+    if (type == "envelope") {
+      const bool follow = p.is ("mode", "follow"), pedal = p.is ("mode", "pedal"), switched = ! follow && ! pedal, talk = p.is ("type", "talk");
+      if (id == "start" || id == "attack" || id == "release" || id == "low" || id == "high") return ! pedal;
+      if (id == "full" || id == "bend") return follow || (switched && p.num ("dyn") > 0);
+      if (id == "dyn" || id == "hold") return switched;
+      if (id == "pedal") return pedal;
+      if (id == "rest" || id == "open") return ! talk;
+      if (id == "f1a" || id == "f2a" || id == "f1b" || id == "f2b") return talk;
+      return id == "rate" ? ! tempo : id == "note" ? tempo : true;
+    }
     if (type == "distortion") return id != "mic" || ! p.is ("cab", "none");
     if (type == "phaser" || type == "flanger" || type == "chorus") return id == "rate" ? ! tempo : id == "note" ? tempo : true;
     if (type == "width") {
@@ -152,6 +175,8 @@ namespace {
     if (type == "graphic") return { "Bands", label };
     if (type == "distortion") return { "Tone", label };
     if (type == "phase") return { "Turns by frequency", label };
+    if (type == "debleed") return { "Point " + k, upper (label.substr (8)) };
+    if (type == "envelope" && id[0] == 'f' && id.size() == 3) return { "Vowels", label };
     if (type == "width" && (n == 0 || stem == "split")) return { "Bands", label };
     if (type == "delay") return { stem == "level" ? "Level of each step" : "Pan of each step", k };
     if (type == "space") return { stem.starts_with ("eq") ? "EQ of the reverb" : "Decay by frequency", label };
@@ -292,6 +317,12 @@ namespace {
   }
 }
 
+const Json* described (const std::string& type, const std::string& field, bool instrument) { const auto& all = shapeOf (instrument ? "sources" : "effects", type).by; const auto it = all.find (field); return it == all.end() ? nullptr : it->second; }
+std::pair<std::string, std::string> placed (const std::string& type, const Json& d, const Json& data) {
+  static const Json none;
+  return placeOf (type, d, Now { shapeOf (data.is_null() ? "sources" : "effects", type), data.is_object() && data.contains ("params") ? data["params"] : none });
+}
+
 // ---------- effects
 std::vector<Field> fieldsOf (const std::string& type, const Json& data) {
   if (type == "eq") return eqFields (data);
@@ -305,6 +336,8 @@ std::vector<Field> fieldsOf (const std::string& type, const Json& data) {
   if (type == "gate") heeds ("Other track", "None");
   if (type == "phase") heeds ("Compare with", "Left and right");
   if (type == "ring") heeds ("Carrier", "Oscillator");
+  if (type == "envelope") heeds ("Other track", "None");
+  if (type == "debleed") heeds ("Take out", "Choose a track");
   return out;
 }
 Dial dialOf (const std::string& type, const std::string& field) {
@@ -333,7 +366,12 @@ Json valueOf (const std::string& type, const Json& data, const std::string& fiel
 void setField (const std::string& type, Json& data, const std::string& field, Json v) {
   if (! data.is_object()) data = Json::object();
   if (type == "eq") { setEq (data, field, v); return; }
-  if (field == "key") { data["key"] = v.is_string() ? v : Json (""); return; }
+  if (field == "key") {
+    if (! v.is_string()) v = "";
+    if (v != text (data, "key")) data.erase ("learned"); // what De-Bleed has learned is about that track
+    data["key"] = v;
+    return;
+  }
   put ("effects", type, data["params"], field, v);
   data["preset"] = "";
 }
@@ -513,6 +551,19 @@ std::string presetName (const std::string& source, const Json& s) {
   if (source == "midi") return partName (x);
   const auto kind = kindOf (x);
   return x.contains (kind) ? text (x[kind], kind == "file" ? "name" : "preset") : std::string();
+}
+
+void chooseRecordings (Json& s, const std::string& instrument) {
+  const std::string type = "sampler";
+  if (! s.is_object()) s = freshSource (type);
+  const auto params = s.value ("params", Json::object());
+  if (settingOf (type, params, "instrument") == instrument) return;
+  const auto all = libraryOf (type, s);
+  const auto own = std::ranges::find (all, text (s, "preset"), &Preset::name);
+  const bool untouched = own != all.end() && [&] { Json plain = s; useInstrument (type, plain, *own); return std::ranges::all_of (shapeOf ("sources", type).list, [&] (const auto& x) { return settingOf (type, params, x.first) == settingOf (type, plain["params"], x.first); }); }();
+  if (untouched) for (const auto& p : all) if (settingOf (type, p.params, "instrument") == instrument) { useInstrument (type, s, p); return; }
+  setSetting (type, s["params"], "instrument", instrument);
+  s["preset"] = "";
 }
 
 std::string addPart (Json& s, const std::string& preset) {

@@ -69,7 +69,7 @@ void Effect::listen (const std::function<Node* (const std::string&)>& tap) {
 }
 
 std::vector<std::string_view> paceOf (std::string_view type) {
-  if (type == "phaser" || type == "flanger" || type == "chorus") return { "rate", "note", "sync" };
+  if (type == "phaser" || type == "flanger" || type == "chorus" || type == "envelope") return { "rate", "note", "sync" };
   if (type == "ring") return { "tune", "freq", "pitch", "spread", "sync", "rate", "note", "depth" };
   if (type == "rotary") return { "speed", "slow", "fast", "drum", "rise" };
   return {};
@@ -78,7 +78,7 @@ std::vector<std::string_view> paceOf (std::string_view type) {
 std::unique_ptr<Effect> make (Hand& hand, const daw::Effect& saved, const Clock& clock, Moved moved, Walk walk) {
   using Maker = std::unique_ptr<Effect> (*) (Hand&, const daw::Effect&);
   static const std::map<std::string, Maker, std::less<>> kinds {
-    { "eq", makeEq }, { "compressor", makeCompressor }, { "gate", makeGate }, { "gain", makeGain }, { "graphic", makeGraphic }, { "reverb", makeReverb }, { "saturation", makeSaturation },
+    { "eq", makeEq }, { "compressor", makeCompressor }, { "gate", makeGate }, { "envelope", makeEnvelope }, { "debleed", makeDebleed }, { "gain", makeGain }, { "graphic", makeGraphic }, { "reverb", makeReverb }, { "saturation", makeSaturation },
     { "distortion", makeDistortion }, { "phaser", makePhaser }, { "flanger", makeFlanger }, { "chorus", makeChorus }, { "delay", makeDelay }, { "ring", makeRing }, { "rotary", makeRotary },
     { "space", makeSpace }, { "phase", makePhase }, { "width", makeWidth }, { "multiband", makeMultiband }, { "maximizer", makeMaximizer } };
   const auto kind = kinds.find (saved.type);

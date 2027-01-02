@@ -295,7 +295,7 @@ void moveEffect (Song& s, const std::string& strip, const std::string& id, const
     for (auto& l : lanes) l["id"] = Place (to).lanes() + text (l, "id").substr (before.size());
     if (! lanes.empty()) { auto& there = lanesOf (s, to)->edit(); if (! there.is_array()) there = Json::array(); for (auto& l : lanes) there.push_back (std::move (l)); }
     /* It cannot react to the strip that it is on. */
-    if (! to.empty() && text (*e.data, "key") == to) e.data.edit()["key"] = "";
+    if (! to.empty() && text (*e.data, "key") == to) { auto& d = e.data.edit(); d["key"] = ""; d.erase ("learned"); }
     if (const auto it = e.data->find ("bands"); it != e.data->end() && it->is_array()) for (size_t i = 0; i < it->size(); i++) if (! to.empty() && text ((*e.data)["bands"][i], "key") == to) e.data.edit()["bands"][i]["key"] = "";
   }
   auto& list = *chain (s, to);

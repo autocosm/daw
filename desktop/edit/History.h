@@ -12,6 +12,7 @@ struct Step {
   std::vector<std::string> levels, placed, sounds; // strips of which all levels, or only the pan, or the settings of their sounds go back too. Of a drum machine these are its drums and what they play
   enum class Flag { none, mute, solo } flag = Flag::none; // what goes back on every strip
   bool master = false; // the master fader
+  int gathered = 0;    // what was done in one go has the same number, see Desk::gather
   /* What came before it. An empty song has none. */
   explicit Step (Song s) : song (std::move (s)) {}
 };
@@ -24,6 +25,7 @@ public:
   Step* last() { return past.empty() ? nullptr : &past.back(); }
   /* Forgets the last step, when nothing came of it. */
   void forget() { if (! past.empty()) past.pop_back(); }
+  Step* beforeLast() { return past.size() < 2 ? nullptr : &past[past.size() - 2]; }
   bool undo (Song& s) { return step (s, past, future); }
   bool redo (Song& s) { return step (s, future, past); }
   bool canUndo() const { return ! past.empty(); }

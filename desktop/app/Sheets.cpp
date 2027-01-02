@@ -287,7 +287,7 @@ void OpenSheet::look (bool zip, const juce::File& home) {
 }
 
 // ---------- what a song has that this version cannot play
-MissingSheet::MissingSheet (const juce::String& song, const std::vector<std::string>& what) : Sheet ("Some of " + song + " can\u2019t be played yet"_u, 520) {
+MissingSheet::MissingSheet (const juce::String& song, const std::vector<std::string>& what, std::function<void()> get) : Sheet ("Some of " + song + " can\u2019t be played yet"_u, 520) {
   say ("This app does not have every sound of the Chrome version yet. All of it stays in the project and is saved with it. A track that was frozen in the Chrome version plays here as well.");
   for (const auto& w : what) {
     auto x = std::make_unique<Words>();
@@ -296,6 +296,7 @@ MissingSheet::MissingSheet (const juce::String& song, const std::vector<std::str
     lines.push_back (std::move (x));
     row ({}, { { lines.back().get(), 0 } }, high);
   }
+  if (get) button ("Get the recordings", [this, get] { const auto go = get; done(); go(); });
   button ("OK", [this] { done(); }, true);
 }
 

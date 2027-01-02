@@ -38,6 +38,7 @@ public:
   Group blocks;                    // all that belongs to it, and goes with it
   std::vector<Param*> pitches;     // what bends it, in hundredths of a semitone
   Node* wheel = nullptr;           // what the mod wheel moves, if there is something. Otherwise it is a vibrato
+  double strength = 0;             // the velocity of its note
   std::string slot;                // notes that share one cut each other off
   int note = 0;
 protected:
@@ -45,6 +46,7 @@ protected:
   double ends = FOREVER;
 private:
   friend class Instrument;
+  size_t mark = 0;                 // its number in its instrument
   struct Lean { Node* into = nullptr; Param* curve = nullptr; } leans[2]; // of the bend and the mod wheel
 };
 using VoicePtr = std::shared_ptr<Voice>;
@@ -94,13 +96,12 @@ public:
   /* Throws away what has died away. */
   void sweep();
   size_t sounding() const { return voices.size(); }
-  /* For whoever looks at it, from the sound's thread: the seconds since its newest note began, or -1. */
-  void show (Glass::Now& now) const noexcept {
-    const auto to = ctx.frame();
-    int64_t last = -1;
-    for (const auto& x : begun) if (const auto at = x.load (std::memory_order_relaxed) - 1; at <= to) last = std::max (last, at);
-    now.values[0] = last < 0 ? -1.f : (float) ((double) (to - last) / ctx.rate);
-  }
+  /* For whoever looks at it, from the sound's thread: the seconds since its newest note began, or -1, and from NOTES on the notes that sound, as
+     note * 128 + velocity, the newest first. */
+  static constexpr size_t NOTES = 2;
+  virtual void show (Glass::Now& now) noexcept;
+  /* Two of them as one: what the song plays, and what is played by hand. */
+  static void join (Glass::Now& now, const Glass::Now& other) noexcept;
 
 protected:
   virtual void panic();            // all of it goes silent at once
@@ -117,7 +118,10 @@ protected:
   std::list<VoicePtr> dying;       // that had to make room
   std::vector<VoicePtr> keys;      // that are held down
 private:
-  std::array<std::atomic<int64_t>, 64> begun {}; // when the last notes begin, and 1 more. Some are still to come
+  /* The last notes: when they begin, and 1 more, and when they have died away. Some are still to come. */
+  struct Mark { std::atomic<int64_t> from { 0 }, to { 0 }; std::atomic<int> what { 0 }; };
+  void tell (const Voice&);
+  std::array<Mark, 64> begun;
   size_t count = 0;
 };
 
@@ -137,6 +141,8 @@ Json steady (std::string_view type, Json source, const std::vector<Line>&);
 std::unique_ptr<Instrument> makeWaveform (Hand&);
 std::unique_ptr<Instrument> makeSubtractive (Hand&);
 std::unique_ptr<Instrument> makeAdditive (Hand&);
+std::unique_ptr<Instrument> makeStrings (Hand&);
+std::unique_ptr<Instrument> makeSampler (Hand&);
 std::unique_ptr<Instrument> makeMidi (Hand&);
 std::unique_ptr<Instrument> makeKeys (Hand&, const Files&);
 std::unique_ptr<Instrument> makeDrums (Hand&, const Files&);

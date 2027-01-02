@@ -1,4 +1,4 @@
-/* daw-tests [edit|engine|reference|presets|songs] [part of a name]: all tests, those of one group, or only some of it. DAW_ONLY=<part of a name> leaves out the other references, and DAW_ONLY=<a function in
+/* daw-tests [edit|network|engine|reference|presets|songs] [part of a name]: all tests, those of one group, or only some of it. DAW_ONLY=<part of a name> leaves out the other references, and DAW_ONLY=<a function in
    EngineTests.cpp> the other tests of the engine. */
 #include <juce_core/juce_core.h>
 

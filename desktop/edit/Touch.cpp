@@ -97,6 +97,7 @@ void Touch::tick() {
   { const std::scoped_lock sl (lock); all.swap (events); }
   bool some = false;
   for (const auto& e : all) {
+    if (e.kind == Event::turn && ! take.on() && writing && writing() && desk.player.playing() && ! desk.player.counting()) take.start (e.track, true);
     const bool mine = e.track == take.track();
     if (e.kind == Event::refused) { if (desk.say) desk.say (refusal); }
     else if (e.kind == Event::strip) { if (strip) strip (e.note != 0, e.value); }

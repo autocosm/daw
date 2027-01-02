@@ -42,11 +42,14 @@ public:
   juce::PropertiesFile& settings() override { return settings_; }
   daw::edit::Touch& touch() override { return touch_; }
   daw::edit::Take& take() override { return take_; }
+  daw::edit::Pen& pen() override { return pen_; }
   void record() override;
   Hearing& hearing() override { return ears; }
   Main main() const override { return above; }
   void main (Main) override;
   daw::edit::Freezer& freezer() override { return ice; }
+  daw::edit::Learner& learner() override { return learner_; }
+  daw::edit::Fetch& fetch() override { return fetch_; }
   void freeze (const std::string& track) override;
   void acceptFreeze (const std::string& track) override;
   void say (const juce::String&) override;
@@ -157,7 +160,10 @@ private:
   Desk desk_;
   daw::edit::Take take_ { desk_ };
   daw::edit::Touch touch_ { desk_, take_ };
+  daw::edit::Pen pen_ { desk_ };
   daw::edit::Freezer ice { desk_ };
+  daw::edit::Learner learner_ { desk_ };
+  daw::edit::Fetch fetch_;
   daw::edit::Workload work;
   Hearing ears { *this };
   Main above = Main::arrange;

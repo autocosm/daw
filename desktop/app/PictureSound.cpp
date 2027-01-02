@@ -40,8 +40,9 @@ bool Voicing::refresh() {
 void Voicing::turn (const Changes& all, const std::string&) {
   Changes free;
   for (const auto& c : all) {
-    if (moving (host.desk(), strip, "snd." + type + "." + c.first, dial (c.first))) { host.say (str (dial (c.first).label) + " follows its automation."); continue; }
-    if (get (c.first) != c.second) free.push_back (c);
+    const auto lane = "snd." + type + "." + c.first;
+    if (host.pen().could (strip, lane) && value (c.first) == (c.second.is_number() ? c.second.get<double>() : NAN)) continue;
+    if (get (c.first) != c.second || moving (host.desk(), strip, lane, dial (c.first))) if (may (host, strip, lane, str (dial (c.first).label))) free.push_back (c);
   }
   if (! free.empty()) edit ([&] (Json& x) { for (const auto& [f, v] : free) setSetting (type, x, f, v); });
 }

@@ -1,5 +1,6 @@
 #include "Sound.h"
 #include "../engine/instruments/Dls.h"
+#include "../engine/instruments/Recordings.h"
 #include "Beat.h"
 #include "Shell.h"
 
@@ -11,13 +12,14 @@ using daw::Json;
 namespace {
   constexpr int SIDE = 200, HEAD = 32, GAP = 6;
   using Bank = daw::inst::DlsBank;
+  using daw::inst::Recordings;
   std::string text (const Json& o, const char* key) { if (! o.is_object()) return {}; const auto it = o.find (key); return it != o.end() && it->is_string() ? it->get<std::string>() : std::string(); }
   bool yes (const Json& o, const char* key) { if (! o.is_object()) return false; const auto it = o.find (key); return it != o.end() && it->is_boolean() && it->get<bool>(); }
   const Json* listOf (const std::string& type, const Json& s) { const auto it = s.is_object() ? s.find (type == "midi" ? "parts" : "pads") : s.end(); return s.is_object() && it != s.end() && it->is_array() ? &*it : nullptr; }
   const char* aboutOf (const std::string& type) {
     for (const auto& [t, words] : { std::pair { "audio", "Blocks on the timeline play as they are. The settings shape this file when you play it from the keys." }, { "midi", "Plays General MIDI instruments by name, up to 16 on one track." },
                                     { "waveform", "One oscillator and a volume envelope." }, { "synth", "Bright waves, shaped by a filter that takes away from them." }, { "additive", "Up to 32 harmonics, each with a level of its own." }, { "drums", "Up to 16 drums, each with its own sound, effects and place in the mix." },
-                                    { "strings", "Strings modeled by physics. This app can't play them yet, so the track is silent." }, { "sampler", "Recorded pianos. This app can't play them yet, so the track is silent." } }) if (type == t) return words;
+                                    { "strings", "Strings modeled by physics." }, { "sampler", "Recorded pianos, from a folder on this computer." } }) if (type == t) return words;
     return "";
   }
 }
@@ -110,8 +112,9 @@ Sound::Sound (Host& h, const juce::File& own) : settings ({
       return ! p ? Json() : t->type == "drums" && single() ? drumValue (*p, id) : settingOf (t->type, *p, id);
     },
     [this] (const std::string& id, const Json& v) { edit ([&] (const std::string& type, Json& s) { if (auto* p = paramsIn (type, s)) { if (type == "drums" && single()) setDrum (*p, id, v); else setSetting (type, *p, id, v); } }); },
-    [this] (const Field& f) { const auto* t = track(); return t ? moving (host.desk(), t->id, lane (f.id), f.dial) : std::nullopt; },
-    [this] (const juce::String& label) { host.say (label + " follows its automation."); } }),
+    [this] (const Field& f) { const auto* t = track(); return t ? led (host, t->id, lane (f.id)) : std::nullopt; },
+    [this] (const Field& f, bool now) { const auto* t = track(); return ! t || (now ? may (host, t->id, lane (f.id), str (f.label)) : ! stuck (host, t->id, lane (f.id), str (f.label))); },
+    [this] (const Field& f) { const auto* t = track(); return t && ! host.pen().could (t->id, lane (f.id)); } }),
   host (h), shelf (own),
   views ({}, { "Graph", "Knobs", "Routing", "Modules" }, [this] { return (int) looks(); }, [this] (int i) { look ((SynthView::Look) i); }, 400), wave (h) {
   views.setTitle ("View"); addChildComponent (views); addAndMakeVisible (wave); page.addChildComponent (sampled);
@@ -325,8 +328,8 @@ void Sound::drum() {
     d.label = song.stripName (x.to);
     auto k = std::make_unique<Knob> (d, Handle {
       [this, strip, to = x.to] { const auto* y = host.desk().at (strip); const auto* z = y ? sendOf (*y, to) : nullptr; return z ? heard (host.desk(), *y, ("send." + to).c_str(), z->level) : 0; },
-      [this, strip, to = x.to] (double v) { host.desk().turn ([&] (Song& s) { setSend (s, strip, to, v); }); },
-      [this, strip, to = x.to] { const auto* y = host.desk().at (strip); return y && y->lane ("send." + to); },
+      [this, strip, to = x.to] (double v) { if (host.pen().may (strip, "send." + to)) host.desk().turn ([&] (Song& s) { setSend (s, strip, to, v); }); },
+      [this, strip, to = x.to] { return ! host.pen().could (strip, "send." + to); },
       [this] { host.say ("The send follows its automation."); } });
     k->dial = 42;
     page.addAndMakeVisible (*k);
@@ -376,8 +379,8 @@ void Sound::bus() {
       d.label = t->name;
       auto k = std::make_unique<Knob> (d, Handle {
         [this, id = t->id, to = b.id] { const auto* x = host.desk().at (id); const auto* y = x ? sendOf (*x, to) : nullptr; return y ? heard (host.desk(), *x, ("send." + to).c_str(), y->level) : 0; },
-        [this, id = t->id, to = b.id] (double v) { host.desk().turn ([&] (Song& x) { setSend (x, id, to, v); }); },
-        [this, id = t->id, to = b.id] { const auto* x = host.desk().at (id); return x && x->lane ("send." + to); },
+        [this, id = t->id, to = b.id] (double v) { if (host.pen().may (id, "send." + to)) host.desk().turn ([&] (Song& x) { setSend (x, id, to, v); }); },
+        [this, id = t->id, to = b.id] { return ! host.pen().could (id, "send." + to); },
         [this] { host.say ("The send follows its automation."); } });
       k->dial = 42;
       page.addAndMakeVisible (*k);
@@ -405,6 +408,11 @@ void Sound::build() {
     if (t->type == "midi" && listOf ("midi", *s)) { instruments(); bank(); }
     if (t->type == "drums" && listOf ("drums", *s)) { host.beat().sync(); if (single()) drum(); else drums(); }
     if (t->type == "audio") sample();
+    if (t->type == "sampler" && looks() == SynthView::Look::knobs && ! Recordings::current()->has (Recordings::kit (text (s->value ("params", Json::object()), "instrument")))) {
+      auto& x = section ({}, "The recordings of this instrument are not on this computer, so the track is silent.");
+      press (x, host.fetch().busy() ? "Stop getting them" : "Get the recordings", [this, id = text (s->value ("params", Json::object()), "instrument")] { getRecordings (host, id); });
+      press (x, "Choose their folder\u2026"_u, [this] { findRecordings (host, [this] { said.clear(); sync(); }); });
+    }
   }
 }
 void Sound::sync() {
@@ -422,6 +430,7 @@ void Sound::sync() {
   Json what { t->id, t->type, t->name, t->color, t->isFrozen(), t->bus, theme().dark, part };
   if (t->type == "drums") what.push_back ({ host.desk().drum(), host.beat().kit().toStdString(), host.beat().ownKit() });
   if (plays && (part >= 0 || t->type == "drums")) for (const auto& p : *listOf (t->type, *s)) { what.push_back ({ p.value ("note", 0), p.value ("group", 0), p.value ("color", -1), text (p, "id"), text (p, "name"), text (p, "preset"), text (p, "kind"), text (p, "out"), yes (p, "mute"), p.contains ("file") ? text (p["file"], "fileId") : std::string() }); if (p.contains ("sends")) for (const auto& x : p["sends"]) what.push_back (text (x, "to")); }
+  if (plays && t->type == "sampler") what.push_back ({ Recordings::current()->has (Recordings::kit (text (s->value ("params", Json::object()), "instrument"))), host.fetch().busy(), (int) looks() });
   if (plays && t->type == "audio") { const auto id = text (*s, "fileId"); const auto* i = host.desk().pool.get (id); what.push_back (id); what.push_back (i ? i->name : ""); }
   if (t->bus || t->type == "drums") for (const auto* list : { &song.tracks, &song.buses }) for (const auto& x : *list) { what.push_back ({ x->id, x->name, x->to, x->color }); if (t->bus) for (const auto& y : x->sends) what.push_back (y.to); }
   const auto now = what.dump (-1, ' ', false, Json::error_handler_t::replace);
